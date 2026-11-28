@@ -1,43 +1,164 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { authService } from "../services/authService";
+import { TOKEN_KEY } from "../services/dataMode";
+import {
+  AUTH_EVENTS,
+  DEFAULT_SESSION_EXPIRED_MESSAGE,
+  clearSessionNotice,
+  formatAuthHttpError,
+  peekSessionNotice,
+  saveSessionNotice
+} from "../services/authPolicy";
 import { useToast } from "./ToastContext";
+
 const AuthContext = createContext();
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [sessionNotice, setSessionNotice] = useState(() => peekSessionNotice());
   const [revision, setRevision] = useState(0);
   const { showToast } = useToast();
+
+  const showToastRef = useRef(showToast);
+  useEffect(() => {
+    showToastRef.current = showToast;
+  }, [showToast]);
+
+  const userRef = useRef(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const expireHandledRef = useRef(false);
+
+  const dismissSessionNotice = useCallback(() => {
+    clearSessionNotice();
+    setSessionNotice("");
+  }, []);
+
+  const handleSessionExpired = useCallback((customMessage = "") => {
+    const hadActiveSession = Boolean(
+      localStorage.getItem(TOKEN_KEY) || userRef.current || authService.getUser()
+    );
+    if (!hadActiveSession && expireHandledRef.current) {
+      return;
+    }
+
+    expireHandledRef.current = true;
+    const notice = customMessage || DEFAULT_SESSION_EXPIRED_MESSAGE;
+    saveSessionNotice(notice);
+    setSessionNotice(notice);
+    setUser(null);
+    setError("");
+    authService.logout();
+
+    if (hadActiveSession) {
+      showToastRef.current?.(notice, "warning");
+    }
+  }, []);
+
   useEffect(() => {
     let generation = 0;
     let alive = true;
+
     const restore = async (background = false) => {
       const ticket = ++generation;
-      if (!background) { setLoading(true); setUser(null); }
+      if (!background) {
+        setLoading(true);
+        setUser(null);
+      }
       setError("");
       try {
         const next = await authService.restore();
-        if (alive && ticket === generation) setUser(next);
+        if (alive && ticket === generation) {
+          if (next) {
+            expireHandledRef.current = false;
+          }
+          setUser(next);
+        }
       } catch (err) {
         if (alive && ticket === generation) {
-          if ([401, 403].includes(err.status)) authService.logout();
-          else setError(err.message);
+          if ([401, 403].includes(err?.status)) {
+            handleSessionExpired(
+              formatAuthHttpError(err, { context: "restore" })
+            );
+          } else {
+            // Keep token untouched on network/server failure so user can retry.
+            setError(formatAuthHttpError(err, { context: "restore" }));
+          }
         }
-      } finally { if (alive && ticket === generation) setLoading(false); }
+      } finally {
+        if (alive && ticket === generation) {
+          setLoading(false);
+        }
+      }
     };
+
     restore();
     const unsubscribe = authService.subscribe(() => restore(true));
-    const expire = () => authService.logout();
-    window.addEventListener("matchajob:session-expired", expire);
-    return () => { alive = false; ++generation; unsubscribe(); window.removeEventListener("matchajob:session-expired", expire); };
-  }, [revision]);
+    const onExpired = (event) => {
+      const detail = event?.detail;
+      const formatted = detail
+        ? formatAuthHttpError(
+            {
+              status: detail.status ?? 401,
+              code: detail.code,
+              message: detail.message
+            },
+            { context: "request" }
+          )
+        : DEFAULT_SESSION_EXPIRED_MESSAGE;
+      handleSessionExpired(formatted);
+    };
+
+    window.addEventListener(AUTH_EVENTS.SESSION_EXPIRED, onExpired);
+    return () => {
+      alive = false;
+      ++generation;
+      unsubscribe();
+      window.removeEventListener(AUTH_EVENTS.SESSION_EXPIRED, onExpired);
+    };
+  }, [revision, handleSessionExpired]);
+
   const login = async (email, role, password) => {
     const next = await authService.loginWithCredentials(email, role, password);
-    setUser(next); setError("");
+    expireHandledRef.current = false;
+    clearSessionNotice();
+    setSessionNotice("");
+    setUser(next);
+    setError("");
     showToast("Đăng nhập thành công.");
     return next;
   };
-  const logout = () => { authService.logout(); setUser(null); showToast("Đã đăng xuất tài khoản."); };
-  return <AuthContext.Provider value={{ user, role: user?.role || null, loading, error, retry: () => setRevision(v => v + 1), login, logout }}>{children}</AuthContext.Provider>;
+
+  const logout = () => {
+    expireHandledRef.current = false;
+    clearSessionNotice();
+    setSessionNotice("");
+    authService.logout();
+    setUser(null);
+    showToast("Đã đăng xuất tài khoản.");
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        role: user?.role || null,
+        loading,
+        error,
+        sessionNotice,
+        clearSessionNotice: dismissSessionNotice,
+        retry: () => setRevision((v) => v + 1),
+        login,
+        logout
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
 }
+
 export const useAuth = () => useContext(AuthContext);

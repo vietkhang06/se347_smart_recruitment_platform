@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Container, Row, Col, Card, Form, Button, Alert } from "react-bootstrap";
 import { candidateProfileService } from "../../services/profileService";
 import ApiCvManager from "./ApiCvManager";
+import ChangePasswordModal from "../common/ChangePasswordModal";
 const fields = [
   ["headline", "Chức danh mong muốn", 255], ["location", "Địa điểm", 255],
   ["education", "Học vấn", 500], ["address", "Địa chỉ", 1000], ["bio", "Giới thiệu bản thân", 5000]
@@ -13,6 +14,7 @@ export default function ApiProfileEditor({ user }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [retry, setRetry] = useState(0);
+  const [showChangePassword, setShowChangePassword] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
@@ -55,9 +57,33 @@ export default function ApiProfileEditor({ user }) {
         </Row>
       </fieldset></Form>
     </Card></Col>
-    <Col lg={4}><Card className="matcha-card p-4 border-0 shadow-sm"><h2 className="h5">CV hiện tại</h2>
-      <ApiCvManager candidateId={profile.id} />
-      {profile.ai_cv_score != null && <p className="mt-3">Điểm CV: {profile.ai_cv_score}/100</p>}
-    </Card></Col></Row>
+    <Col lg={4}>
+      <Card className="matcha-card p-4 border-0 shadow-sm mb-4"><h2 className="h5">CV hiện tại</h2>
+        <ApiCvManager candidateId={profile.id} />
+        {profile.ai_cv_score != null && <p className="mt-3">Điểm CV: {profile.ai_cv_score}/100</p>}
+      </Card>
+      <Card className="matcha-card p-4 border-0 shadow-sm">
+        <h2 className="h6 fw-bold mb-1">Bảo mật tài khoản</h2>
+        <p className="text-muted small mb-3">
+          Thay đổi mật khẩu định kỳ giúp bảo vệ hồ sơ cá nhân và đơn ứng tuyển của bạn.
+        </p>
+        <Button
+          variant="outline-success"
+          className="w-100 fw-semibold"
+          onClick={() => setShowChangePassword(true)}
+        >
+          <i className="bi bi-key me-1" aria-hidden="true" />
+          Đổi mật khẩu
+        </Button>
+      </Card>
+    </Col></Row>
+    <ChangePasswordModal
+      show={showChangePassword}
+      onHide={() => setShowChangePassword(false)}
+      onSuccess={(msg) => {
+        setError("");
+        setNotice(msg || "Đổi mật khẩu thành công.");
+      }}
+    />
   </Container>;
 }

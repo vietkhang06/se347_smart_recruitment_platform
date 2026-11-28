@@ -49,20 +49,22 @@ describe("Lỗi & Ghi Chú UI: Ẩn role Quản trị viên hệ thống trên m
         <RoleSelectPage />
       </MemoryRouter>
     );
-    expect(screen.getByText("Ứng viên tìm việc")).toBeTruthy();
-    expect(screen.getByText("Nhà tuyển dụng (HR)")).toBeTruthy();
+    expect(screen.getByText("Ứng viên")).toBeTruthy();
+    expect(screen.getByText("Nhà tuyển dụng")).toBeTruthy();
     expect(screen.queryByText(/Quản trị viên hệ thống/i)).toBeNull();
   });
 
-  it("LoginPage không hiển thị nút chọn vai trò Admin", () => {
+  it("LoginPage dùng form đăng nhập thống nhất, không hiển thị nút chọn vai trò Admin hay chia đôi vai trò", () => {
     render(
       <MemoryRouter>
         <LoginPage />
       </MemoryRouter>
     );
-    expect(screen.getByRole("button", { name: "Ứng viên" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Nhà tuyển dụng" })).toBeTruthy();
+    expect(screen.getByLabelText("Email")).toBeTruthy();
+    expect(screen.getByLabelText("Mật khẩu")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Admin" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ứng viên" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nhà tuyển dụng" })).toBeNull();
   });
 });
 

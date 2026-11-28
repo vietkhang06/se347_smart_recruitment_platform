@@ -11,7 +11,9 @@ import GuidesPage from "./pages/public/GuidesPage";
 import RoleSelectPage from "./pages/auth/RoleSelectPage";
 import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
+import EmailVerificationPage from "./pages/auth/EmailVerificationPage";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
 import ProfilePage from "./pages/candidate/ProfilePage";
 import SavedJobsPage from "./pages/candidate/SavedJobsPage";
 import ApplicationsPage from "./pages/candidate/ApplicationsPage";
@@ -21,9 +23,20 @@ import RequireRole from "./components/auth/RequireRole";
 import NotFoundPage from "./pages/public/NotFoundPage";
 import { useAOS } from "./hooks/useAOS";
 
+const AUTH_STANDALONE_ROUTES = new Set([
+  "/role",
+  "/login",
+  "/register",
+  "/verify-email",
+  "/forgot-password",
+  "/reset-password"
+]);
+
 export default function App() {
   const location = useLocation();
   useAOS();
+
+  const isAuthStandalone = AUTH_STANDALONE_ROUTES.has(location.pathname);
 
   // Scroll to top on route change
   useEffect(() => {
@@ -32,9 +45,9 @@ export default function App() {
 
   return (
     <div className="d-flex flex-column min-vh-100">
-      <Header />
-      <DataModeNotice />
-      <main className="flex-grow-1">
+      {!isAuthStandalone && <Header />}
+      {!isAuthStandalone && <DataModeNotice />}
+      <main className={isAuthStandalone ? "flex-grow-1 d-flex flex-column" : "flex-grow-1"}>
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<HomePage />} />
@@ -42,18 +55,20 @@ export default function App() {
           <Route path="/jobs/:id" element={<JobDetailPage />} />
           <Route path="/companies" element={<CompaniesPage />} />
           <Route path="/guides" element={<GuidesPage />} />
+          <Route path="/candidate/applications" element={<ApplicationsPage />} />
 
           {/* Auth Routes */}
           <Route path="/role" element={<RoleSelectPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/verify-email" element={<EmailVerificationPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           {/* Candidate Routes */}
           <Route element={<RequireRole role="candidate" />}>
           <Route path="/candidate/profile" element={<ProfilePage />} />
           <Route path="/candidate/saved" element={<SavedJobsPage />} />
-          <Route path="/candidate/applications" element={<ApplicationsPage />} />
 
           </Route>
 
@@ -65,7 +80,7 @@ export default function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
-      <Footer />
+      {!isAuthStandalone && <Footer />}
     </div>
   );
 }

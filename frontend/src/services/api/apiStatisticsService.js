@@ -2,25 +2,23 @@ import { apiJobService } from "./apiJobService";
 import { apiApplicationService } from "./apiApplicationService";
 import { apiInterviewService } from "./apiInterviewService";
 import { apiAdminService } from "./apiAdminService";
-import { toEmployerStatisticsViewModel, toAdminStatisticsViewModel } from "../../mappers/statisticsMapper";
-import { mockStatisticsService } from "../mock/mockStatisticsService";
+import {
+  toEmployerStatisticsViewModel,
+  toAdminStatisticsViewModel
+} from "../../mappers/statisticsMapper";
 
 /**
- * apiStatisticsService
+ * apiStatisticsService (Strict API mode — không fallback sang mock khi lỗi/mất mạng)
  * Tổng hợp & chuyển đổi số liệu cho Employer và Admin từ API thật.
  */
 export const apiStatisticsService = {
-  async getEmployerStatistics(companyId = "COMP-01") {
-    try {
-      const [jobs, apps, interviews] = await Promise.all([
-        apiJobService.getEmployerJobs(companyId),
-        apiApplicationService.getApplications(companyId),
-        apiInterviewService.getInterviews(companyId).catch(() => [])
-      ]);
-      return toEmployerStatisticsViewModel(jobs, apps, interviews);
-    } catch {
-      return mockStatisticsService.getEmployerStatistics(companyId);
-    }
+  async getEmployerStatistics(companyId = "") {
+    const [jobs, apps, interviews] = await Promise.all([
+      apiJobService.getEmployerJobs(companyId),
+      apiApplicationService.getApplications(companyId),
+      apiInterviewService.getInterviews(companyId)
+    ]);
+    return toEmployerStatisticsViewModel(jobs, apps, interviews);
   },
 
   async getAdminStatistics() {

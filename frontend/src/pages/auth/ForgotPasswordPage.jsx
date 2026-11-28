@@ -1,137 +1,213 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import Container from "react-bootstrap/Container";
-import Row from "react-bootstrap/Row";
-import Col from "react-bootstrap/Col";
-import Card from "react-bootstrap/Card";
-import Form from "react-bootstrap/Form";
-import Button from "react-bootstrap/Button";
-import { useToast } from "../../context/ToastContext";
+import { useRef, useState } from "react";
+import { authService } from "../../services/authService";
+import {
+  AuthLayout,
+  AuthInput,
+  AuthButton,
+  AuthTransition,
+  FormNavigation
+} from "../../components/auth";
+import { normalizeEmail, validateEmail } from "../../services/authValidation";
+import "../../styles/billing.css";
+
+const GENERIC_RECOVERY_SUCCESS_MESSAGE =
+  "Nếu địa chỉ email này tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn khôi phục mật khẩu tới hộp thư của bạn.";
+
+function resolveForgotErrorMessage(error) {
+  const status = Number(error?.status);
+  const code = String(error?.code || error?.data?.code || "").trim().toUpperCase();
+  const raw = String(error?.message || "").trim();
+
+  if (code === "ENDPOINT_NOT_IMPLEMENTED" || status === 501) {
+    return (
+      raw ||
+      "API yêu cầu khôi phục mật khẩu hiện chưa được kích hoạt ở phía Backend."
+    );
+  }
+  if (status === 429 || code === "RATE_LIMITED" || code === "TOO_MANY_REQUESTS") {
+    return "Bạn đã gửi yêu cầu quá nhiều lần. Vui lòng chờ một lát rồi thử lại.";
+  }
+  if (status === 0 || status >= 500 || /failed to fetch|network|kết nối/i.test(raw)) {
+    return "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.";
+  }
+  // Không tiết lộ email có hay không tồn tại trong hệ thống
+  if (/not found|không tồn tại|chưa đăng ký/i.test(raw)) {
+    return "Không thể xử lý yêu cầu lúc này. Vui lòng thử lại sau.";
+  }
+  return raw || "Không thể gửi yêu cầu khôi phục mật khẩu lúc này. Vui lòng thử lại.";
+}
+
+function ForgotPasswordIllustration() {
+  return (
+    <svg
+      viewBox="0 0 240 132"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="44" y="50" width="96" height="64" rx="12" strokeOpacity="0.82" />
+      <path d="M68 50V36a24 24 0 0 1 48 0v14" strokeOpacity="0.82" />
+      <circle cx="92" cy="79" r="7" strokeOpacity="0.95" />
+      <path d="M92 86v10" strokeOpacity="0.95" />
+      <circle cx="176" cy="48" r="18" strokeOpacity="0.9" />
+      <path d="M168 48h16M176 40v16" strokeOpacity="0.55" />
+      <path d="M148 92h54" strokeDasharray="4 4" strokeOpacity="0.55" />
+    </svg>
+  );
+}
 
 export default function ForgotPasswordPage() {
-  const [step, setStep] = useState(1);
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState(["", "", "", "", "", ""]);
-  const { showToast } = useToast();
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [emailError, setEmailError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const [devResetPath, setDevResetPath] = useState("");
 
-  const handleSendEmail = (e) => {
-    e.preventDefault();
-    setStep(2);
-    showToast("Mã xác thực OTP đã được gửi đến email của bạn");
-  };
+  const submittingRef = useRef(false);
+  const emailRef = useRef(null);
 
-  const handleOtpChange = (index, value) => {
-    if (value.length > 1) value = value.slice(-1);
-    const newOtp = [...otp];
-    newOtp[index] = value;
-    setOtp(newOtp);
-
-    // Auto-focus next input
-    if (value && index < 5) {
-      const nextInput = document.getElementById(`otp-${index + 1}`);
-      if (nextInput) nextInput.focus();
+  const handleEmailChange = (event) => {
+    const val = event.target.value;
+    setEmail(val);
+    if (formError) setFormError("");
+    if (hasSubmitted) {
+      setEmailError(validateEmail(val));
+    } else if (emailError) {
+      setEmailError("");
     }
   };
 
-  const handleVerifyOtp = (e) => {
-    e.preventDefault();
-    setStep(3);
-    showToast("Xác thực OTP thành công. Vui lòng thiết lập mật khẩu mới");
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (busy || submittingRef.current || submittedSuccess) return;
+
+    setHasSubmitted(true);
+    setFormError("");
+
+    const err = validateEmail(email);
+    if (err) {
+      setEmailError(err);
+      if (emailRef.current) {
+        emailRef.current.focus?.();
+        emailRef.current.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+
+    setEmailError("");
+    submittingRef.current = true;
+    setBusy(true);
+
+    try {
+      const response = await authService.requestPasswordReset({ email: normalizeEmail(email) });
+      const previewPath = String(response?.devResetPath || response?.dev_reset_path || "").trim();
+      setDevResetPath(previewPath.startsWith("/reset-password") ? previewPath : "");
+      setSubmittedSuccess(true);
+    } catch (apiError) {
+      setFormError(resolveForgotErrorMessage(apiError));
+    } finally {
+      submittingRef.current = false;
+      setBusy(false);
+    }
   };
 
   return (
-    <Container className="py-5 my-auto">
-      <Row className="justify-content-center">
-        <Col lg={5} md={7}>
-          <Card className="matcha-card p-4 p-md-5 border-0 shadow-lg text-center" data-aos="zoom-in">
-            {step === 1 && (
-              <Form onSubmit={handleSendEmail}>
-                <div className="mb-4">
-                  <div className="rounded-circle p-3 bg-success bg-opacity-10 text-success d-inline-block mb-3 fs-2">
-                    <i className="bi bi-key"></i>
-                  </div>
-                  <h4 className="fw-bold mb-1">Khôi phục mật khẩu</h4>
-                  <p className="text-muted small">Nhập email liên kết với tài khoản để nhận mã xác minh OTP</p>
+    <AuthLayout
+      eyebrow="Khôi phục mật khẩu"
+      title={submittedSuccess ? "Kiểm tra hộp thư của bạn" : "Quên mật khẩu?"}
+      subtitle={
+        submittedSuccess
+          ? "Yêu cầu khôi phục mật khẩu đã được hệ thống tiếp nhận."
+          : "Nhập địa chỉ email liên kết với tài khoản để nhận hướng dẫn khôi phục."
+      }
+      brandTitle="Khôi phục quyền truy cập an toàn."
+      brandDescription="Chúng tôi luôn bảo vệ dữ liệu tài khoản và chỉ cấp quyền đặt lại mật khẩu thông qua liên kết/mã xác thực có thời hạn."
+      illustration={<ForgotPasswordIllustration />}
+      transitionMode="screen"
+      transitionKey="forgot-password-screen"
+    >
+      {submittedSuccess ? (
+        <AuthTransition mode="fade" transitionKey="forgot-password-success">
+          <div className="auth-state-panel" role="status" data-testid="forgot-password-success">
+            <span className="auth-state-icon auth-state-icon--success" aria-hidden="true">
+              <i className="bi bi-envelope-check" />
+            </span>
+
+            <p className="auth-form-subtitle mb-0">{GENERIC_RECOVERY_SUCCESS_MESSAGE}</p>
+
+            <p className="auth-field-hint">
+              Vui lòng kiểm tra cả thư mục Spam/Quảng cáo nếu bạn chưa thấy email trong vài phút.
+            </p>
+
+            {devResetPath && (
+              <div className="mj-dev-reset-box" data-testid="forgot-dev-reset-box">
+                <div className="mj-dev-reset-box__title">
+                  <i className="bi bi-wrench-adjustable-circle" aria-hidden="true" />
+                  <span>Liên kết khôi phục (Môi trường thử nghiệm cục bộ)</span>
                 </div>
-
-                <Form.Group className="mb-4 text-start">
-                  <Form.Label className="small fw-semibold">Địa chỉ Email</Form.Label>
-                  <Form.Control 
-                    type="email" 
-                    required 
-                    placeholder="name@example.com"
-                    value={email} 
-                    onChange={(e) => setEmail(e.target.value)} 
-                  />
-                </Form.Group>
-
-                <Button type="submit" variant="success" className="w-100 py-2 fw-bold mb-3">
-                  Gửi mã xác thực
-                </Button>
-
-                <Link to="/login" className="small text-muted text-decoration-none">
-                  <i className="bi bi-arrow-left me-1"></i>Quay lại đăng nhập
-                </Link>
-              </Form>
-            )}
-
-            {step === 2 && (
-              <Form onSubmit={handleVerifyOtp}>
-                <div className="mb-4">
-                  <div className="rounded-circle p-3 bg-primary bg-opacity-10 text-primary d-inline-block mb-3 fs-2">
-                    <i className="bi bi-shield-lock"></i>
-                  </div>
-                  <h4 className="fw-bold mb-1">Nhập mã xác thực OTP</h4>
-                  <p className="text-muted small">Mã 6 chữ số vừa được gửi tới <strong>{email}</strong></p>
-                </div>
-
-                <div className="d-flex justify-content-center gap-2 mb-4">
-                  {otp.map((digit, idx) => (
-                    <Form.Control
-                      key={idx}
-                      id={`otp-${idx}`}
-                      type="text"
-                      maxLength={1}
-                      className="text-center fw-bold fs-4"
-                      style={{ width: "46px", height: "54px" }}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(idx, e.target.value)}
-                    />
-                  ))}
-                </div>
-
-                <Button type="submit" variant="success" className="w-100 py-2 fw-bold mb-3">
-                  Xác nhận mã OTP
-                </Button>
-
-                <button 
-                  type="button" 
-                  className="btn btn-link btn-sm text-muted text-decoration-none"
-                  onClick={() => setStep(1)}
-                >
-                  Gửi lại mã OTP
-                </button>
-              </Form>
-            )}
-
-            {step === 3 && (
-              <div>
-                <div className="mb-4">
-                  <div className="rounded-circle p-3 bg-success text-white d-inline-block mb-3 fs-2 shadow-sm">
-                    <i className="bi bi-check-lg"></i>
-                  </div>
-                  <h4 className="fw-bold mb-1">Khôi phục thành công!</h4>
-                  <p className="text-muted small">Mật khẩu mới đã được cập nhật. Bạn có thể đăng nhập ngay bây giờ.</p>
-                </div>
-
-                <Button as={Link} to="/login" variant="success" className="w-100 py-2 fw-bold">
-                  Đăng nhập ngay
-                </Button>
+                <p className="mj-dev-reset-box__desc">
+                  Máy chủ cục bộ chưa cấu hình SMTP gửi email thật. Bạn có thể mở trực tiếp liên kết đặt lại mật khẩu có hiệu lực 15 phút bên dưới:
+                </p>
+                <AuthButton to={devResetPath} variant="primary" fullWidth iconRight="bi-arrow-right">
+                  Đặt lại mật khẩu ngay
+                </AuthButton>
               </div>
             )}
-          </Card>
-        </Col>
-      </Row>
-    </Container>
+
+            <AuthButton to="/login" variant={devResetPath ? "secondary" : "primary"} fullWidth icon="bi-arrow-left">
+              Quay lại đăng nhập
+            </AuthButton>
+          </div>
+        </AuthTransition>
+      ) : (
+        <form onSubmit={handleSubmit} noValidate>
+          {formError && (
+            <div className="auth-alert auth-alert--error" role="alert">
+              <i className="bi bi-exclamation-circle" aria-hidden="true" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <AuthInput
+            ref={emailRef}
+            id="forgot-email"
+            label="Địa chỉ Email"
+            aria-label="Email"
+            type="email"
+            icon="bi-envelope"
+            autoComplete="email"
+            maxLength={255}
+            required
+            disabled={busy}
+            placeholder="name@example.com"
+            value={email}
+            error={emailError}
+            onChange={handleEmailChange}
+          />
+
+          <AuthButton
+            type="submit"
+            variant="primary"
+            fullWidth
+            loading={busy}
+            loadingText="Đang gửi yêu cầu…"
+          >
+            Gửi yêu cầu
+          </AuthButton>
+
+          <FormNavigation
+            showActions={false}
+            switchText="Nhớ ra mật khẩu rồi?"
+            switchLinkLabel="Quay lại đăng nhập"
+            switchLinkTo="/login"
+          />
+        </form>
+      )}
+    </AuthLayout>
   );
 }

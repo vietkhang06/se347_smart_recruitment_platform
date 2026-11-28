@@ -17,6 +17,7 @@ import {
 } from "../../services/profileService";
 import CandidateAvatar from "../../components/candidate/CandidateAvatar";
 import CandidateCV from "../../components/candidate/CandidateCV";
+import ChangePasswordModal from "../../components/common/ChangePasswordModal";
 
 function ProfileEditor() {
   const [profile, setProfile] = useState(getProfile);
@@ -28,6 +29,7 @@ function ProfileEditor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   const checks = [
     profile.name,
@@ -268,8 +270,32 @@ function ProfileEditor() {
               Đến đơn ứng tuyển
             </Button>
           </Card>
+
+          <Card className="matcha-card p-4 border-0 shadow-sm">
+            <h2 className="h6 fw-bold mb-1">Bảo mật tài khoản</h2>
+            <p className="small text-muted mb-3">
+              Cập nhật mật khẩu mới để bảo vệ tài khoản ứng viên của bạn.
+            </p>
+            <Button
+              variant="outline-success"
+              className="w-100 fw-semibold"
+              onClick={() => setShowChangePassword(true)}
+            >
+              <i className="bi bi-key me-1" aria-hidden="true" />
+              Đổi mật khẩu
+            </Button>
+          </Card>
         </Col>
       </Row>
+
+      <ChangePasswordModal
+        show={showChangePassword}
+        onHide={() => setShowChangePassword(false)}
+        onSuccess={(msg) => {
+          setError("");
+          setNotice(msg || "Đổi mật khẩu thành công.");
+        }}
+      />
     </Container>
   );
 }

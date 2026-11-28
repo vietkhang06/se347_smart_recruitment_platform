@@ -147,11 +147,11 @@ describe("RankingView Component", () => {
     await screen.findAllByText("Trần Bảo Long");
 
     // Lọc minScore >= 85 (chỉ còn Trần Bảo Long 95%, loại Lê Minh Thảo 82%)
-    const selects = screen.getAllByRole("combobox");
-    const minScoreSelect = selects.find((s) => s.innerHTML.includes("Từ 85%"));
+    const minScoreSelect = screen.getByRole("combobox", { name: "Mức điểm phù hợp" });
     expect(minScoreSelect).toBeTruthy();
 
-    fireEvent.change(minScoreSelect, { target: { value: "85" } });
+    fireEvent.click(minScoreSelect);
+    fireEvent.click(screen.getByRole("option", { name: "Từ 85% (Rất phù hợp)" }));
 
     expect(screen.getAllByText("Trần Bảo Long").length).toBeGreaterThan(0);
     expect(screen.queryByText("Lê Minh Thảo")).toBeNull();
