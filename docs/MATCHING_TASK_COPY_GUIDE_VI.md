@@ -71,7 +71,7 @@ POM đã cấu hình Byte Buddy agent lúc JVM khởi động, tránh phụ thu�
 
 Chỉ chạy trên môi trường dev/test: script sẽ tạo tài khoản, company, job, CV và application test thật. Không xóa dữ liệu cũ. Tài nguyên test được giữ lại để nhóm kiểm tra; script không lưu token/mật khẩu vào evidence.
 
-Overlay test tắt scheduler CV để ca CV-not-ready có kết quả xác định và mở một Backend thứ hai cùng DB/JWT, trỏ Worker tới cổng không có dịch vụ để kiểm tra lỗi kết nối thật. Backend chính vẫn gọi Worker thật.
+Overlay tắt hai scheduler CV và matching để script quyết định thời điểm xử lý từng ca. Hai Backend dùng cùng cấu hình DB/JWT. Backend chính gọi Worker thật; Backend lỗi trỏ đến cổng không có Worker.
 
 ```powershell
 docker compose -f compose.yaml -f compose.matching-test.yaml up -d --build
@@ -80,8 +80,8 @@ docker compose -f compose.yaml -f compose.matching-test.yaml up -d --build
 Đợi hai Backend sẵn sàng:
 
 ```powershell
-Invoke-RestMethod http://localhost:8081/api/actuator/health
-Invoke-RestMethod http://localhost:18082/api/actuator/health
+Invoke-RestMethod http://localhost:8081/api/actuator/health/readiness
+Invoke-RestMethod http://localhost:18082/api/actuator/health/liveness
 ```
 
 Sau đó chạy từ gốc:

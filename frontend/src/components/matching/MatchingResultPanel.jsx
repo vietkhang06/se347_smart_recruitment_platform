@@ -2,8 +2,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Col, Row } from "react-bootstrap";
 import { apiApplicationService } from "../../services/api/apiApplicationService";
 import { IS_API } from "../../services/dataMode";
-const labels = { NOT_STARTED: "Chưa chạy đối sánh", PENDING: "Đang chờ xử lý (queued)", PROCESSING: "Đang xử lý", COMPLETED: "Hoàn tất", FAILED: "Xử lý thất bại" };
+const POLL_INTERVAL_MS = 3000;
+const MAX_POLLS = 40;
+const statuses = {
+  NOT_STARTED: { label: "Chưa chạy đối sánh", tone: "secondary", description: "Hồ sơ này chưa có kết quả đối sánh." },
+  PENDING: { label: "Đang chờ xử lý", tone: "warning", description: "Hồ sơ đang chờ lượt xử lý." },
+  PROCESSING: { label: "Đang xử lý", tone: "info", description: "Hệ thống đang đối chiếu CV đã nộp với tin tuyển dụng." },
+  COMPLETED: { label: "Hoàn tất", tone: "success" },
+  FAILED: { label: "Xử lý thất bại", tone: "danger", description: "Lần đối sánh đã dừng. Tải lại trạng thái để kiểm tra kết quả mới nhất." }
+};
+const criterionLabels = { skills: "Kỹ năng", experience: "Kinh nghiệm" };
 const scoreText = value => value === null ? "—" : `${value}/100`;
+const accessErrors = {
+  401: "Phiên đăng nhập đã hết hạn hoặc chưa được xác thực. Hãy đăng nhập lại.",
+  403: "Bạn không có quyền xem kết quả đối sánh của hồ sơ này.",
+  404: "Không tìm thấy hồ sơ ứng tuyển."
+};
+const isInProgress = status => status === "PENDING" || status === "PROCESSING";
+
 export default function MatchingResultPanel({ applicationId, active = true, onCompleted }) {
   const [state, setState] = useState({ id: null, result: null, error: null, loading: false, refreshRequired: false });
   const [now, setNow] = useState(() => Date.now());
@@ -12,19 +28,19 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
   useEffect(() => { completed.current = onCompleted; }, [onCompleted]);
   const polls = useRef(0);
   const lastCompleted = useRef("");
-  const load = useCallback(async (trigger = false) => {
+  const load = useCallback(async (trigger = false, background = false) => {
     if (!active || !applicationId || !IS_API || request.current.busy) return;
     const sequence = ++request.current.sequence;
     const controller = new AbortController();
     request.current.controller = controller;
     request.current.busy = true;
-    setState(previous => ({ ...previous, id: applicationId, loading: true, error: null }));
+    if (!background) setState(previous => ({ ...previous, id: applicationId, loading: true, error: null }));
     try {
       const result = trigger
         ? await apiApplicationService.triggerMatchingEvaluation(applicationId, { signal: controller.signal })
         : await apiApplicationService.getMatchingResult(applicationId, { signal: controller.signal });
       if (sequence !== request.current.sequence || controller.signal.aborted) return;
-      setState({ id: applicationId, result, error: null, loading: false, refreshRequired: false });
+      setState({ id: applicationId, result, error: null, loading: false, refreshRequired: false, pollingStopped: polls.current >= MAX_POLLS });
       const key = `${applicationId}:${result.evaluatedAt}`;
       if (result.status === "COMPLETED" && lastCompleted.current !== key) {
         lastCompleted.current = key;
@@ -32,8 +48,16 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
       }
     } catch (error) {
       if (sequence !== request.current.sequence || controller.signal.aborted) return;
+      const accessDenied = Object.hasOwn(accessErrors, error.status);
       // After an uncertain POST, read the persisted status before allowing another POST.
-      setState(previous => ({ ...previous, id: applicationId, error, loading: false, refreshRequired: trigger || previous.refreshRequired }));
+      setState(previous => ({
+        ...previous,
+        id: applicationId,
+        result: accessDenied ? null : previous.result,
+        error,
+        loading: false,
+        refreshRequired: !accessDenied && (trigger || previous.refreshRequired)
+      }));
     } finally {
       if (sequence === request.current.sequence) request.current.busy = false;
     }
@@ -55,8 +79,12 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
   const current = state.id === applicationId ? state : { result: null, error: null, loading: true };
   const result = current.result;
   useEffect(() => {
-    if (!active || result?.status !== "PROCESSING" || current.loading || current.error || polls.current >= 40) return;
-    const timer = setTimeout(() => { polls.current += 1; void load(); }, 3000);
+    if (!active || !isInProgress(result?.status) || current.loading || current.error || polls.current >= MAX_POLLS) return;
+    const timer = setTimeout(() => {
+      if (request.current.busy) return;
+      polls.current += 1;
+      void load(false, true);
+    }, POLL_INTERVAL_MS);
     return () => clearTimeout(timer);
   }, [active, result, current.loading, current.error, load]);
   const retryAt = result?.retryAfter ? Date.parse(result.retryAfter) : 0;
@@ -66,33 +94,113 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [active, retryAt]);
+  if (!active) return null;
   if (!IS_API) return <Alert variant="secondary">Matching API chỉ hoạt động trong chế độ API. Đặt VITE_DATA_SOURCE=api và khởi động lại Frontend.</Alert>;
   if (!applicationId) return <Alert variant="danger">Không xác định được Application ID từ Backend.</Alert>;
   const wait = Math.max(0, Math.ceil((retryAt - now) / 1000));
   const canRun = result?.retryable && ["PENDING", "NOT_STARTED"].includes(result.status) && !current.refreshRequired && !current.error;
-  return <section className="border rounded p-3 mb-4" aria-label="Kết quả đối sánh CV–JD">
-    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <h6 className="fw-bold mb-0">Chi tiết đối sánh CV–JD</h6>
-      <Badge bg={result?.status === "COMPLETED" ? "success" : result?.status === "FAILED" ? "danger" : "secondary"}>{result ? labels[result.status] : current.error ? "Không tải được kết quả" : "Đang tải kết quả"}</Badge>
-    </div>
-    {current.error && <Alert variant="danger" role="alert">{current.error.message}{current.error.code && <div>Mã lỗi: {current.error.code}</div>}{current.refreshRequired && <div>Hãy tải lại trạng thái trước khi chạy đối sánh tiếp.</div>}</Alert>}
-    {current.loading && <div role="status" className="small text-muted mb-2">Đang liên hệ API matching…</div>}
-    {result?.status === "COMPLETED" ? <>
-      <Row className="g-2 mb-3">{[["Điểm tổng", result.overallScore], ["Kỹ năng", result.skillsScore], ["Kinh nghiệm", result.experienceScore]].map(([label, value]) => <Col sm={4} key={label}><div className="p-3 rounded bg-surface-2"><small>{label}</small><strong className="d-block fs-5">{scoreText(value)}</strong></div></Col>)}</Row>
-      <strong className="small">Điểm theo tiêu chí</strong>
-      {Object.entries(result.criteriaScores).map(([criterion, value]) => <div key={criterion} className="my-2"><div className="small">{({ skills: "Kỹ năng", experience: "Kinh nghiệm" })[criterion] || criterion}: {scoreText(value)}</div><div className="progress" role="progressbar" aria-label={criterion} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} style={{ height: 7 }}><div className="progress-bar bg-success" style={{ width: `${value}%` }} /></div></div>)}
-      {[["Kỹ năng khớp", result.matchedSkills, "success"], ["Kỹ năng còn thiếu", result.missingSkills, "warning"]].map(([label, skills, color]) => <div key={label} className="my-3"><strong className="small d-block mb-2">{label} ({skills.length})</strong>{skills.length ? skills.map((skill, index) => <Badge key={`${index}:${skill}`} bg={color} text={color === "warning" ? "dark" : "light"} className="me-1">{skill}</Badge>) : <span className="small text-muted">Không có mục được báo cáo.</span>}</div>)}
-      <details className="mb-3"><summary>Chi tiết breakdown</summary><pre className="small mt-2" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(result.breakdown, null, 2)}</pre></details>
-      <strong className="small">Giải thích kết quả</strong><p className="small" style={{ whiteSpace: "pre-wrap" }}>{result.explanation || "Worker chưa cung cấp giải thích."}</p>
-      <small className="text-muted">Đánh giá lúc: {new Date(result.evaluatedAt).toLocaleString("vi-VN")}</small>
-    </> : result && <><p className="small">{result.message}</p><p className="small text-muted">Điểm tổng: — · Kỹ năng: — · Kinh nghiệm: —</p></>}
-    {result?.status === "PENDING" && <p className="small text-muted">Nhấn Chạy đối sánh để xử lý. Tải lại chỉ đọc trạng thái đã lưu.</p>}
-    {result?.status === "PROCESSING" && <p className="small text-muted">Một yêu cầu đang xử lý. Tự tải trạng thái mỗi 3 giây, tối đa 40 lần; sau đó bạn có thể tải lại thủ công.</p>}
-    {result?.status === "FAILED" && <Alert variant="warning">Xử lý đã dừng hoặc hết số lần thử. Cần kiểm tra dịch vụ trước khi xử lý lại.</Alert>}
-    {result?.attemptCount !== null && result?.attemptCount !== undefined && <div className="small text-muted mb-2">Số lần thử: {result.attemptCount}/{result.maxAttempts}</div>}
-    <div className="d-flex gap-2 mt-3">
-      {canRun && <Button size="sm" disabled={current.loading || wait > 0} onClick={() => load(true)}>{wait > 0 ? `Thử lại sau ${wait}s` : "Chạy đối sánh"}</Button>}
-      <Button size="sm" variant="outline-secondary" disabled={current.loading} onClick={() => { polls.current = 0; void load(); }}>Tải lại trạng thái</Button>
-    </div>
-  </section>;
+  const status = statuses[result?.status];
+  const accessError = accessErrors[current.error?.status];
+  const criteria = result?.status === "COMPLETED" ? {
+    ...(result.skillsScore !== null ? { skills: result.skillsScore } : {}),
+    ...(result.experienceScore !== null ? { experience: result.experienceScore } : {}),
+    ...result.criteriaScores
+  } : {};
+  return (
+    <section className="border rounded p-3 mb-4" aria-label="Kết quả đối sánh CV–JD">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h6 className="fw-bold mb-0">Mức độ phù hợp CV với tin tuyển dụng</h6>
+        <span aria-live="polite">
+          <Badge bg={current.error ? "danger" : status?.tone || "secondary"} text={!current.error && ["warning", "info"].includes(status?.tone) ? "dark" : undefined}>
+            {current.error ? "Không tải được kết quả" : status?.label || "Đang tải kết quả"}
+          </Badge>
+        </span>
+      </div>
+
+      {current.error && (
+        <Alert variant="danger">
+          {accessError || current.error.message}
+          {current.error.code && <div className="small mt-1">Mã lỗi {current.error.code}</div>}
+          {current.refreshRequired && <div>Hãy tải lại trạng thái trước khi chạy đối sánh tiếp.</div>}
+        </Alert>
+      )}
+      {current.loading && <p role="status" className="small text-muted mb-2">Đang liên hệ máy chủ…</p>}
+
+      {result?.status === "COMPLETED" && !current.error && (
+        <>
+          <div className="p-3 mb-3 rounded bg-surface-2">
+            <small>Điểm tổng</small>
+            <strong className="d-block fs-3">{scoreText(result.overallScore)}</strong>
+          </div>
+          <strong className="small">Điểm theo tiêu chí</strong>
+          {!Object.keys(criteria).length && <p className="small text-muted mt-2">Máy chủ chưa cung cấp điểm thành phần.</p>}
+          <Row className="g-2 mb-3">
+            {Object.entries(criteria).map(([criterion, value]) => {
+              const label = criterionLabels[criterion] || criterion;
+              return (
+                <Col sm={6} key={criterion}>
+                  <div className="small d-flex flex-wrap justify-content-between gap-1">{label} <span>{scoreText(value)}</span></div>
+                  <div className="progress mt-1" role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} style={{ height: 7 }}>
+                    <div className="progress-bar bg-success" style={{ width: `${value}%` }} />
+                  </div>
+                </Col>
+              );
+            })}
+          </Row>
+          <Row className="g-3 mb-3">
+            {[
+              ["Kỹ năng đạt", result.matchedSkills, "success"],
+              ["Kỹ năng còn thiếu", result.missingSkills, "warning"]
+            ].map(([label, skills, color]) => (
+              <Col sm={6} key={label}>
+                <strong className="small d-block mb-2">{label} ({skills.length})</strong>
+                <div className="d-flex flex-wrap gap-1">
+                  {skills.length ? skills.map((skill, index) => (
+                    <Badge key={`${index}:${skill}`} bg={color} text={color === "warning" ? "dark" : undefined} className="text-wrap text-break text-start">{skill}</Badge>
+                  )) : <span className="small text-muted">Không có mục được báo cáo.</span>}
+                </div>
+              </Col>
+            ))}
+          </Row>
+          <strong className="small">Giải thích kết quả</strong>
+          <p className="small text-break" style={{ whiteSpace: "pre-wrap" }}>{result.explanation || "Máy chủ chưa cung cấp giải thích."}</p>
+          <details className="mb-2">
+            <summary className="small">Xem dữ liệu chi tiết từ API</summary>
+            <pre className="small mt-2" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(result.breakdown, null, 2)}</pre>
+          </details>
+          <small className="text-muted">Đánh giá lúc {new Date(result.evaluatedAt).toLocaleString("vi-VN")}</small>
+        </>
+      )}
+
+      {result && result.status !== "COMPLETED" && !current.error && (
+        <>
+          <p className="small mb-1">{status.description}</p>
+          <p className="small text-muted">Điểm tổng: —</p>
+          {isInProgress(result.status) && (
+            <p className="small text-muted">
+              {current.pollingStopped
+                ? "Đã dừng tự cập nhật. Bạn có thể tải lại trạng thái."
+                : "Trạng thái tự cập nhật sau mỗi 3 giây."}
+            </p>
+          )}
+          {result.attemptCount != null && result.maxAttempts != null && (
+            <p className="small text-muted mb-2">Số lần thử {result.attemptCount}/{result.maxAttempts}</p>
+          )}
+        </>
+      )}
+
+      {!accessError && (
+        <div className="d-flex flex-wrap gap-2 mt-3">
+          {canRun && (
+            <Button size="sm" disabled={current.loading || wait > 0} onClick={() => load(true)}>
+              {wait > 0 ? `Thử lại sau ${wait}s` : "Chạy đối sánh"}
+            </Button>
+          )}
+          <Button size="sm" variant="outline-secondary" disabled={current.loading} onClick={() => { polls.current = 0; void load(); }}>
+            Tải lại trạng thái
+          </Button>
+        </div>
+      )}
+    </section>
+  );
 }
