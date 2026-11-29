@@ -21,22 +21,41 @@ import EmployerPortal from "./pages/employer/EmployerPortal";
 import AdminPortal from "./pages/admin/AdminPortal";
 import RequireRole from "./components/auth/RequireRole";
 import NotFoundPage from "./pages/public/NotFoundPage";
+import { useAuth } from "./context/AuthContext";
+import { authService } from "./services/authService";
+import { TOKEN_KEY } from "./services/dataMode";
 import { useAOS } from "./hooks/useAOS";
 
-const AUTH_STANDALONE_ROUTES = new Set([
+const AUTH_ALWAYS_STANDALONE_ROUTES = new Set([
   "/role",
   "/login",
   "/register",
-  "/verify-email",
+  "/verify-email"
+]);
+
+const AUTH_GUEST_ONLY_STANDALONE_ROUTES = new Set([
   "/forgot-password",
   "/reset-password"
 ]);
 
 export default function App() {
   const location = useLocation();
+  const auth = useAuth() || {};
+  let hasStoredSessionHint = false;
+  try {
+    hasStoredSessionHint = Boolean(localStorage.getItem(TOKEN_KEY) || authService.getUser?.());
+  } catch {
+    hasStoredSessionHint = false;
+  }
+  const isLoggedInOrRestoring =
+    Boolean(auth.user) || (Boolean(auth.loading) && hasStoredSessionHint);
   useAOS();
 
-  const isAuthStandalone = AUTH_STANDALONE_ROUTES.has(location.pathname);
+  // Khi người dùng ĐÃ ĐĂNG NHẬP, trang /forgot-password và /reset-password
+  // hiển thị trong giao diện web có Header & Footer thay vì giao diện đăng nhập bên ngoài.
+  const isAuthStandalone =
+    AUTH_ALWAYS_STANDALONE_ROUTES.has(location.pathname) ||
+    (!isLoggedInOrRestoring && AUTH_GUEST_ONLY_STANDALONE_ROUTES.has(location.pathname));
 
   // Scroll to top on route change
   useEffect(() => {

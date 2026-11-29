@@ -1,5 +1,18 @@
 import { useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import Container from "react-bootstrap/Container";
+import Row from "react-bootstrap/Row";
+import Col from "react-bootstrap/Col";
+import Card from "react-bootstrap/Card";
+import Spinner from "react-bootstrap/Spinner";
+import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
 import { authService } from "../../services/authService";
+import { TOKEN_KEY } from "../../services/dataMode";
+import {
+  getRoleLabel,
+  getRoleProfilePath
+} from "../../services/authPolicy";
 import {
   AuthLayout,
   AuthInput,
@@ -7,7 +20,9 @@ import {
   AuthTransition,
   FormNavigation
 } from "../../components/auth";
+import ChangePasswordModal from "../../components/common/ChangePasswordModal";
 import { normalizeEmail, validateEmail } from "../../services/authValidation";
+import "../../styles/auth.css";
 import "../../styles/billing.css";
 
 const GENERIC_RECOVERY_SUCCESS_MESSAGE =
@@ -60,6 +75,11 @@ function ForgotPasswordIllustration() {
 }
 
 export default function ForgotPasswordPage() {
+  const auth = useAuth() || {};
+  const user = auth.user || null;
+  const toast = useToast() || {};
+  const navigate = useNavigate();
+
   const [email, setEmail] = useState("");
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [emailError, setEmailError] = useState("");
@@ -67,9 +87,22 @@ export default function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [devResetPath, setDevResetPath] = useState("");
+  const [showChangeModal, setShowChangeModal] = useState(false);
 
   const submittingRef = useRef(false);
   const emailRef = useRef(null);
+
+  const loggedInEmail = normalizeEmail(user?.email || "");
+  const profilePath = getRoleProfilePath(user?.role);
+  const roleLabel = user?.role ? getRoleLabel(user.role) : "";
+
+  let hasStoredSessionHint = false;
+  try {
+    hasStoredSessionHint = Boolean(localStorage.getItem(TOKEN_KEY) || authService.getUser?.());
+  } catch {
+    hasStoredSessionHint = false;
+  }
+  const isRestoringSession = Boolean(auth.loading) && !user && hasStoredSessionHint;
 
   const handleEmailChange = (event) => {
     const val = event.target.value;
@@ -89,12 +122,17 @@ export default function ForgotPasswordPage() {
     setHasSubmitted(true);
     setFormError("");
 
-    const err = validateEmail(email);
+    const targetEmail = user ? loggedInEmail : normalizeEmail(email);
+    const err = validateEmail(targetEmail);
     if (err) {
-      setEmailError(err);
-      if (emailRef.current) {
-        emailRef.current.focus?.();
-        emailRef.current.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      if (user) {
+        setFormError("Không xác định được email tài khoản hiện tại. Vui lòng tải lại trang.");
+      } else {
+        setEmailError(err);
+        if (emailRef.current) {
+          emailRef.current.focus?.();
+          emailRef.current.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        }
       }
       return;
     }
@@ -104,7 +142,7 @@ export default function ForgotPasswordPage() {
     setBusy(true);
 
     try {
-      const response = await authService.requestPasswordReset({ email: normalizeEmail(email) });
+      const response = await authService.requestPasswordReset({ email: targetEmail });
       const previewPath = String(response?.devResetPath || response?.dev_reset_path || "").trim();
       setDevResetPath(previewPath.startsWith("/reset-password") ? previewPath : "");
       setSubmittedSuccess(true);
@@ -115,6 +153,235 @@ export default function ForgotPasswordPage() {
       setBusy(false);
     }
   };
+
+  if (isRestoringSession) {
+    return (
+      <Container className="py-5 text-center text-muted" role="status">
+        <Spinner animation="border" size="sm" variant="success" className="me-2" />
+        <span>Đang kiểm tra phiên tài khoản…</span>
+      </Container>
+    );
+  }
+
+  if (user) {
+    return (
+      <Container
+        className="py-4 py-md-5 mj-inapp-security-page mj-auth-modal-scope"
+        data-testid="inapp-security-forgot"
+      >
+        <div className="mj-inapp-security-hero">
+          <div>
+            <button
+              type="button"
+              className="mj-sec-btn mj-sec-btn--ghost mb-2 ps-0"
+              onClick={() => navigate(profilePath)}
+            >
+              <i className="bi bi-arrow-left" aria-hidden="true" />
+              <span>Quay lại hồ sơ tài khoản</span>
+            </button>
+            <h1 className="h4 fw-bold mb-1 text-body">Khôi phục &amp; Bảo mật mật khẩu</h1>
+            <p className="text-muted small mb-0">
+              Đặt lại mật khẩu trực tiếp trong không gian tài khoản của bạn mà không cần rời khỏi phiên làm việc.
+            </p>
+          </div>
+        </div>
+
+        <Row className="g-4">
+          <Col lg={7}>
+            <Card className="matcha-card p-4 border-0 shadow-sm">
+              <div className="mj-account-context-pill mb-3">
+                <span className="mj-account-context-pill__avatar" aria-hidden="true">
+                  <i className="bi bi-person-check-fill" />
+                </span>
+                <div className="min-w-0 flex-grow-1">
+                  <div className="fw-semibold small text-truncate text-body">
+                    {user.name || "Tài khoản đang đăng nhập"}
+                  </div>
+                  <div className="text-muted text-truncate" style={{ fontSize: "12px" }}>
+                    {loggedInEmail}
+                  </div>
+                </div>
+                {roleLabel && (
+                  <span className="mj-account-context-pill__role">
+                    {roleLabel}
+                  </span>
+                )}
+              </div>
+
+              {submittedSuccess ? (
+                <div data-testid="forgot-password-success" role="status">
+                  <div className="mj-session-confirm__banner">
+                    <span className="mj-session-confirm__icon" aria-hidden="true">
+                      <i className="bi bi-envelope-check" />
+                    </span>
+                    <div>
+                      <h2 className="h6 fw-bold mb-1 text-body">
+                        Đã tạo yêu cầu khôi phục mật khẩu
+                      </h2>
+                      <p className="text-muted small mb-0">
+                        {GENERIC_RECOVERY_SUCCESS_MESSAGE}
+                      </p>
+                    </div>
+                  </div>
+
+                  {devResetPath && (
+                    <div className="mj-dev-reset-box mb-4" data-testid="forgot-dev-reset-box">
+                      <div className="mj-dev-reset-box__title">
+                        <i className="bi bi-wrench-adjustable-circle" aria-hidden="true" />
+                        <span>Liên kết khôi phục (Môi trường thử nghiệm cục bộ)</span>
+                      </div>
+                      <p className="mj-dev-reset-box__desc">
+                        Máy chủ cục bộ chưa cấu hình SMTP gửi email thật. Bạn có thể chuyển thẳng tới bước đặt lại mật khẩu có hiệu lực 15 phút ngay trong ứng dụng:
+                      </p>
+                      <div>
+                        <Link
+                          to={devResetPath}
+                          className="mj-sec-btn mj-sec-btn--primary"
+                        >
+                          <span>Tiếp tục đặt mật khẩu mới</span>
+                          <i className="bi bi-arrow-right" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                    <button
+                      type="button"
+                      className="mj-sec-btn mj-sec-btn--ghost"
+                      onClick={() => navigate(profilePath)}
+                    >
+                      <i className="bi bi-arrow-left" aria-hidden="true" />
+                      <span>Quay lại hồ sơ</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="mj-sec-btn mj-sec-btn--secondary"
+                      onClick={() => {
+                        setSubmittedSuccess(false);
+                        setDevResetPath("");
+                      }}
+                    >
+                      <i className="bi bi-arrow-counterclockwise" aria-hidden="true" />
+                      <span>Gửi lại yêu cầu khác</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} noValidate>
+                  {formError && (
+                    <div className="auth-alert auth-alert--error mb-3" role="alert">
+                      <i className="bi bi-exclamation-circle" aria-hidden="true" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+
+                  <div className="mb-3">
+                    <div className="fw-semibold small text-body mb-1">
+                      Khôi phục mật khẩu cho tài khoản hiện tại
+                    </div>
+                    <p className="text-muted small mb-3">
+                      Nếu bạn không nhớ mật khẩu cũ, hệ thống sẽ tạo mã khôi phục bảo mật (hiệu lực <strong>15 phút</strong>) gắn với địa chỉ email đăng nhập bên dưới.
+                    </p>
+                    <AuthInput
+                      id="inapp-forgot-email"
+                      label="Email tài khoản đang đăng nhập"
+                      type="email"
+                      icon="bi-envelope"
+                      value={loggedInEmail}
+                      readOnly
+                      disabled
+                    />
+                  </div>
+
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                    <button
+                      type="button"
+                      className="mj-sec-btn mj-sec-btn--secondary"
+                      disabled={busy}
+                      onClick={() => setShowChangeModal(true)}
+                    >
+                      <i className="bi bi-key" aria-hidden="true" />
+                      <span>Tôi còn nhớ mật khẩu cũ</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      className="mj-sec-btn mj-sec-btn--primary"
+                      disabled={busy || !loggedInEmail}
+                    >
+                      {busy ? (
+                        <>
+                          <Spinner animation="border" size="sm" />
+                          <span>Đang gửi yêu cầu…</span>
+                        </>
+                      ) : (
+                        <span>Gửi yêu cầu khôi phục</span>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </Card>
+          </Col>
+
+          <Col lg={5}>
+            <Card className="matcha-card p-4 border-0 shadow-sm h-100 d-flex flex-column gap-3">
+              <div>
+                <h2 className="h6 fw-bold mb-1 text-body">Quản lý mật khẩu an toàn</h2>
+                <p className="text-muted small mb-0">
+                  Chọn phương thức phù hợp nhất với tình trạng tài khoản của bạn.
+                </p>
+              </div>
+
+              <div className="mj-inapp-security-tip">
+                <i className="bi bi-shield-lock" aria-hidden="true" />
+                <div className="small">
+                  <div className="fw-semibold text-body mb-1">Đổi mật khẩu trực tiếp</div>
+                  <p className="text-muted mb-1">
+                    Nếu vẫn nhớ mật khẩu hiện tại, bạn có thể cập nhật mật khẩu mới ngay lập tức mà không cần mã email.
+                  </p>
+                  <button
+                    type="button"
+                    className="mj-text-action-btn"
+                    onClick={() => setShowChangeModal(true)}
+                  >
+                    Mở biểu mẫu đổi mật khẩu
+                  </button>
+                </div>
+              </div>
+
+              <div className="mj-inapp-security-tip">
+                <i className="bi bi-laptop" aria-hidden="true" />
+                <div className="small">
+                  <div className="fw-semibold text-body mb-1">Kiểm soát phiên sau khi đổi</div>
+                  <p className="text-muted mb-0">
+                    Ngay sau khi lưu mật khẩu mới, hệ thống sẽ hỏi xác nhận xem bạn có muốn đăng xuất các thiết bị/phiên khác đang đăng nhập hay không.
+                  </p>
+                </div>
+              </div>
+            </Card>
+          </Col>
+        </Row>
+
+        <ChangePasswordModal
+          show={showChangeModal}
+          initialMode="change"
+          onHide={() => setShowChangeModal(false)}
+          onAfterLogout={(emailAfterLogout) =>
+            navigate("/login", {
+              replace: true,
+              state: emailAfterLogout ? { prefillEmail: emailAfterLogout } : undefined
+            })
+          }
+          onSuccess={(msg) => {
+            toast.showToast?.(msg || "Đổi mật khẩu thành công.");
+            navigate(profilePath);
+          }}
+        />
+      </Container>
+    );
+  }
 
   return (
     <AuthLayout

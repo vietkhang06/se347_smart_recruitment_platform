@@ -88,6 +88,19 @@ export function getRoleWorkspacePath(role) {
   }
 }
 
+export function getRoleProfilePath(role) {
+  switch (String(role || "").toLowerCase()) {
+    case "employer":
+      return "/employer#profile";
+    case "admin":
+      return "/admin#profile";
+    case "candidate":
+      return "/candidate/profile";
+    default:
+      return "/";
+  }
+}
+
 export function getRoleWorkspaceLabel(role) {
   switch (String(role || "").toLowerCase()) {
     case "employer":

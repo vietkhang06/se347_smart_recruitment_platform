@@ -1,6 +1,15 @@
 import { useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import Container from "react-bootstrap/Container";
+import Row from "react-bootstrap/Row";
+import Col from "react-bootstrap/Col";
+import Card from "react-bootstrap/Card";
+import Spinner from "react-bootstrap/Spinner";
+import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
 import { authService } from "../../services/authService";
+import { TOKEN_KEY } from "../../services/dataMode";
+import { getRoleLabel, getRoleProfilePath } from "../../services/authPolicy";
 import {
   AuthLayout,
   PasswordInput,
@@ -9,10 +18,13 @@ import {
   AuthTransition,
   FormNavigation
 } from "../../components/auth";
+import PasswordSessionConfirm from "../../components/common/PasswordSessionConfirm";
 import {
   validateConfirmPassword,
   validateStrongPassword
 } from "../../services/authValidation";
+import "../../styles/auth.css";
+import "../../styles/billing.css";
 
 function isInvalidOrExpiredTokenError(error) {
   const status = Number(error?.status);
@@ -77,13 +89,21 @@ function ResetPasswordIllustration() {
 }
 
 export default function ResetPasswordPage() {
+  const auth = useAuth() || {};
+  const user = auth.user || null;
+  const logout = auth.logout || null;
+  const toast = useToast() || {};
+  const navigate = useNavigate();
+
   const [searchParams] = useSearchParams();
   const location = useLocation();
 
   const resetToken = String(
     searchParams.get("token") || location.state?.token || ""
   ).trim();
-  const email = String(searchParams.get("email") || location.state?.email || "").trim();
+  const email = String(
+    searchParams.get("email") || location.state?.email || user?.email || ""
+  ).trim();
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -100,6 +120,17 @@ export default function ResetPasswordPage() {
   const submittingRef = useRef(false);
   const passwordRef = useRef(null);
   const confirmRef = useRef(null);
+
+  const profilePath = getRoleProfilePath(user?.role);
+  const roleLabel = user?.role ? getRoleLabel(user.role) : "";
+
+  let hasStoredSessionHint = false;
+  try {
+    hasStoredSessionHint = Boolean(localStorage.getItem(TOKEN_KEY) || authService.getUser?.());
+  } catch {
+    hasStoredSessionHint = false;
+  }
+  const isRestoringSession = Boolean(auth.loading) && !user && hasStoredSessionHint;
 
   const shouldEvaluateConfirm = confirmTouched || hasSubmitted;
   const liveConfirmError = shouldEvaluateConfirm
@@ -152,6 +183,235 @@ export default function ResetPasswordPage() {
       setBusy(false);
     }
   };
+
+  const handleLogoutCurrentDevice = () => {
+    if (typeof logout === "function") {
+      logout();
+    } else {
+      authService.logout();
+    }
+    navigate("/login", {
+      replace: true,
+      state: email ? { prefillEmail: email } : undefined
+    });
+  };
+
+  if (isRestoringSession) {
+    return (
+      <Container className="py-5 text-center text-muted" role="status">
+        <Spinner animation="border" size="sm" variant="success" className="me-2" />
+        <span>Đang kiểm tra phiên tài khoản…</span>
+      </Container>
+    );
+  }
+
+  if (user) {
+    return (
+      <Container
+        className="py-4 py-md-5 mj-inapp-security-page mj-auth-modal-scope"
+        data-testid="inapp-security-reset"
+      >
+        <div className="mj-inapp-security-hero">
+          <div>
+            <button
+              type="button"
+              className="mj-sec-btn mj-sec-btn--ghost mb-2 ps-0"
+              onClick={() => navigate(profilePath)}
+            >
+              <i className="bi bi-arrow-left" aria-hidden="true" />
+              <span>Quay lại hồ sơ tài khoản</span>
+            </button>
+            <h1 className="h4 fw-bold mb-1 text-body">
+              {completed
+                ? "Hoàn tất đặt lại mật khẩu"
+                : tokenInvalidReason
+                  ? "Mã khôi phục không hợp lệ"
+                  : "Thiết lập mật khẩu mới"}
+            </h1>
+            <p className="text-muted small mb-0">
+              {completed
+                ? "Xác nhận tùy chọn bảo mật cho các phiên đăng nhập khác của tài khoản."
+                : tokenInvalidReason
+                  ? "Liên kết đặt lại mật khẩu đã hết hạn hoặc đã được sử dụng trước đó."
+                  : "Tạo mật khẩu mạnh mới cho tài khoản đang đăng nhập của bạn."}
+            </p>
+          </div>
+        </div>
+
+        <Row className="g-4">
+          <Col lg={7}>
+            <Card className="matcha-card p-4 border-0 shadow-sm">
+              <div className="mj-account-context-pill mb-3">
+                <span className="mj-account-context-pill__avatar" aria-hidden="true">
+                  <i className="bi bi-person-check-fill" />
+                </span>
+                <div className="min-w-0 flex-grow-1">
+                  <div className="fw-semibold small text-truncate text-body">
+                    {user.name || "Tài khoản đang đăng nhập"}
+                  </div>
+                  <div className="text-muted text-truncate" style={{ fontSize: "12px" }}>
+                    {email}
+                  </div>
+                </div>
+                {roleLabel && (
+                  <span className="mj-account-context-pill__role">
+                    {roleLabel}
+                  </span>
+                )}
+              </div>
+
+              {completed ? (
+                <div data-testid="reset-password-success">
+                  <PasswordSessionConfirm
+                    email={email}
+                    actionLabel="Đặt lại mật khẩu"
+                    onComplete={({ message }) => {
+                      toast.showToast?.(message || "Đặt lại mật khẩu thành công.");
+                      navigate(profilePath, { replace: true });
+                    }}
+                    onLogoutCurrentDevice={handleLogoutCurrentDevice}
+                  />
+                </div>
+              ) : tokenInvalidReason ? (
+                <div role="alert" data-testid="reset-token-error">
+                  <div className="auth-alert auth-alert--error mb-4">
+                    <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                    <span>{tokenInvalidReason}</span>
+                  </div>
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                    <button
+                      type="button"
+                      className="mj-sec-btn mj-sec-btn--ghost"
+                      onClick={() => navigate(profilePath)}
+                    >
+                      <i className="bi bi-arrow-left" aria-hidden="true" />
+                      <span>Quay lại hồ sơ</span>
+                    </button>
+                    <Link
+                      to="/forgot-password"
+                      className="mj-sec-btn mj-sec-btn--primary"
+                    >
+                      <span>Gửi lại yêu cầu khôi phục</span>
+                      <i className="bi bi-arrow-right" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} noValidate>
+                  {formError && (
+                    <div className="auth-alert auth-alert--error mb-3" role="alert">
+                      <i className="bi bi-exclamation-circle" aria-hidden="true" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+
+                  <PasswordInput
+                    ref={passwordRef}
+                    id="reset-password"
+                    label="Mật khẩu mới"
+                    aria-label="Mật khẩu mới"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    disabled={busy}
+                    placeholder="Nhập mật khẩu mới của bạn"
+                    value={password}
+                    error={passwordError}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPassword(val);
+                      if (formError) setFormError("");
+                      if (hasSubmitted) {
+                        setPasswordError(validateStrongPassword(val));
+                      } else if (passwordError) {
+                        setPasswordError("");
+                      }
+                    }}
+                  />
+
+                  <PasswordChecklist password={password} />
+
+                  <PasswordInput
+                    ref={confirmRef}
+                    id="reset-confirm-password"
+                    label="Xác nhận mật khẩu mới"
+                    aria-label="Xác nhận mật khẩu mới"
+                    autoComplete="new-password"
+                    required
+                    disabled={busy}
+                    placeholder="Nhập lại mật khẩu mới phía trên"
+                    value={confirmPassword}
+                    error={liveConfirmError}
+                    success={liveConfirmSuccess}
+                    onBlur={() => {
+                      if (confirmPassword || hasSubmitted) {
+                        setConfirmTouched(true);
+                      }
+                    }}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (!confirmTouched) setConfirmTouched(true);
+                      if (formError) setFormError("");
+                    }}
+                  />
+
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 mt-2 border-top">
+                    <button
+                      type="button"
+                      className="mj-sec-btn mj-sec-btn--ghost"
+                      disabled={busy}
+                      onClick={() => navigate("/forgot-password")}
+                    >
+                      <i className="bi bi-arrow-left" aria-hidden="true" />
+                      <span>Quay lại</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      className="mj-sec-btn mj-sec-btn--primary"
+                      disabled={busy}
+                    >
+                      {busy ? (
+                        <>
+                          <Spinner animation="border" size="sm" />
+                          <span>Đang cập nhật…</span>
+                        </>
+                      ) : (
+                        <span>Cập nhật mật khẩu</span>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </Card>
+          </Col>
+
+          <Col lg={5}>
+            <Card className="matcha-card p-4 border-0 shadow-sm h-100 d-flex flex-column gap-3">
+              <div>
+                <h2 className="h6 fw-bold mb-1 text-body">Tiêu chuẩn mật khẩu an toàn</h2>
+                <p className="text-muted small mb-0">
+                  Mật khẩu mới nên duy nhất và không dùng lại trên các dịch vụ khác.
+                </p>
+              </div>
+              <div className="mj-inapp-security-tip">
+                <i className="bi bi-shield-check" aria-hidden="true" />
+                <div className="small text-muted">
+                  Sử dụng tối thiểu 8 ký tự kết hợp chữ hoa, chữ thường, chữ số và ký tự đặc biệt để tăng độ an toàn.
+                </div>
+              </div>
+              <div className="mj-inapp-security-tip">
+                <i className="bi bi-clock-history" aria-hidden="true" />
+                <div className="small text-muted">
+                  Mỗi mã khôi phục chỉ dùng được một lần duy nhất trong vòng 15 phút và tự động vô hiệu hóa sau khi hoàn tất.
+                </div>
+              </div>
+            </Card>
+          </Col>
+        </Row>
+      </Container>
+    );
+  }
 
   return (
     <AuthLayout

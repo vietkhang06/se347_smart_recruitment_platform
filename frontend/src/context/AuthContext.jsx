@@ -113,12 +113,26 @@ export function AuthProvider({ children }) {
       handleSessionExpired(formatted);
     };
 
+    const onOtherTabLogout = (event) => {
+      if (event?.key !== "matchajob_logout_other_sessions_at" || !event.newValue) return;
+      if (!userRef.current) return;
+      const notice =
+        "Mật khẩu tài khoản vừa được thay đổi ở một phiên khác. Phiên trên tab này đã được đăng xuất.";
+      saveSessionNotice(notice);
+      setSessionNotice(notice);
+      setUser(null);
+      setError("");
+      showToastRef.current?.(notice, "warning");
+    };
+
     window.addEventListener(AUTH_EVENTS.SESSION_EXPIRED, onExpired);
+    window.addEventListener("storage", onOtherTabLogout);
     return () => {
       alive = false;
       ++generation;
       unsubscribe();
       window.removeEventListener(AUTH_EVENTS.SESSION_EXPIRED, onExpired);
+      window.removeEventListener("storage", onOtherTabLogout);
     };
   }, [revision, handleSessionExpired]);
 

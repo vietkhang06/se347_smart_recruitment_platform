@@ -55,6 +55,12 @@ export default function ProfileView({ company = null }) {
   const [deviceAlert, setDeviceAlert] = useState(true);
 
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordModalMode, setPasswordModalMode] = useState("change");
+
+  const openPasswordModal = (mode = "change") => {
+    setPasswordModalMode(mode);
+    setShowPasswordModal(true);
+  };
 
   useEffect(() => {
     if (!IS_API) return;
@@ -365,16 +371,27 @@ export default function ProfileView({ company = null }) {
             )}
 
             <div className="d-flex flex-column gap-2 mt-auto">
-              <Button
-                variant="outline-success"
-                className="w-100 fw-semibold"
-                onClick={() => setShowPasswordModal(true)}
+              <button
+                type="button"
+                className="mj-sec-btn mj-sec-btn--secondary w-100"
+                onClick={() => openPasswordModal("change")}
               >
-                <i className="bi bi-key me-1"></i>Đổi mật khẩu
-              </Button>
+                <i className="bi bi-key text-success" aria-hidden="true" />
+                <span>Đổi mật khẩu</span>
+              </button>
+              <button
+                type="button"
+                className="mj-text-action-btn justify-content-center py-1"
+                onClick={() => openPasswordModal("recover")}
+              >
+                <i className="bi bi-envelope-check" aria-hidden="true" />
+                <span>Quên mật khẩu? Khôi phục qua email</span>
+              </button>
               <Button
                 variant="outline-danger"
-                className="w-100"
+                size="sm"
+                className="w-100 mt-1"
+                style={{ height: "36px", borderRadius: "8px", fontWeight: 600 }}
                 onClick={() => {
                   logout?.();
                 }}
@@ -388,6 +405,7 @@ export default function ProfileView({ company = null }) {
 
       <ChangePasswordModal
         show={showPasswordModal}
+        initialMode={passwordModalMode}
         onHide={() => setShowPasswordModal(false)}
         onSuccess={(msg) => showToast(msg || "Đổi mật khẩu thành công!")}
       />

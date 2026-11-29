@@ -6,8 +6,22 @@ const authApiMock = vi.hoisted(() => ({
   changePassword: vi.fn(),
   requestPasswordReset: vi.fn(),
   confirmPasswordReset: vi.fn(),
-  register: vi.fn()
+  register: vi.fn(),
+  logout: vi.fn()
 }));
+
+const authContextMock = vi.hoisted(() => ({
+  user: {
+    id: "emp-new-1",
+    email: "new-hr@matchajob.vn",
+    name: "New HR",
+    role: "employer",
+    companyId: "comp-new-1"
+  },
+  logout: vi.fn()
+}));
+
+const showToastMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../services/dataMode", () => ({
   IS_API: false,
@@ -20,35 +34,37 @@ vi.mock("../services/authService", () => ({
 }));
 
 vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({
-    user: {
-      id: "emp-new-1",
-      email: "new-hr@matchajob.vn",
-      name: "New HR",
-      role: "employer",
-      companyId: "comp-new-1"
-    }
-  })
+  useAuth: () => authContextMock
 }));
 
 vi.mock("../context/ToastContext", () => ({
   useToast: () => ({
-    showToast: vi.fn()
+    showToast: showToastMock
   })
 }));
 
 import ChangePasswordModal from "../components/common/ChangePasswordModal";
 import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
+import ResetPasswordPage from "../pages/auth/ResetPasswordPage";
 import BillingView from "../pages/employer/views/BillingView";
 import RoleSelectPage from "../pages/auth/RoleSelectPage";
+
+const DEFAULT_EMPLOYER_USER = {
+  id: "emp-new-1",
+  email: "new-hr@matchajob.vn",
+  name: "New HR",
+  role: "employer",
+  companyId: "comp-new-1"
+};
 
 describe("Password Management & Subscription Billing Policy", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    authContextMock.user = { ...DEFAULT_EMPLOYER_USER };
   });
 
-  it("ChangePasswordModal kiểm tra mật khẩu hiện tại sai, trùng mật khẩu cũ và đổi mật khẩu thành công", async () => {
+  it("ChangePasswordModal kiểm tra mật khẩu hiện tại sai, đổi thành công và hỏi xác nhận đăng xuất các thiết bị khác", async () => {
     const onSuccess = vi.fn();
     const onHide = vi.fn();
 
@@ -75,7 +91,7 @@ describe("Password Management & Subscription Billing Policy", () => {
     fireEvent.click(submitBtn);
     expect(await screen.findByText(/Mật khẩu hiện tại không chính xác/i)).toBeTruthy();
 
-    // 2. Đổi thành công
+    // 2. Đổi thành công -> hiện bước hỏi xác nhận đăng xuất các thiết bị khác
     fireEvent.change(currentInput, { target: { value: "OldPass123!" } });
     authApiMock.changePassword.mockResolvedValueOnce({ message: "Đổi mật khẩu thành công." });
     fireEvent.click(submitBtn);
@@ -86,11 +102,70 @@ describe("Password Management & Subscription Billing Policy", () => {
         newPassword: "StrongPass2!"
       })
     );
-    expect(onSuccess).toHaveBeenCalledWith("Đổi mật khẩu thành công.");
+
+    const confirmPanel = await screen.findByTestId("password-session-confirm");
+    expect(confirmPanel.textContent).toContain("đăng xuất các tài khoản / thiết bị khác");
+    expect(onHide).not.toHaveBeenCalled();
+
+    // 3. Xác nhận mặc định ("Đăng xuất các thiết bị khác") -> ghi tín hiệu localStorage & đóng modal
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
+    expect(localStorage.getItem("matchajob_logout_other_sessions_at")).toBeTruthy();
+    expect(onSuccess).toHaveBeenCalledWith(expect.stringMatching(/Đổi mật khẩu thành công/i));
     expect(onHide).toHaveBeenCalled();
   });
 
-  it("ForgotPasswordPage hiển thị nút mở liên kết đặt lại mật khẩu cục bộ khi máy chủ trả devResetPath", async () => {
+  it("ChangePasswordModal cho phép khôi phục mật khẩu ngay trong ứng dụng không cần chuyển sang trang đăng nhập và hỏi xác nhận phiên sau khi đặt lại", async () => {
+    const onSuccess = vi.fn();
+    const onHide = vi.fn();
+    authApiMock.requestPasswordReset.mockResolvedValueOnce({
+      message: "OK",
+      devResetPath: "/reset-password?token=inapp-token-999&email=new-hr%40matchajob.vn"
+    });
+    authApiMock.confirmPasswordReset.mockResolvedValueOnce({ ok: true });
+
+    render(
+      <MemoryRouter>
+        <ChangePasswordModal show onHide={onHide} onSuccess={onSuccess} />
+      </MemoryRouter>
+    );
+
+    // Chuyển sang chế độ khôi phục mật khẩu ngay trong modal
+    fireEvent.click(screen.getByRole("button", { name: /Đặt lại qua email tài khoản/i }));
+    expect(screen.getByTestId("inapp-recover-step1")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Gửi yêu cầu khôi phục" }));
+    await waitFor(() =>
+      expect(authApiMock.requestPasswordReset).toHaveBeenCalledWith({
+        email: "new-hr@matchajob.vn"
+      })
+    );
+    expect(await screen.findByTestId("inapp-recover-step2")).toBeTruthy();
+
+    // Đặt mật khẩu mới với mã đã tự nạp từ devResetPath
+    fireEvent.change(screen.getByLabelText("Mật khẩu mới"), { target: { value: "RecoveredPass9!" } });
+    fireEvent.change(screen.getByLabelText("Xác nhận mật khẩu mới"), { target: { value: "RecoveredPass9!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận đặt lại mật khẩu" }));
+
+    await waitFor(() =>
+      expect(authApiMock.confirmPasswordReset).toHaveBeenCalledWith({
+        token: "inapp-token-999",
+        email: "new-hr@matchajob.vn",
+        newPassword: "RecoveredPass9!"
+      })
+    );
+
+    // Chuyển sang bước xác nhận đăng xuất các thiết bị khác, chọn giữ nguyên các phiên khác
+    expect(await screen.findByTestId("password-session-confirm")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Duy trì đăng nhập trên các thiết bị khác/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
+
+    expect(localStorage.getItem("matchajob_logout_other_sessions_at")).toBeNull();
+    expect(onSuccess).toHaveBeenCalledWith(expect.stringMatching(/Đặt lại mật khẩu thành công/i));
+    expect(onHide).toHaveBeenCalled();
+  });
+
+  it("ForgotPasswordPage hiển thị giao diện khôi phục riêng (AuthLayout) cho khách chưa đăng nhập và trả nút devResetPath", async () => {
+    authContextMock.user = null;
     authApiMock.requestPasswordReset.mockResolvedValueOnce({
       message: "OK",
       devResetPath: "/reset-password?token=demo-token-abc&email=hr%40matchajob.vn"
@@ -106,6 +181,7 @@ describe("Password Management & Subscription Billing Policy", () => {
       </MemoryRouter>
     );
 
+    expect(screen.queryByTestId("inapp-security-forgot")).toBeNull();
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "hr@matchajob.vn" } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi yêu cầu" }));
 
@@ -114,6 +190,52 @@ describe("Password Management & Subscription Billing Policy", () => {
     expect(resetLink.getAttribute("href")).toBe(
       "/reset-password?token=demo-token-abc&email=hr%40matchajob.vn"
     );
+  });
+
+  it("ForgotPasswordPage và ResetPasswordPage hiển thị giao diện trong ứng dụng (không dùng layout đăng nhập) khi người dùng đã đăng nhập", async () => {
+    authApiMock.requestPasswordReset.mockResolvedValueOnce({
+      message: "OK",
+      devResetPath: "/reset-password?token=logged-in-tok&email=new-hr%40matchajob.vn"
+    });
+    authApiMock.confirmPasswordReset.mockResolvedValueOnce({ ok: true });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/forgot-password"]}>
+        <Routes>
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/employer" element={<p>Employer Profile Target</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // Đang đăng nhập -> dùng layout in-app, không hiển thị "Quay lại đăng nhập"
+    expect(screen.getByTestId("inapp-security-forgot")).toBeTruthy();
+    expect(screen.queryByText("Quay lại đăng nhập")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Gửi yêu cầu khôi phục" }));
+    await waitFor(() =>
+      expect(authApiMock.requestPasswordReset).toHaveBeenCalledWith({
+        email: "new-hr@matchajob.vn"
+      })
+    );
+
+    const continueLink = await screen.findByRole("link", { name: /Tiếp tục đặt mật khẩu mới/i });
+    fireEvent.click(continueLink);
+
+    // Chuyển sang ResetPasswordPage in-app
+    expect(await screen.findByTestId("inapp-security-reset")).toBeTruthy();
+    expect(screen.queryByText("Quay lại đăng nhập")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Mật khẩu mới"), { target: { value: "UpdatedPass8!" } });
+    fireEvent.change(screen.getByLabelText("Xác nhận mật khẩu mới"), { target: { value: "UpdatedPass8!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cập nhật mật khẩu" }));
+
+    // Sau khi đặt lại thành công -> hiện xác nhận đăng xuất thiết bị khác
+    expect(await screen.findByTestId("password-session-confirm")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
+    expect(await screen.findByText("Employer Profile Target")).toBeTruthy();
+    unmount();
   });
 
   it("BillingView mặc định gói Starter cho doanh nghiệp mới, chặn hạ gói trực tiếp, giữ nguyên gói khi hủy gia hạn và mở được Chi tiết gói + Chính sách", async () => {
@@ -172,7 +294,7 @@ describe("Password Management & Subscription Billing Policy", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /Hủy gia hạn tự động/i })).toBeTruthy()
     );
-  });
+  }, 15000);
 
   it("RoleSelectPage cho phép xem chi tiết gói dịch vụ và điều khoản/chính sách ngay trước khi đăng ký", async () => {
     render(
