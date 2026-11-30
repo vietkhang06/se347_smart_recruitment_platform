@@ -78,7 +78,7 @@ public class JobSpecification {
                 predicates.add(jobSkillJoin.get("skill").get("id").in(criteria.getSkillIds()));
             }
 
-            return cb.and(predicates.toArray(new Predicate[0]));
+            return cb.and(predicates.toArray(Predicate[]::new));
         };
     }
 }

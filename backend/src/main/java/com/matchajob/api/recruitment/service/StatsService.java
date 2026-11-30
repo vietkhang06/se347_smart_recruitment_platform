@@ -8,9 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -20,12 +20,10 @@ public class StatsService {
 
     @Transactional(readOnly = true)
     public Map<String, Long> getJobCountByStatus() {
-        List<KeyCountDto> results = jobRepository.countJobsByStatus();
-        Map<String, Long> stats = new HashMap<>();
-        for (KeyCountDto row : results) {
-            stats.put(row.getKey().toLowerCase(), row.getCount());
-        }
-        return stats;
+        return jobRepository.countJobsByStatus().stream()
+                .collect(Collectors.toMap(
+                        row -> row.getKey().toLowerCase(),
+                        KeyCountDto::getCount));
     }
 
     @Transactional(readOnly = true)
@@ -33,35 +31,21 @@ public class StatsService {
         LocalDate today = LocalDate.now();
 
         // 1. Group by status
-        List<KeyCountDto> statusRows = jobRepository.countJobsByStatus();
-        Map<String, Long> statusMap = new HashMap<>();
-        long totalJobs = 0;
-        for (KeyCountDto row : statusRows) {
-            statusMap.put(row.getKey().toLowerCase(), row.getCount());
-            totalJobs += row.getCount();
-        }
+        Map<String, Long> statusMap = getJobCountByStatus();
+        long totalJobs = statusMap.values().stream().mapToLong(Long::longValue).sum();
 
         // 2. Active non-expired vs expired
         long activeNonExpired = jobRepository.countActiveNonExpiredJobs(today);
         long activeExpired = jobRepository.countActiveExpiredJobs(today);
 
         // 3. Category breakdown
-        Map<String, Long> categoryMap = new HashMap<>();
-        for (KeyCountDto row : jobRepository.countJobsByCategory()) {
-            categoryMap.put(row.getKey(), row.getCount());
-        }
+        Map<String, Long> categoryMap = toMap(jobRepository.countJobsByCategory(), false);
 
         // 4. Level breakdown
-        Map<String, Long> levelMap = new HashMap<>();
-        for (KeyCountDto row : jobRepository.countJobsByLevel()) {
-            levelMap.put(row.getKey().toLowerCase(), row.getCount());
-        }
+        Map<String, Long> levelMap = toMap(jobRepository.countJobsByLevel(), true);
 
         // 5. WorkType breakdown
-        Map<String, Long> workTypeMap = new HashMap<>();
-        for (KeyCountDto row : jobRepository.countJobsByWorkType()) {
-            workTypeMap.put(row.getKey().toLowerCase(), row.getCount());
-        }
+        Map<String, Long> workTypeMap = toMap(jobRepository.countJobsByWorkType(), true);
 
         // 6. Metrics (applicant count and view count)
         long totalApplicants = 0;
@@ -88,5 +72,11 @@ public class StatsService {
                 .levelBreakdown(levelMap)
                 .workTypeBreakdown(workTypeMap)
                 .build();
+    }
+
+    private static Map<String, Long> toMap(List<KeyCountDto> rows, boolean lowerCaseKeys) {
+        return rows.stream().collect(Collectors.toMap(
+                row -> lowerCaseKeys ? row.getKey().toLowerCase() : row.getKey(),
+                KeyCountDto::getCount));
     }
 }
