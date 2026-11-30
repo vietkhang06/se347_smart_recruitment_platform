@@ -101,7 +101,9 @@ def main():
                 failure_path = f"/v1/applications/{failure_app}/match"
                 for attempt in range(1, 4):
                     error = call("POST", failure_path, employer, expected=502, base=args.failure_base)
-                    assert error.json()["code"] == "MATCHING_WORKER_UNAVAILABLE"
+                    problem = error.json()
+                    assert problem["code"] == "MATCHING_WORKER_UNAVAILABLE", f"Attempt {attempt}: unexpected code {problem['code']}"
+                    assert problem["retryable"] is (attempt < 3), f"Attempt {attempt}: invalid retryability"
                     state = call("GET", failure_path, employer, base=args.failure_base).json(); save_result(f"failure-attempt-{attempt}", state)
                     assert state["attemptCount"] == attempt
                     if attempt < 3:
