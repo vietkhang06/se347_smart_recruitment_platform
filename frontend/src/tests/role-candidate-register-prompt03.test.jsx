@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const registerMock = vi.hoisted(() => vi.fn());
@@ -224,7 +224,9 @@ describe("Prompt 03 — Chọn vai trò, PasswordChecklist & Đăng ký Ứng vi
     expect(dupAlert.textContent).not.toContain("Email is already registered");
     expect(screen.getByRole("link", { name: "Đăng nhập ngay" }).getAttribute("href")).toBe("/login");
     expect(screen.getByLabelText("Email").getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(screen.getByLabelText("Email"));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText("Email"));
+    });
 
     // 2. Đổi sang email mới và gửi lại -> tự chuyển sang màn hình Đăng nhập với email điền sẵn & banner tiếng Việt
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new.candidate@gmail.com" } });
