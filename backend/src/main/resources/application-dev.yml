@@ -46,6 +46,7 @@ management:
 app:
   auth:
     require-email-verification: ${REQUIRE_EMAIL_VERIFICATION:false}
+    expose-dev-reset-token: ${EXPOSE_DEV_RESET_TOKEN:true}
   seed:
     demo-users:
       enabled: ${DEMO_SEED_ENABLED:false}

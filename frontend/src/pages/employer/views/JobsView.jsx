@@ -8,6 +8,8 @@ import Dropdown from "react-bootstrap/Dropdown";
 import JobPreviewModal from "../components/JobPreviewModal";
 import { useToast } from "../../../context/ToastContext";
 import { jobService } from "../../../services";
+import { IS_API } from "../../../services/dataMode";
+import { formatAuthHttpError } from "../../../services/authPolicy";
 
 const sameId = (a, b) => String(a) === String(b);
 
@@ -187,7 +189,7 @@ export default function JobsView({
 
           succeeded.push(id);
         } catch (error) {
-          errors.push(error?.message || "Thao tác thất bại.");
+          errors.push(formatAuthHttpError(error) || "Thao tác thất bại.");
         }
       }
 
@@ -241,9 +243,35 @@ export default function JobsView({
     }
   };
 
-  const handleOpenPreview = (job) => {
+  const handleOpenPreview = async (job) => {
     setSelectedJob(job);
     setShowPreviewModal(true);
+    if (IS_API && job?.id && (!job.description || !job.address)) {
+      try {
+        const detail = await jobService.getJobById(job.id);
+        const merged = {
+          ...job,
+          ...detail,
+          companyName:
+            !detail.companyName || detail.companyName === "MatchaJob Enterprise"
+              ? (job.companyName || detail.companyName)
+              : detail.companyName,
+          companyLogo:
+            !detail.companyLogo || detail.companyLogo === "MJ"
+              ? (job.companyLogo || detail.companyLogo)
+              : detail.companyLogo
+        };
+        setSelectedJob((current) => (sameId(current?.id, job.id) ? merged : current));
+        setJobs?.((prev) =>
+          prev.map((item) => (sameId(item.id, job.id) ? { ...item, ...merged } : item))
+        );
+      } catch (error) {
+        showToast(
+          formatAuthHttpError(error) || "Không thể tải đầy đủ chi tiết tin tuyển dụng.",
+          "danger"
+        );
+      }
+    }
   };
 
   const exportJobs = () => {

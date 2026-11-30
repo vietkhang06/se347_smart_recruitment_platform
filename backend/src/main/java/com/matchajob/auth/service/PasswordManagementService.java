@@ -1,0 +1,250 @@
+package com.matchajob.auth.service;
+
+import com.matchajob.auth.dto.*;
+import com.matchajob.auth.exception.*;
+import com.matchajob.auth.model.PasswordResetToken;
+import com.matchajob.auth.repository.PasswordResetTokenRepository;
+import com.matchajob.user.exception.UserNotFoundException;
+import com.matchajob.user.model.User;
+import com.matchajob.user.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+@Slf4j
+@Service
+public class PasswordManagementService {
+
+    private static final int MIN_PASSWORD_LENGTH = 8;
+    private static final int MAX_PASSWORD_BYTES = 72;
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+    private static final Pattern UPPERCASE_PATTERN = Pattern.compile("[A-Z]");
+    private static final Pattern LOWERCASE_PATTERN = Pattern.compile("[a-z]");
+    private static final Pattern DIGIT_PATTERN = Pattern.compile("\\d");
+    private static final Pattern SPECIAL_PATTERN = Pattern.compile("[^A-Za-z0-9\\s]");
+
+    private static final String GENERIC_FORGOT_MESSAGE =
+            "Nếu địa chỉ email này tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn khôi phục mật khẩu tới hộp thư của bạn.";
+
+    private final SecureRandom secureRandom = new SecureRandom();
+    private final UserRepository userRepository;
+    private final PasswordResetTokenRepository tokenRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final Environment environment;
+    private final int tokenTtlMinutes;
+    private final boolean exposeDevResetToken;
+
+    public PasswordManagementService(
+            UserRepository userRepository,
+            PasswordResetTokenRepository tokenRepository,
+            PasswordEncoder passwordEncoder,
+            Environment environment,
+            @Value("${app.auth.reset-token-ttl-minutes:15}") int tokenTtlMinutes,
+            @Value("${app.auth.expose-dev-reset-token:false}") boolean exposeDevResetToken
+    ) {
+        this.userRepository = userRepository;
+        this.tokenRepository = tokenRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.environment = environment;
+        this.tokenTtlMinutes = Math.max(5, tokenTtlMinutes);
+        this.exposeDevResetToken = exposeDevResetToken;
+    }
+
+    @Transactional
+    public ForgotPasswordResponse requestPasswordReset(ForgotPasswordRequest request) {
+        if (request == null || request.getEmail() == null || request.getEmail().isBlank()) {
+            throw new AuthValidationException("Email is required");
+        }
+        String normalizedEmail = AuthService.normalizeEmail(request.getEmail());
+        if (!EMAIL_PATTERN.matcher(normalizedEmail).matches() || normalizedEmail.length() > 255) {
+            throw new AuthValidationException("Email must be a valid email address");
+        }
+
+        User user = userRepository.findByEmail(normalizedEmail).orElse(null);
+        String devResetPath = null;
+
+        if (user != null && user.getDeletedAt() == null && !"suspended".equalsIgnoreCase(user.getStatus())) {
+            Instant now = Instant.now();
+            tokenRepository.invalidateActiveTokensForUser(user.getId(), now);
+
+            String rawToken = generateSecureToken();
+            String tokenHash = sha256Hex(rawToken);
+            Instant expiresAt = now.plus(Duration.ofMinutes(tokenTtlMinutes));
+
+            PasswordResetToken resetToken = PasswordResetToken.builder()
+                    .userId(user.getId())
+                    .tokenHash(tokenHash)
+                    .expiresAt(expiresAt)
+                    .createdAt(now)
+                    .build();
+            tokenRepository.save(resetToken);
+
+            log.info("Issued password reset token for user {} (expires in {} min)", user.getId(), tokenTtlMinutes);
+
+            if (canExposeDevResetToken()) {
+                devResetPath = "/reset-password?token="
+                        + URLEncoder.encode(rawToken, StandardCharsets.UTF_8)
+                        + "&email="
+                        + URLEncoder.encode(normalizedEmail, StandardCharsets.UTF_8);
+            }
+        } else {
+            log.debug("Password reset requested for non-active or unknown email");
+        }
+
+        return ForgotPasswordResponse.builder()
+                .message(GENERIC_FORGOT_MESSAGE)
+                .expiresInMinutes(tokenTtlMinutes)
+                .devResetPath(devResetPath)
+                .build();
+    }
+
+    @Transactional
+    public PasswordActionResponse resetPassword(ResetPasswordRequest request) {
+        if (request == null || request.getToken() == null || request.getToken().isBlank()) {
+            throw new ResetTokenInvalidException("Reset token is missing or invalid");
+        }
+
+        validateStrongPassword(request.getNewPassword());
+
+        String tokenHash = sha256Hex(request.getToken().trim());
+        PasswordResetToken resetToken = tokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new ResetTokenInvalidException("Reset token is invalid"));
+
+        Instant now = Instant.now();
+        if (resetToken.getUsedAt() != null) {
+            throw new ResetTokenInvalidException("Reset token has already been used");
+        }
+        if (resetToken.getExpiresAt().isBefore(now)) {
+            throw new ResetTokenExpiredException("Reset token has expired");
+        }
+
+        User user = userRepository.findById(resetToken.getUserId())
+                .orElseThrow(() -> new ResetTokenInvalidException("Associated account no longer exists"));
+        if (user.getDeletedAt() != null) {
+            throw new ResetTokenInvalidException("Associated account no longer exists");
+        }
+        if ("suspended".equalsIgnoreCase(user.getStatus())) {
+            throw new AccountSuspendedException("Account has been suspended");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setUpdatedAt(now);
+        userRepository.save(user);
+
+        resetToken.setUsedAt(now);
+        tokenRepository.save(resetToken);
+        tokenRepository.invalidateActiveTokensForUser(user.getId(), now);
+
+        log.info("Password reset completed for user {}", user.getId());
+
+        return PasswordActionResponse.builder()
+                .message("Mật khẩu đã được đặt lại thành công.")
+                .updatedAt(now)
+                .build();
+    }
+
+    @Transactional
+    public PasswordActionResponse changePassword(UUID userId, ChangePasswordRequest request) {
+        if (userId == null) {
+            throw new UserNotFoundException("User ID cannot be null");
+        }
+        if (request == null || request.getCurrentPassword() == null || request.getCurrentPassword().isBlank()) {
+            throw new AuthValidationException("Current password is required");
+        }
+
+        validateStrongPassword(request.getNewPassword());
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found with id: " + userId));
+        if (user.getDeletedAt() != null) {
+            throw new UserNotFoundException("User has been deleted");
+        }
+        if ("suspended".equalsIgnoreCase(user.getStatus())) {
+            throw new AccountSuspendedException("Account has been suspended");
+        }
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+            throw new InvalidCurrentPasswordException("Current password is incorrect");
+        }
+
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new SamePasswordException("New password must be different from the current password");
+        }
+
+        Instant now = Instant.now();
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setUpdatedAt(now);
+        userRepository.save(user);
+        tokenRepository.invalidateActiveTokensForUser(user.getId(), now);
+
+        log.info("User {} changed password successfully", user.getId());
+
+        return PasswordActionResponse.builder()
+                .message("Đổi mật khẩu thành công.")
+                .updatedAt(now)
+                .build();
+    }
+
+    private void validateStrongPassword(String password) {
+        if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
+            throw new AuthValidationException("Password must be at least 8 characters");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new AuthValidationException("Password must not exceed 72 bytes UTF-8");
+        }
+        if (!UPPERCASE_PATTERN.matcher(password).find()
+                || !LOWERCASE_PATTERN.matcher(password).find()
+                || !DIGIT_PATTERN.matcher(password).find()
+                || !SPECIAL_PATTERN.matcher(password).find()) {
+            throw new AuthValidationException(
+                    "Password must include uppercase, lowercase, number, and special character"
+            );
+        }
+    }
+
+    private boolean canExposeDevResetToken() {
+        if (!exposeDevResetToken) {
+            return false;
+        }
+        if (environment != null) {
+            boolean isProdProfile = Arrays.stream(environment.getActiveProfiles())
+                    .anyMatch(p -> "prod".equalsIgnoreCase(p) || "production".equalsIgnoreCase(p));
+            if (isProdProfile) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private String generateSecureToken() {
+        byte[] bytes = new byte[32];
+        secureRandom.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    static String sha256Hex(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hashed = digest.digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hashed);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 algorithm not available", ex);
+        }
+    }
+}

@@ -111,4 +111,40 @@ class JobControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Senior Java Developer"));
     }
+
+    @Test
+    @DisplayName("GET /v1/jobs/{id} allows anonymous access for active jobs (200 OK)")
+    void testGetActiveJobDetail_anonymous_permitted() throws Exception {
+        UUID id = UUID.randomUUID();
+        JobDetailResponse response = JobDetailResponse.builder()
+                .id(id)
+                .title("Public Active Job")
+                .status("active")
+                .build();
+
+        when(jobService.getJobDetail(id)).thenReturn(response);
+
+        mockMvc.perform(get("/v1/jobs/" + id)
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Public Active Job"));
+    }
+
+    @Test
+    @DisplayName("GET /v1/jobs/{id} rejects anonymous access for draft/closed jobs (401 Unauthorized)")
+    void testGetDraftJobDetail_anonymous_rejectedWith401() throws Exception {
+        UUID id = UUID.randomUUID();
+        JobDetailResponse response = JobDetailResponse.builder()
+                .id(id)
+                .title("Draft Job")
+                .status("draft")
+                .build();
+
+        when(jobService.getJobDetail(id)).thenReturn(response);
+
+        mockMvc.perform(get("/v1/jobs/" + id)
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
 }

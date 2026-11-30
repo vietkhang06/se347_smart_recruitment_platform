@@ -2,8 +2,9 @@ import { IS_API } from "../../services/dataMode";
 import ApiApplications from "../../components/candidate/ApiApplications";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Container, Card, Button, Modal, Form, Badge, Alert } from "react-bootstrap";
+import { Container, Card, Button, Modal, Form, Badge, Alert, Spinner } from "react-bootstrap";
 import { useAuth } from "../../context/AuthContext";
+import { getRoleHomePath } from "../../services/authPolicy";
 import { applicationService, interviewTime, interviewClosed, safeMeetingLink } from "../../services/applicationService";
 import { jobService } from "../../services/jobService";
 import { downloadCV } from "../../services/profileService";
@@ -23,8 +24,77 @@ function timeOf(a) {
   return Date.parse(`${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}T00:00:00+07:00`) || 0;
 }
 export default function ApplicationsPage() {
-  const { user } = useAuth();
-  if (user?.role !== "candidate") return <Container className="py-5"><Alert variant="info">Đăng nhập bằng tài khoản ứng viên để xem đơn. <Link to="/login">Đăng nhập</Link></Alert></Container>;
+  const { user, loading } = useAuth() || {};
+
+  if (loading) {
+    return (
+      <Container className="py-5 text-center" role="status">
+        <Spinner animation="border" variant="success" size="sm" className="me-2" />
+        <span className="text-muted">Đang kiểm tra trạng thái đăng nhập…</span>
+      </Container>
+    );
+  }
+
+  if (!user) {
+    return (
+      <Container className="py-5">
+        <Card className="matcha-card border-0 shadow-sm p-4 p-md-5 text-center mx-auto" style={{ maxWidth: "560px" }}>
+          <div
+            className="rounded-circle bg-success bg-opacity-10 text-success d-inline-flex align-items-center justify-content-center mx-auto mb-3"
+            style={{ width: "68px", height: "68px", fontSize: "1.9rem" }}
+          >
+            <i className="bi bi-person-lock" aria-hidden="true" />
+          </div>
+          <h1 className="h4 fw-bold mb-2">Bạn chưa đăng nhập</h1>
+          <p className="text-muted mb-4">
+            Vui lòng đăng nhập bằng tài khoản Ứng viên để xem danh sách đơn ứng tuyển, theo dõi phản hồi từ nhà tuyển dụng và lịch phỏng vấn của bạn.
+          </p>
+          <div className="d-flex flex-wrap justify-content-center gap-2">
+            <Button
+              as={Link}
+              to="/login"
+              state={{ from: "/candidate/applications" }}
+              variant="success"
+              className="fw-semibold px-4"
+            >
+              <i className="bi bi-box-arrow-in-right me-2" aria-hidden="true" />
+              Đăng nhập ngay
+            </Button>
+            <Button
+              as={Link}
+              to="/register?role=candidate"
+              variant="outline-success"
+              className="fw-medium px-4"
+            >
+              Đăng ký tài khoản
+            </Button>
+          </div>
+        </Card>
+      </Container>
+    );
+  }
+
+  if (user.role !== "candidate") {
+    const homeRoute = getRoleHomePath(user.role);
+    return (
+      <Container className="py-5">
+        <Alert variant="warning" role="alert" className="mx-auto" style={{ maxWidth: "600px" }}>
+          <div className="fw-bold mb-1">
+            <i className="bi bi-shield-exclamation me-2" aria-hidden="true" />
+            Tài khoản hiện tại không có quyền xem mục Đơn ứng tuyển
+          </div>
+          <p className="small mb-3">
+            Trang này chỉ dành cho tài khoản Ứng viên. Bạn đang đăng nhập với vai trò{" "}
+            <strong>{user.role === "employer" ? "Nhà tuyển dụng" : "Quản trị viên"}</strong>.
+          </p>
+          <Button as={Link} to={homeRoute} variant="outline-dark" size="sm" className="fw-semibold">
+            Quay về không gian làm việc của bạn
+          </Button>
+        </Alert>
+      </Container>
+    );
+  }
+
   return IS_API ? <ApiApplications key={user.id || user.email} /> : <Workspace key={user.email} user={user} />;
 }
 function Workspace({ user }) {

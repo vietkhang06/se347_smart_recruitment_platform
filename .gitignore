@@ -124,6 +124,8 @@ scripts/fixtures/
 # Auth/RBAC Security Plan, Documentation & QA Report
 !docs/AUTH_RBAC_SECURITY_IMPLEMENTATION_PLAN.md
 !docs/SECURITY_RBAC_AND_JWT_FLOW.md
+!docs/FE_AUTH_401_403_POLICY.md
+!docs/TEAM_SYNC_AUTH_PROFILE_JOBS_PROPOSAL.md
 !docs/qa/
 !docs/qa/security-regression/
 !docs/qa/security-regression/**

@@ -5,6 +5,7 @@ import Card from "react-bootstrap/Card";
 import Button from "react-bootstrap/Button";
 import Form from "react-bootstrap/Form";
 import Alert from "react-bootstrap/Alert";
+import ChangePasswordModal from "../../../components/common/ChangePasswordModal";
 import { useAuth } from "../../../context/AuthContext";
 import { useToast } from "../../../context/ToastContext";
 import { IS_API } from "../../../services/dataMode";
@@ -69,6 +70,13 @@ export default function AdminProfileView() {
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordModalMode, setPasswordModalMode] = useState("change");
+
+  const openPasswordModal = (mode = "change") => {
+    setPasswordModalMode(mode);
+    setShowPasswordModal(true);
+  };
 
   const change = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -348,9 +356,29 @@ export default function AdminProfileView() {
             </div>
 
             <div className="d-flex flex-column gap-2 mt-auto">
+              <button
+                type="button"
+                className="mj-sec-btn mj-sec-btn--secondary w-100"
+                onClick={() => openPasswordModal("change")}
+              >
+                <i className="bi bi-key text-success" aria-hidden="true" />
+                <span>Đổi mật khẩu</span>
+              </button>
+
+              <button
+                type="button"
+                className="mj-text-action-btn justify-content-center py-1"
+                onClick={() => openPasswordModal("recover")}
+              >
+                <i className="bi bi-envelope-check" aria-hidden="true" />
+                <span>Quên mật khẩu? Khôi phục qua email</span>
+              </button>
+
               <Button
                 variant="outline-secondary"
-                className="w-100"
+                size="sm"
+                className="w-100 mt-1"
+                style={{ height: "36px", borderRadius: "8px", fontWeight: 600 }}
                 onClick={() =>
                   showToast(
                     "Bản demo chưa tích hợp khóa bảo mật FIDO2."
@@ -363,7 +391,9 @@ export default function AdminProfileView() {
 
               <Button
                 variant="outline-danger"
+                size="sm"
                 className="w-100"
+                style={{ height: "36px", borderRadius: "8px", fontWeight: 600 }}
                 disabled={busy}
                 onClick={logout}
               >
@@ -374,6 +404,13 @@ export default function AdminProfileView() {
           </Card>
         </Col>
       </Row>
+
+      <ChangePasswordModal
+        show={showPasswordModal}
+        initialMode={passwordModalMode}
+        onHide={() => setShowPasswordModal(false)}
+        onSuccess={(msg) => showToast(msg || "Đổi mật khẩu thành công!")}
+      />
     </div>
   );
 }

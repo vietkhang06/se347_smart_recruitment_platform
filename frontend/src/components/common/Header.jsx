@@ -1,17 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import Container from "react-bootstrap/Container";
 import Nav from "react-bootstrap/Nav";
 import Navbar from "react-bootstrap/Navbar";
 import NavDropdown from "react-bootstrap/NavDropdown";
 import Button from "react-bootstrap/Button";
-import { useTheme } from "../../context/ThemeContext";
+import ThemeToggleSwitch from "./ThemeToggleSwitch";
 import { useAuth } from "../../context/AuthContext";
 import { useFavorites } from "../../context/FavoritesContext";
-import { mockStore } from "../../services/mockStore";
+import { BILLING_CHANGED_EVENT, billingService } from "../../services/billingService";
 
 export default function Header() {
-  const { theme, toggleTheme } = useTheme();
   const { user, logout } = useAuth();
   const { favorites } = useFavorites();
   const navigate = useNavigate();
@@ -23,13 +22,26 @@ export default function Header() {
   const [navExpanded, setNavExpanded] = useState(false);
   const closeNav = () => setNavExpanded(false);
 
-  // Lấy gói dịch vụ hiện tại để hiển thị badge trong menu profile
-  const plans = typeof mockStore?.getPlans === "function" ? mockStore.getPlans() : [];
-  const activePlan = plans.find((p) => p.current) || plans[0] || { name: "Pro" };
-  const activePlanName = (activePlan.name || "PRO").toUpperCase();
+  // Thanh điều hướng phải phản ánh đúng vai trò đã xác thực, không đổi theo URL bị chặn 403.
+  const isEmployer = user?.role === "employer";
+  const isAdmin = user?.role === "admin";
 
-  const isEmployer = currentPath.startsWith("/employer") || (user && user.role === "employer");
-  const isAdmin = currentPath.startsWith("/admin") || (user && user.role === "admin");
+  // Đồng bộ tên gói dịch vụ hiện tại cho Nhà tuyển dụng (mặc định Starter;
+  // tránh gọi API trực tiếp trong Header để không gây side-effect 401 khi phiên hết hạn).
+  const [, setBillingTick] = useState(0);
+
+  useEffect(() => {
+    if (!isEmployer) return undefined;
+    const onBillingChanged = () => setBillingTick((v) => v + 1);
+    window.addEventListener(BILLING_CHANGED_EVENT, onBillingChanged);
+    return () => {
+      window.removeEventListener(BILLING_CHANGED_EVENT, onBillingChanged);
+    };
+  }, [isEmployer]);
+
+  const activePlanName = (
+    (isEmployer ? (billingService.getCachedPlanSummary(user)?.planName || "Starter") : "Starter")
+  ).toUpperCase();
 
   // Định hướng logo: HR và Admin sẽ về Dashboard, Khách/Ứng viên sẽ về trang chủ
   const getBrandDestination = () => {
@@ -156,34 +168,10 @@ export default function Header() {
         {/* Right Action Controls: Luôn hiển thị trên hàng đầu ở cả desktop và mobile/tablet */}
         <div className="d-flex align-items-center gap-2 gap-sm-3 ms-auto order-xl-last">
           {/* Theme Toggle Sliding Switch */}
-          <button
-            type="button"
-            className={`theme-toggle-switch ${
-              theme === "dark" ? "is-dark" : "is-light"
-            }`}
-            onClick={toggleTheme}
-            aria-label="Chuyển chế độ sáng / tối"
-            title={
-              theme === "dark"
-                ? "Chuyển sang Giao diện Sáng"
-                : "Chuyển sang Giao diện Tối"
-            }
-          >
-            <span className="theme-toggle-track">
-              <i className="bi bi-sun-fill theme-icon-sun"></i>
-              <i className="bi bi-moon-stars-fill theme-icon-moon"></i>
-            </span>
-            <span className="theme-toggle-thumb">
-              {theme === "dark" ? (
-                <i className="bi bi-moon-stars-fill"></i>
-              ) : (
-                <i className="bi bi-sun-fill"></i>
-              )}
-            </span>
-          </button>
+          <ThemeToggleSwitch />
 
-          {/* Favorite Jobs Badge (dành cho candidate) */}
-          {!isEmployer && !isAdmin && (
+          {/* Favorite Jobs Badge (chỉ hiển thị khi đã đăng nhập với vai trò Ứng viên) */}
+          {user?.role === "candidate" && (
             <Button
               as={Link}
               to="/candidate/saved"
@@ -212,8 +200,16 @@ export default function Header() {
               title={
                 <span className="user-avatar-pill">
                   <span className="avatar-gradient-ring">
-                    <span className="avatar-gradient-inner">
-                      <i className="bi bi-person-fill text-primary" style={{ fontSize: "13px" }}></i>
+                    <span className="avatar-gradient-inner overflow-hidden">
+                      {user.avatarUrl && /^(https?:\/\/|data:image\/)/i.test(user.avatarUrl) ? (
+                        <img
+                          src={user.avatarUrl}
+                          alt={user.name || "Avatar"}
+                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                        />
+                      ) : (
+                        <i className="bi bi-person-fill text-primary" style={{ fontSize: "13px" }}></i>
+                      )}
                     </span>
                   </span>
                   <span className="fw-semibold small text-body d-none d-sm-inline">
@@ -229,7 +225,7 @@ export default function Header() {
               align="end"
               className="user-profile-nav-dropdown"
             >
-              {/* Header: Tên, Email và Avatar viền gradient (như ảnh mẫu) */}
+              {/* Header: Tên, Email và Avatar viền gradient */}
               <div className="profile-dropdown-header p-3 d-flex align-items-center justify-content-between">
                 <div className="overflow-hidden me-2">
                   <div
@@ -246,8 +242,16 @@ export default function Header() {
                   </div>
                 </div>
                 <div className="avatar-gradient-ring flex-shrink-0">
-                  <div className="avatar-gradient-inner">
-                    <i className="bi bi-person-fill text-primary" style={{ fontSize: "18px" }}></i>
+                  <div className="avatar-gradient-inner overflow-hidden">
+                    {user.avatarUrl && /^(https?:\/\/|data:image\/)/i.test(user.avatarUrl) ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.name || "Avatar"}
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      />
+                    ) : (
+                      <i className="bi bi-person-fill text-primary" style={{ fontSize: "18px" }}></i>
+                    )}
                   </div>
                 </div>
               </div>
@@ -262,24 +266,24 @@ export default function Header() {
                   <span>Hồ sơ</span>
                 </NavDropdown.Item>
 
-                {/* 2. Gói dịch vụ hiện tại (Subscription) */}
-                <NavDropdown.Item
-                  onClick={() => {
-                    closeNav();
-                    if (isEmployer) navigate("/employer#billing");
-                    else if (isAdmin) navigate("/admin#overview");
-                    else navigate("/candidate/profile");
-                  }}
-                  className="profile-menu-item d-flex align-items-center justify-content-between"
-                >
-                  <div className="d-flex align-items-center gap-2.5">
-                    <i className="bi bi-credit-card profile-menu-icon"></i>
-                    <span>Gói dịch vụ</span>
-                  </div>
-                  <span className="profile-plan-pill">
-                    <span className="plan-dot">●</span> {activePlanName}
-                  </span>
-                </NavDropdown.Item>
+                {/* 2. Gói dịch vụ hiện tại (chỉ hiển thị cho Nhà tuyển dụng) */}
+                {isEmployer && (
+                  <NavDropdown.Item
+                    onClick={() => {
+                      closeNav();
+                      navigate("/employer#billing");
+                    }}
+                    className="profile-menu-item d-flex align-items-center justify-content-between"
+                  >
+                    <div className="d-flex align-items-center gap-2.5">
+                      <i className="bi bi-credit-card profile-menu-icon"></i>
+                      <span>Gói dịch vụ</span>
+                    </div>
+                    <span className="profile-plan-pill">
+                      <span className="plan-dot">●</span> {activePlanName}
+                    </span>
+                  </NavDropdown.Item>
+                )}
 
                 {/* 3. Cài đặt (Settings) */}
                 <NavDropdown.Item

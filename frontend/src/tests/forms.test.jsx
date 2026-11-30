@@ -20,8 +20,10 @@ it("login hiển thị lỗi tại form và không điều hướng khi thất b
 it("register thành công hiện liên kết đăng nhập, không tự login", async () => {
   authService.register.mockResolvedValue({ message: "Đã tạo tài khoản" });
   render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Nguyễn Văn A" } });
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.com" } });
   fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "Password123!" } });
+  fireEvent.change(screen.getByLabelText("Xác nhận mật khẩu"), { target: { value: "Password123!" } });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.submit(screen.getByLabelText("Email").closest("form"));
   await screen.findByText("Đến đăng nhập"); expect(state.login).not.toHaveBeenCalled();
@@ -29,6 +31,10 @@ it("register thành công hiện liên kết đăng nhập, không tự login", 
 it("register 409 giữ lỗi tại form", async () => {
   authService.register.mockRejectedValue(new Error("Email đã tồn tại"));
   render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Nguyễn Văn A" } });
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.com" } });
+  fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "Password123!" } });
+  fireEvent.change(screen.getByLabelText("Xác nhận mật khẩu"), { target: { value: "Password123!" } });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.submit(screen.getByLabelText("Email").closest("form"));
   expect((await screen.findByRole("alert")).textContent).toContain("Email đã tồn tại");

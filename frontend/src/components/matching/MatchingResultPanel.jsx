@@ -4,12 +4,14 @@ import { apiApplicationService } from "../../services/api/apiApplicationService"
 import { IS_API } from "../../services/dataMode";
 const labels = { NOT_STARTED: "Chưa chạy đối sánh", PENDING: "Đang chờ xử lý (queued)", PROCESSING: "Đang xử lý", COMPLETED: "Hoàn tất", FAILED: "Xử lý thất bại" };
 const scoreText = value => value === null ? "—" : `${value}/100`;
-export default function MatchingResultPanel({ applicationId, active = true, onCompleted }) {
+export default function MatchingResultPanel({ applicationId, active = true, onCompleted, onResultLoaded }) {
   const [state, setState] = useState({ id: null, result: null, error: null, loading: false, refreshRequired: false });
   const [now, setNow] = useState(() => Date.now());
   const request = useRef({ sequence: 0, busy: false, controller: null });
   const completed = useRef(onCompleted);
+  const loaded = useRef(onResultLoaded);
   useEffect(() => { completed.current = onCompleted; }, [onCompleted]);
+  useEffect(() => { loaded.current = onResultLoaded; }, [onResultLoaded]);
   const polls = useRef(0);
   const lastCompleted = useRef("");
   const load = useCallback(async (trigger = false) => {
@@ -25,6 +27,7 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
         : await apiApplicationService.getMatchingResult(applicationId, { signal: controller.signal });
       if (sequence !== request.current.sequence || controller.signal.aborted) return;
       setState({ id: applicationId, result, error: null, loading: false, refreshRequired: false });
+      loaded.current?.(result);
       const key = `${applicationId}:${result.evaluatedAt}`;
       if (result.status === "COMPLETED" && lastCompleted.current !== key) {
         lastCompleted.current = key;

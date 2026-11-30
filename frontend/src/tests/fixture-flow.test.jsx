@@ -74,8 +74,10 @@ it("component flow thực: register → login → protected profile → save", a
     <Route path="/" element={<Link to="/candidate/profile">Mở hồ sơ test</Link>} />
     <Route element={<RequireRole role="candidate" />}><Route path="/candidate/profile" element={<ProfilePage />} /></Route>
   </Routes></AuthProvider></ToastProvider></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Nguyễn Văn Flow" } });
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "flow@example.com" } });
   fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "Demo123!" } });
+  fireEvent.change(screen.getByLabelText("Xác nhận mật khẩu"), { target: { value: "Demo123!" } });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.submit(screen.getByLabelText("Email").closest("form"));
   fireEvent.click(await screen.findByText("Đến đăng nhập"));
