@@ -20,12 +20,14 @@ const accessErrors = {
 };
 const isInProgress = status => status === "PENDING" || status === "PROCESSING";
 
-export default function MatchingResultPanel({ applicationId, active = true, onCompleted }) {
+export default function MatchingResultPanel({ applicationId, active = true, onCompleted, onResultLoaded }) {
   const [state, setState] = useState({ id: null, result: null, error: null, loading: false, refreshRequired: false });
   const [now, setNow] = useState(() => Date.now());
   const request = useRef({ sequence: 0, busy: false, controller: null });
   const completed = useRef(onCompleted);
+  const loaded = useRef(onResultLoaded);
   useEffect(() => { completed.current = onCompleted; }, [onCompleted]);
+  useEffect(() => { loaded.current = onResultLoaded; }, [onResultLoaded]);
   const polls = useRef(0);
   const lastCompleted = useRef("");
   const load = useCallback(async (trigger = false, background = false) => {
@@ -41,6 +43,7 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
         : await apiApplicationService.getMatchingResult(applicationId, { signal: controller.signal });
       if (sequence !== request.current.sequence || controller.signal.aborted) return;
       setState({ id: applicationId, result, error: null, loading: false, refreshRequired: false, pollingStopped: polls.current >= MAX_POLLS });
+      loaded.current?.(result);
       const key = `${applicationId}:${result.evaluatedAt}`;
       if (result.status === "COMPLETED" && lastCompleted.current !== key) {
         lastCompleted.current = key;

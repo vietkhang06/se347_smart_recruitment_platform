@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 @SpringBootApplication
 @EntityScan(basePackages = {
+    "com.matchajob.auth",
+    "com.matchajob.billing",
     "com.matchajob.client",
     "com.matchajob.common",
     "com.matchajob.config",
@@ -21,6 +23,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     "com.matchajob.api.recruitment.model"
 })
 @EnableJpaRepositories(basePackages = {
+    "com.matchajob.auth",
+    "com.matchajob.billing",
     "com.matchajob.cv",
     "com.matchajob.processing",
     "com.matchajob.matching",

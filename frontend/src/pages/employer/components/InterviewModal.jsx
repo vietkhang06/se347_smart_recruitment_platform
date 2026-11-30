@@ -4,6 +4,7 @@ import {
 } from "react-bootstrap";
 import { interviewService } from "../../../services";
 import MatchaDatePicker from "../../../components/common/MatchaDatePicker";
+import MatchaSelect from "../../../components/common/MatchaSelect";
 
 export default function InterviewModal({
   show,
@@ -99,29 +100,26 @@ export default function InterviewModal({
         <Modal.Body>
           {error && <Alert variant="danger">{error}</Alert>}
 
-          <Form.Group className="mb-3">
-            <Form.Label>Hồ sơ ứng viên</Form.Label>
-            <Form.Select
-              required
-              value={form.candidateId || ""}
-              onChange={event =>
-                change("candidateId", event.target.value)
-              }
-            >
-              <option value="">Chọn hồ sơ</option>
-
-              {eligible.map(candidate => (
-                <option
-                  key={candidate.id}
-                  value={candidate.id}
-                >
-                  {candidate.name} —{" "}
-                  {candidate.appliedJobTitle || candidate.role}
-                  {" — #"}{candidate.id}
-                </option>
-              ))}
-            </Form.Select>
-          </Form.Group>
+          <MatchaSelect
+            id="interview-candidate-select"
+            label="Hồ sơ ứng viên"
+            icon="bi-person-badge"
+            size="sm"
+            required
+            showRequiredMark
+            placeholder={
+              eligible.length > 0
+                ? "Chọn hồ sơ ứng viên"
+                : "Chưa có hồ sơ ứng tuyển hợp lệ"
+            }
+            disabled={eligible.length === 0}
+            value={form.candidateId || ""}
+            onChange={(nextId) => change("candidateId", nextId)}
+            options={eligible.map((candidate) => ({
+              value: String(candidate.id),
+              label: `${candidate.name} — ${candidate.appliedJobTitle || candidate.role} — #${candidate.id}`
+            }))}
+          />
 
           <div className="small text-muted mb-3">
             {selected?.appliedJobTitle ||
@@ -154,24 +152,21 @@ export default function InterviewModal({
             </Col>
           </Row>
 
-          <Form.Group className="mb-3">
-            <Form.Label>Hình thức</Form.Label>
-            <Form.Select
-              value={form.type || "Google Meet (Trực tuyến)"}
-              onChange={event =>
-                change("type", event.target.value)
-              }
-            >
-              {[
-                "Google Meet (Trực tuyến)",
-                "Microsoft Teams",
-                "Trực tiếp tại văn phòng",
-                "Qua điện thoại"
-              ].map(type => (
-                <option key={type}>{type}</option>
-              ))}
-            </Form.Select>
-          </Form.Group>
+          <MatchaSelect
+            id="interview-type-select"
+            label="Hình thức phỏng vấn"
+            icon="bi-camera-video"
+            size="sm"
+            placeholder="Chọn hình thức phỏng vấn"
+            value={form.type || "Google Meet (Trực tuyến)"}
+            onChange={(nextType) => change("type", nextType)}
+            options={[
+              "Google Meet (Trực tuyến)",
+              "Microsoft Teams",
+              "Trực tiếp tại văn phòng",
+              "Qua điện thoại"
+            ]}
+          />
 
           {online && (
             <Form.Group className="mb-3">

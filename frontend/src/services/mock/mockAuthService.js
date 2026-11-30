@@ -47,5 +47,88 @@ export const mockAuthService = {
     }
     window.dispatchEvent(new Event("matchajob:store-changed"));
     return { id, email, message: "Đăng ký demo thành công. Bạn có thể đăng nhập ngay trên trình duyệt này." };
+  },
+  async requestPasswordReset({ email }) {
+    const target = normalize(email);
+    const users = mockStore.getUsers();
+    const account = users.find((u) => [u.email, u.personalEmail].some((v) => v && normalize(v) === target));
+    let devResetPath = null;
+    if (account) {
+      const token = crypto.randomUUID().replace(/-/g, "");
+      const key = "matchajob_mock_reset_tokens";
+      const current = (() => {
+        try { return JSON.parse(sessionStorage.getItem(key) || "{}"); } catch { return {}; }
+      })();
+      current[token] = {
+        userId: account.id,
+        email: target,
+        expiresAt: Date.now() + 15 * 60 * 1000,
+        used: false
+      };
+      try { sessionStorage.setItem(key, JSON.stringify(current)); } catch { /* ignore */ }
+      devResetPath = `/reset-password?token=${encodeURIComponent(token)}&email=${encodeURIComponent(target)}`;
+    }
+    return {
+      message: "Nếu địa chỉ email này tồn tại trong hệ thống, chúng tôi đã gửi hướng dẫn khôi phục mật khẩu tới hộp thư của bạn.",
+      expiresInMinutes: 15,
+      ...(devResetPath ? { devResetPath } : {})
+    };
+  },
+  async confirmPasswordReset({ token, newPassword }) {
+    const key = "matchajob_mock_reset_tokens";
+    const tokens = (() => {
+      try { return JSON.parse(sessionStorage.getItem(key) || "{}"); } catch { return {}; }
+    })();
+    const record = tokens[String(token || "").trim()];
+    if (!record || record.used) {
+      const err = error("Liên kết đặt lại mật khẩu không hợp lệ hoặc đã được sử dụng.", 410);
+      err.code = "RESET_TOKEN_INVALID";
+      throw err;
+    }
+    if (record.expiresAt < Date.now()) {
+      const err = error("Liên kết đặt lại mật khẩu đã hết hạn.", 410);
+      err.code = "RESET_TOKEN_EXPIRED";
+      throw err;
+    }
+    const users = mockStore.getUsers();
+    const idx = users.findIndex((u) => String(u.id) === String(record.userId));
+    if (idx === -1) {
+      const err = error("Tài khoản không còn tồn tại.", 410);
+      err.code = "RESET_TOKEN_INVALID";
+      throw err;
+    }
+    const salt = crypto.randomUUID();
+    const hash = await digest(newPassword, salt);
+    users[idx] = { ...users[idx], demoPasswordHash: hash, demoPasswordSalt: salt };
+    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+    tokens[String(token || "").trim()] = { ...record, used: true };
+    try { sessionStorage.setItem(key, JSON.stringify(tokens)); } catch { /* ignore */ }
+    window.dispatchEvent(new Event("matchajob:store-changed"));
+    return { message: "Mật khẩu đã được đặt lại thành công." };
+  },
+  async changePassword({ userId, currentPassword, newPassword }) {
+    const users = mockStore.getUsers();
+    const idx = users.findIndex((u) => String(u.id) === String(userId));
+    if (idx === -1) throw error("Không tìm thấy tài khoản.", 404);
+    const account = users[idx];
+    const valid = account.demoPasswordHash
+      ? (await digest(currentPassword, account.demoPasswordSalt)) === account.demoPasswordHash
+      : currentPassword === DEMO_PASSWORD;
+    if (!valid) {
+      const err = error("Mật khẩu hiện tại không chính xác.", 400);
+      err.code = "INVALID_CURRENT_PASSWORD";
+      throw err;
+    }
+    if (currentPassword === newPassword) {
+      const err = error("Mật khẩu mới phải khác mật khẩu hiện tại.", 400);
+      err.code = "SAME_PASSWORD";
+      throw err;
+    }
+    const salt = crypto.randomUUID();
+    const hash = await digest(newPassword, salt);
+    users[idx] = { ...account, demoPasswordHash: hash, demoPasswordSalt: salt };
+    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+    window.dispatchEvent(new Event("matchajob:store-changed"));
+    return { message: "Đổi mật khẩu thành công." };
   }
 };

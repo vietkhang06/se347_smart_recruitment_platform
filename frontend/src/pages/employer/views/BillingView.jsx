@@ -1,270 +1,809 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
 import Card from "react-bootstrap/Card";
 import Button from "react-bootstrap/Button";
 import ProgressBar from "react-bootstrap/ProgressBar";
 import Table from "react-bootstrap/Table";
-import Badge from "react-bootstrap/Badge";
+import Modal from "react-bootstrap/Modal";
+import Spinner from "react-bootstrap/Spinner";
+import Alert from "react-bootstrap/Alert";
 import PlanModal from "../components/PlanModal";
+import PlanDetailsModal from "../../../components/common/PlanDetailsModal";
+import PolicyModal from "../../../components/common/PolicyModal";
+import MatchaSelect from "../../../components/common/MatchaSelect";
 import { useToast } from "../../../context/ToastContext";
-import { mockStore } from "../../../services/mockStore";
+import { useAuth } from "../../../context/AuthContext";
+import {
+  billingService,
+  formatVnd,
+  formatViDate,
+  getPaymentMethodLabel,
+  getRemainingDays
+} from "../../../services/billingService";
+import "../../../styles/billing.css";
 
-export default function BillingView({ plans: initialPlans, activeJobsCount = 8 }) {
+const CANCEL_REASON_OPTIONS = [
+  { value: "Tạm dừng kế hoạch tuyển dụng", label: "Tạm dừng kế hoạch tuyển dụng" },
+  { value: "Đã tuyển đủ nhân sự cần thiết", label: "Đã tuyển đủ nhân sự cần thiết" },
+  { value: "Muốn quay về gói Starter miễn phí khi hết hạn", label: "Muốn quay về gói Starter miễn phí khi hết hạn" },
+  { value: "Cân đối lại ngân sách tuyển dụng", label: "Cân đối lại ngân sách tuyển dụng" },
+  { value: "Lý do khác", label: "Lý do khác" }
+];
+
+function exportInvoicesCsv(invoices) {
+  const headers = ["Mã hóa đơn", "Ngày giao dịch", "Gói dịch vụ", "Chu kỳ", "Phương thức", "Số tiền (VND)", "Trạng thái"];
+  const rows = invoices.map((inv) => [
+    inv.invoiceCode,
+    formatViDate(inv.issuedAt),
+    inv.planName,
+    inv.billingCycle === "yearly" ? "Theo năm" : "Theo tháng",
+    getPaymentMethodLabel(inv.paymentMethod),
+    inv.amountVnd,
+    inv.status === "paid" ? "Đã thanh toán" : inv.status
+  ]);
+  const csv = [headers, ...rows]
+    .map((line) => line.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `matchajob-invoices-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export default function BillingView({
+  company = null,
+  activeJobsCount = 0,
+  monthlyApplicationsCount = 0
+}) {
   const { showToast } = useToast();
-  const [plans, setPlans] = useState(() => initialPlans || mockStore.getPlans());
-  const [selectedPlan, setSelectedPlan] = useState(null);
+  const { user } = useAuth();
 
-  const currentPlan = plans.find((p) => p.current) || plans[1] || plans[0];
-  const quota = currentPlan.quota || 15;
-  const usagePercent = Math.min(100, Math.round((activeJobsCount / quota) * 100));
+  const [overview, setOverview] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [billingCycle, setBillingCycle] = useState("monthly");
 
-  const invoices = [
-    { id: "#MJ-2026-0901", date: "18/09/2026", plan: currentPlan.name, amount: currentPlan.price, status: "Đã thanh toán" },
-    { id: "#MJ-2026-0801", date: "18/08/2026", plan: "Growth", amount: "1.490.000đ", status: "Đã thanh toán" },
-    { id: "#MJ-2026-0701", date: "18/07/2026", plan: "Starter", amount: "0đ", status: "Đã thanh toán" }
-  ];
+  const [upgradeTarget, setUpgradeTarget] = useState(null);
+  const [detailFocusCode, setDetailFocusCode] = useState(null);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [policyModalTab, setPolicyModalTab] = useState("billing");
+  const [showPolicyModal, setShowPolicyModal] = useState(false);
 
-  const handlePlanActivated = () => {
-    setPlans(mockStore.getPlans());
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const [receiptInvoice, setReceiptInvoice] = useState(null);
+
+  const userId = user?.id || null;
+  const userEmail = user?.email || "";
+  const userCompanyId = user?.companyId || null;
+  const companyId = company?.id || userCompanyId || null;
+  const companyName = company?.name || "";
+
+  const fetchSubscription = useCallback(async () => {
+    const data = await billingService.getSubscription({
+      user: userId ? { id: userId, email: userEmail, role: "employer", companyId: userCompanyId } : null,
+      company: companyId ? { id: companyId, name: companyName } : null,
+      activeJobsCount,
+      monthlyApplicationsCount
+    });
+    return data;
+  }, [userId, userEmail, userCompanyId, companyId, companyName, activeJobsCount, monthlyApplicationsCount]);
+
+  const loadSubscription = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await fetchSubscription();
+      setOverview(data);
+    } catch (err) {
+      setError(err?.message || "Không thể tải thông tin gói dịch vụ. Vui lòng thử lại.");
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchSubscription]);
+
+  useEffect(() => {
+    let active = true;
+    fetchSubscription()
+      .then((data) => {
+        if (active) {
+          setOverview(data);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err?.message || "Không thể tải thông tin gói dịch vụ. Vui lòng thử lại.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchSubscription]);
+
+  const handleOpenPolicy = (tab = "billing") => {
+    setPolicyModalTab(tab);
+    setShowPolicyModal(true);
   };
 
-  const renderPlanBadge = (planName) => {
-    const p = (planName || "").toLowerCase();
-    if (p.includes("growth")) {
+  const handleOpenPlanDetails = (planCode = null) => {
+    setDetailFocusCode(planCode);
+    setShowDetailsModal(true);
+  };
+
+  const handleConfirmCancelRenewal = async () => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    try {
+      const updated = await billingService.cancelAutoRenewal({
+        reason: cancelReason,
+        user,
+        company,
+        activeJobsCount,
+        monthlyApplicationsCount
+      });
+      setOverview(updated);
+      setShowCancelModal(false);
+      setCancelReason("");
+      showToast(
+        `Đã hủy gia hạn tự động. Bạn vẫn giữ trọn quyền lợi gói ${updated.planName} đến hết ngày ${formatViDate(updated.currentPeriodEnd)}.`
+      );
+    } catch (err) {
+      showToast(err?.message || "Không thể hủy gia hạn lúc này.", "danger");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleResumeRenewal = async () => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    try {
+      const updated = await billingService.resumeAutoRenewal({
+        user,
+        company,
+        activeJobsCount,
+        monthlyApplicationsCount
+      });
+      setOverview(updated);
+      showToast(`Đã bật lại gia hạn tự động cho gói ${updated.planName}.`);
+    } catch (err) {
+      showToast(err?.message || "Không thể bật lại gia hạn lúc này.", "danger");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const renderPlanBadge = (planCode, planName) => {
+    const code = String(planCode || planName || "starter").toLowerCase();
+    if (code.includes("growth")) {
       return (
-        <span className="plan-pill plan-pill-growth" title="Gói Growth - Tuyển dụng mở rộng">
-          <i className="bi bi-stars"></i>
+        <span className="plan-pill plan-pill-growth">
+          <i className="bi bi-stars" aria-hidden="true" />
           <span>Growth</span>
         </span>
       );
     }
-    if (p.includes("enterprise") || p.includes("doanh nghiệp")) {
+    if (code.includes("scale") || code.includes("enterprise")) {
       return (
-        <span className="plan-pill plan-pill-enterprise" title="Gói Enterprise - Doanh nghiệp quy mô lớn">
-          <i className="bi bi-gem"></i>
-          <span>Enterprise</span>
-        </span>
-      );
-    }
-    if (p.includes("pro")) {
-      return (
-        <span className="plan-pill plan-pill-pro" title="Gói Professional - Chuyên nghiệp">
-          <i className="bi bi-award"></i>
-          <span>Professional</span>
+        <span className="plan-pill plan-pill-enterprise">
+          <i className="bi bi-gem" aria-hidden="true" />
+          <span>Scale</span>
         </span>
       );
     }
     return (
-      <span className="plan-pill plan-pill-starter" title="Gói Starter - Miễn phí cơ bản">
-        <i className="bi bi-lightning-charge"></i>
+      <span className="plan-pill plan-pill-starter">
+        <i className="bi bi-lightning-charge" aria-hidden="true" />
         <span>Starter</span>
       </span>
     );
   };
 
+  if (loading && !overview) {
+    return (
+      <div className="py-5 text-center text-muted" role="status">
+        <Spinner animation="border" variant="success" size="sm" className="me-2" />
+        Đang tải thông tin gói dịch vụ & lịch sử thanh toán…
+      </div>
+    );
+  }
+
+  if (error && !overview) {
+    return (
+      <Alert variant="warning" className="d-flex justify-content-between align-items-center">
+        <span>{error}</span>
+        <Button size="sm" variant="outline-success" onClick={loadSubscription}>
+          Thử lại
+        </Button>
+      </Alert>
+    );
+  }
+
+  const activePlan = overview?.plans?.find((p) => p.current) || overview?.plans?.[0];
+  const isPaidPlan = (overview?.tierRank ?? 0) > 0;
+  const isCancelledAtEnd = isPaidPlan && overview?.status === "cancelled_at_period_end";
+  const remainingDays = getRemainingDays(overview?.currentPeriodEnd);
+
+  const jobsUsed = overview?.activeJobsUsed ?? activeJobsCount;
+  const jobsQuota = overview?.activeJobsQuota ?? 2;
+  const jobsUnlimited = jobsQuota >= 999;
+  const jobsPercent = jobsUnlimited ? Math.min(100, jobsUsed * 5) : Math.min(100, Math.round((jobsUsed / Math.max(1, jobsQuota)) * 100));
+
+  const appsUsed = overview?.monthlyApplicationsUsed ?? monthlyApplicationsCount;
+  const appsQuota = overview?.monthlyCandidatesQuota ?? 30;
+  const appsUnlimited = appsQuota >= 9999;
+  const appsPercent = appsUnlimited ? Math.min(100, appsUsed * 2) : Math.min(100, Math.round((appsUsed / Math.max(1, appsQuota)) * 100));
+
+  const membersUsed = overview?.teamMembersUsed ?? 1;
+  const membersQuota = overview?.memberQuota ?? 1;
+  const membersPercent = Math.min(100, Math.round((membersUsed / Math.max(1, membersQuota)) * 100));
+
+  const invoices = overview?.invoices || [];
+
   return (
-    <div data-aos="fade-up">
+    <div className="mj-billing-view">
+      {/* Header Toolbar */}
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
           <h5 className="fw-bold mb-0">Dịch vụ & Gói cước tuyển dụng</h5>
-          <p className="text-muted small mb-0">Quản lý hạn mức tin đăng, số lượt mở hồ sơ ứng viên và lịch sử giao dịch</p>
+          <p className="text-muted small mb-0">
+            Quản lý gói hiện tại, hạn mức tin đăng, trạng thái gia hạn và lịch sử hóa đơn thanh toán
+          </p>
         </div>
-        <Button variant="outline-success" size="sm" onClick={() => showToast("Đã tải xuống lịch sử giao dịch (.PDF)")}>
-          <i className="bi bi-file-earmark-arrow-down me-1"></i>Tải lịch sử hóa đơn
-        </Button>
+
+        <div className="d-flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="mj-billing-toolbar-btn"
+            onClick={() => handleOpenPlanDetails(overview?.planCode)}
+          >
+            <i className="bi bi-layers" aria-hidden="true" />
+            <span>So sánh chi tiết gói</span>
+          </button>
+          <button
+            type="button"
+            className="mj-billing-toolbar-btn"
+            onClick={() => handleOpenPolicy("billing")}
+          >
+            <i className="bi bi-shield-check" aria-hidden="true" />
+            <span>Chính sách & Điều khoản</span>
+          </button>
+          <button
+            type="button"
+            className="mj-billing-toolbar-btn"
+            disabled={invoices.length === 0}
+            title={invoices.length === 0 ? "Chưa có hóa đơn để xuất" : "Xuất lịch sử hóa đơn định dạng CSV"}
+            onClick={() => {
+              exportInvoicesCsv(invoices);
+              showToast("Đã xuất tệp lịch sử hóa đơn (.CSV).");
+            }}
+          >
+            <i className="bi bi-file-earmark-arrow-down" aria-hidden="true" />
+            <span>Xuất lịch sử (.CSV)</span>
+          </button>
+        </div>
       </div>
 
-      {/* Current Plan Overview with Usage */}
+      {/* Current Plan Overview Card */}
       <Card className="matcha-card p-4 border-0 shadow-sm mb-4">
-        <Row className="align-items-center g-3">
-          <Col md={5}>
-            <span className="badge bg-success bg-opacity-10 text-success fw-bold mb-1">GÓI HIỆN TẠI</span>
-            <h3 className="fw-bold text-success mb-1">{currentPlan.name}</h3>
-            <p className="text-muted small mb-0">Hạn gia hạn tiếp theo: <strong>18/10/2026</strong> · Tự động trừ định kỳ</p>
+        <Row className="align-items-start g-4">
+          <Col lg={5}>
+            <div className="d-flex align-items-center gap-2 flex-wrap mb-2">
+              <span className="badge bg-success bg-opacity-10 text-success fw-bold px-2 py-1">
+                GÓI HIỆN TẠI
+              </span>
+              {!isPaidPlan && (
+                <span className="badge bg-secondary bg-opacity-10 text-body border px-2 py-1">
+                  Mặc định miễn phí
+                </span>
+              )}
+              {isPaidPlan && !isCancelledAtEnd && (
+                <span className="badge bg-success text-white px-2 py-1">
+                  <i className="bi bi-arrow-repeat me-1" aria-hidden="true" />
+                  Đang tự động gia hạn
+                </span>
+              )}
+              {isCancelledAtEnd && (
+                <span className="badge bg-warning bg-opacity-25 text-warning-emphasis border border-warning px-2 py-1">
+                  <i className="bi bi-hourglass-split me-1" aria-hidden="true" />
+                  Đã hủy gia hạn · Dùng đến {formatViDate(overview?.currentPeriodEnd)}
+                </span>
+              )}
+            </div>
+
+            <div className="d-flex align-items-baseline gap-2 mb-1">
+              <h3 className="fw-bold text-success mb-0" data-testid="current-plan-name">
+                {overview?.planName || "Starter"}
+              </h3>
+              <span className="text-muted small">
+                {isPaidPlan
+                  ? overview?.billingCycle === "yearly"
+                    ? `${formatVnd(activePlan?.yearlyPriceVnd)}/năm`
+                    : `${formatVnd(activePlan?.monthlyPriceVnd)}/tháng`
+                  : "0đ / tháng"}
+              </span>
+            </div>
+
+            {!isPaidPlan ? (
+              <p className="text-muted small mb-3">
+                Mọi doanh nghiệp mới đăng ký bắt đầu với gói <strong>Starter miễn phí</strong> và không tự động trừ phí. Nâng cấp lên Growth hoặc Scale khi cần mở rộng hạn mức.
+              </p>
+            ) : !isCancelledAtEnd ? (
+              <p className="text-muted small mb-3">
+                Chu kỳ hiện tại có hiệu lực đến{" "}
+                <strong>{formatViDate(overview?.currentPeriodEnd)}</strong>{" "}
+                ({remainingDays} ngày còn lại) · Tự động gia hạn theo chu kỳ{" "}
+                {overview?.billingCycle === "yearly" ? "hàng năm" : "hàng tháng"}.
+              </p>
+            ) : (
+              <div className="mj-billing-status-banner mj-billing-status-banner--warning mb-3" role="status">
+                <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
+                <div>
+                  <strong>Đã hủy gia hạn tự động.</strong> Bạn vẫn giữ trọn vẹn 100% quyền lợi gói{" "}
+                  <strong>{overview?.planName}</strong> đến hết ngày{" "}
+                  <strong>{formatViDate(overview?.currentPeriodEnd)}</strong> ({remainingDays} ngày còn lại).
+                  Sau ngày này, tài khoản sẽ tự động chuyển về gói <strong>Starter (0đ/tháng)</strong> và không phát sinh chi phí mới.
+                </div>
+              </div>
+            )}
+
+            {/* Renewal Lifecycle Actions */}
+            <div className="d-flex flex-wrap gap-2">
+              {overview?.canCancelRenewal && (
+                <button
+                  type="button"
+                  className="mj-billing-toolbar-btn mj-billing-toolbar-btn--danger"
+                  disabled={actionBusy}
+                  onClick={() => setShowCancelModal(true)}
+                >
+                  <i className="bi bi-x-circle" aria-hidden="true" />
+                  <span>Hủy gia hạn tự động</span>
+                </button>
+              )}
+
+              {overview?.canResumeRenewal && (
+                <Button
+                  variant="success"
+                  size="sm"
+                  className="fw-semibold d-inline-flex align-items-center gap-2"
+                  disabled={actionBusy}
+                  onClick={handleResumeRenewal}
+                >
+                  {actionBusy ? (
+                    <Spinner animation="border" size="sm" />
+                  ) : (
+                    <i className="bi bi-arrow-clockwise" aria-hidden="true" />
+                  )}
+                  <span>Bật lại gia hạn tự động</span>
+                </Button>
+              )}
+            </div>
           </Col>
 
-          <Col md={7}>
-            <div className="d-flex flex-column gap-3 p-3 rounded bg-surface-2 border">
+          <Col lg={7}>
+            <div className="mj-billing-usage-box d-flex flex-column gap-3 p-3 p-sm-4 rounded-3 bg-surface-2 border">
               <div>
                 <div className="d-flex justify-content-between small mb-1">
-                  <span>Tin đang hoạt động: <strong>{activeJobsCount} / {quota} tin</strong></span>
-                  <span className="text-success fw-bold">{usagePercent}%</span>
+                  <span>
+                    Tin đang hoạt động:{" "}
+                    <strong>
+                      {jobsUsed} / {jobsUnlimited ? "Không giới hạn" : `${jobsQuota} tin`}
+                    </strong>
+                  </span>
+                  <span className="text-success fw-bold">
+                    {jobsUnlimited ? "Không giới hạn" : `${jobsPercent}%`}
+                  </span>
                 </div>
-                <ProgressBar variant="success" now={usagePercent} style={{ height: "8px" }} />
+                <ProgressBar variant="success" now={jobsPercent} style={{ height: "8px" }} />
               </div>
 
               <div>
                 <div className="d-flex justify-content-between small mb-1">
-                  <span>Hồ sơ đã xem tháng này: <strong>286 / 500 hồ sơ</strong></span>
-                  <span className="text-primary fw-bold">57%</span>
+                  <span>
+                    Hồ sơ ứng tuyển tháng này:{" "}
+                    <strong>
+                      {appsUsed} / {appsUnlimited ? "Không giới hạn" : `${appsQuota} hồ sơ`}
+                    </strong>
+                  </span>
+                  <span className="text-primary fw-bold">
+                    {appsUnlimited ? "Không giới hạn" : `${appsPercent}%`}
+                  </span>
                 </div>
-                <ProgressBar variant="primary" now={57} style={{ height: "8px" }} />
+                <ProgressBar variant="primary" now={appsPercent} style={{ height: "8px" }} />
+              </div>
+
+              <div>
+                <div className="d-flex justify-content-between small mb-1">
+                  <span>
+                    Thành viên HR trong doanh nghiệp:{" "}
+                    <strong>
+                      {membersUsed} / {membersQuota} thành viên
+                    </strong>
+                  </span>
+                  <span className="text-secondary fw-bold">{membersPercent}%</span>
+                </div>
+                <ProgressBar variant="info" now={membersPercent} style={{ height: "8px" }} />
               </div>
             </div>
           </Col>
         </Row>
       </Card>
 
-      {/* Pricing Comparison Grid */}
-      <h5 className="fw-bold mb-3">Các gói dịch vụ tiêu chuẩn</h5>
+      {/* Pricing Section Header + Cycle Switch */}
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h5 className="fw-bold mb-0">Các gói dịch vụ tiêu chuẩn</h5>
+          <p className="text-muted small mb-0">
+            Chỉ hỗ trợ nâng cấp lên gói cao hơn. Để quay lại gói thấp hơn, hãy hủy gia hạn và chờ hết chu kỳ hiện tại.
+          </p>
+        </div>
+
+        <div className="mj-cycle-switch" role="group" aria-label="Chu kỳ thanh toán">
+          <button
+            type="button"
+            className={`mj-cycle-switch__btn ${billingCycle === "monthly" ? "is-active" : ""}`}
+            onClick={() => setBillingCycle("monthly")}
+          >
+            Theo tháng
+          </button>
+          <button
+            type="button"
+            className={`mj-cycle-switch__btn ${billingCycle === "yearly" ? "is-active" : ""}`}
+            onClick={() => setBillingCycle("yearly")}
+          >
+            <span>Theo năm</span>
+            <span className="mj-cycle-save-pill">Tiết kiệm 20%</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Pricing Cards Grid */}
       <Row className="g-4 mb-4">
-        {plans.map((p) => (
-          <Col md={4} key={p.id || p.name}>
-            <Card
-              className={`matcha-card p-4 h-100 border shadow-sm text-center position-relative ${p.current ? "border-2 border-success" : ""
-                }`}
-            >
-              {p.current && (
-                <span className="badge bg-success position-absolute top-0 start-50 translate-middle px-3 py-1">
-                  Đang sử dụng
-                </span>
-              )}
+        {(overview?.plans || []).map((plan) => {
+          const priceVnd = billingCycle === "yearly" ? plan.yearlyPriceVnd : plan.monthlyPriceVnd;
+          const periodUnit = priceVnd === 0 ? "/tháng" : billingCycle === "yearly" ? "/năm" : "/tháng";
 
-              <h4 className="fw-bold mt-2 mb-1">{p.name}</h4>
-              <div className="fs-3 fw-bold text-success my-2">
-                {p.price} <small className="fs-6 text-muted">{p.period}</small>
-              </div>
+          return (
+            <Col md={4} key={plan.code}>
+              <Card
+                data-testid={`plan-card-${plan.code}`}
+                className={`mj-plan-card p-4 h-100 text-center position-relative d-flex flex-column ${
+                  plan.current ? "mj-plan-card--active" : ""
+                } ${plan.lowerTier ? "mj-plan-card--lower" : ""}`}
+              >
+                {plan.current && (
+                  <span className="badge bg-success position-absolute top-0 start-50 translate-middle px-3 py-1">
+                    {isCancelledAtEnd ? "Đang dùng đến hết kỳ" : "Đang sử dụng"}
+                  </span>
+                )}
 
-              <ul className="list-unstyled my-3 text-muted small d-flex flex-column gap-2 text-start">
-                {p.features.map((f) => (
-                  <li key={f}>
-                    <i className="bi bi-check2 text-success me-2 fw-bold"></i>
-                    {f}
-                  </li>
-                ))}
-              </ul>
+                <h4 className="fw-bold mt-2 mb-1">{plan.name}</h4>
+                <p className="text-muted small mb-2">{plan.tagline}</p>
 
-              <div className="mt-auto pt-3">
-                <Button
-                  variant={p.current ? "outline-secondary" : "success"}
-                  className="w-100 fw-bold"
-                  disabled={p.current}
-                  onClick={() => setSelectedPlan(p)}
-                >
-                  {p.current ? "Gói đang hoạt động" : "Nâng cấp gói này"}
-                </Button>
-              </div>
-            </Card>
-          </Col>
-        ))}
+                <div className="fs-3 fw-bold text-success my-2">
+                  {formatVnd(priceVnd)} <small className="fs-6 fw-normal text-muted">{periodUnit}</small>
+                </div>
+
+                <ul className="list-unstyled my-3 text-muted small d-flex flex-column gap-2 text-start">
+                  {(plan.features || []).map((feat) => (
+                    <li key={feat} className="d-flex align-items-start gap-2">
+                      <i className="bi bi-check2 text-success fw-bold mt-1 flex-shrink-0" aria-hidden="true" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-auto pt-2 d-flex flex-column gap-2">
+                  <div className="text-center">
+                    <button
+                      type="button"
+                      className="mj-plan-detail-trigger"
+                      onClick={() => handleOpenPlanDetails(plan.code)}
+                    >
+                      <i className="bi bi-info-circle" aria-hidden="true" />
+                      <span>Xem chi tiết gói</span>
+                    </button>
+                  </div>
+
+                  {plan.current ? (
+                    <Button variant="outline-secondary" className="w-100 fw-semibold" disabled>
+                      {isCancelledAtEnd
+                        ? `Đang dùng đến ${formatViDate(overview?.currentPeriodEnd)}`
+                        : "Gói đang hoạt động"}
+                    </Button>
+                  ) : plan.canUpgrade ? (
+                    <Button
+                      variant="success"
+                      className="w-100 fw-bold"
+                      onClick={() => setUpgradeTarget(plan)}
+                    >
+                      Nâng cấp lên {plan.name}
+                    </Button>
+                  ) : (
+                    <>
+                      <Button variant="outline-secondary" className="w-100 fw-semibold" disabled>
+                        Không hỗ trợ hạ gói
+                      </Button>
+                      <p className="mj-plan-lower-note">
+                        Để quay về {plan.name}, hãy chọn <strong>Hủy gia hạn tự động</strong> ở gói hiện tại và chờ hết chu kỳ.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </Card>
+            </Col>
+          );
+        })}
       </Row>
 
-      {/* Recent Invoices Table */}
+      {/* Real Invoices Table */}
       <Card className="matcha-card p-4 border-0 shadow-sm">
         <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
           <div>
             <h5 className="fw-bold mb-0">Lịch sử hóa đơn thanh toán</h5>
-            <p className="text-muted small mb-0">Theo dõi các giao dịch gia hạn và tải hóa đơn điện tử VAT phục vụ quyết toán thuế</p>
+            <p className="text-muted small mb-0">
+              Lưu trữ minh bạch các giao dịch nâng cấp gói thực tế của doanh nghiệp
+            </p>
           </div>
-          <span className="badge bg-secondary bg-opacity-10 text-body border px-2.5 py-1.5 small">
-            <i className="bi bi-clock-history me-1 text-muted"></i>{invoices.length} hóa đơn gần nhất
+          <span className="badge bg-secondary bg-opacity-10 text-body border px-3 py-2 small">
+            <i className="bi bi-clock-history me-1 text-muted" aria-hidden="true" />
+            {invoices.length} hóa đơn
           </span>
         </div>
 
-        <div className="table-responsive">
-          <Table hover className="matcha-table align-middle mb-0">
-            <thead>
-              <tr>
-                <th className="text-start" style={{ width: "22%", minWidth: "160px" }}>
-                  Mã hóa đơn
-                </th>
-                <th className="text-start" style={{ width: "18%", minWidth: "140px" }}>
-                  Ngày giao dịch
-                </th>
-                <th className="text-center" style={{ width: "16%", minWidth: "130px" }}>
-                  Gói dịch vụ
-                </th>
-                <th className="text-end" style={{ width: "16%", minWidth: "120px" }}>
-                  Số tiền
-                </th>
-                <th className="text-center" style={{ width: "14%", minWidth: "120px" }}>
-                  Trạng thái
-                </th>
-                <th className="text-center" style={{ width: "14%", minWidth: "140px" }}>
-                  Hóa đơn điện tử
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoices.map((inv) => (
-                <tr key={inv.id}>
-                  {/* Mã hóa đơn*/}
-                  <td className="text-start">
-                    <button
-                      type="button"
-                      className="btn p-0 border-0 bg-transparent text-start"
-                      title="Nhấp để sao chép mã hóa đơn"
-                      onClick={() => {
-                        if (navigator.clipboard?.writeText) {
-                          navigator.clipboard.writeText(inv.id);
-                        }
-                        showToast(`Đã sao chép mã hóa đơn: ${inv.id}`);
-                      }}
-                    >
-                      <span className="invoice-code-badge">
-                        <i className="bi bi-receipt text-success"></i>
-                        <span>{inv.id}</span>
-                      </span>
-                    </button>
-                  </td>
-
-                  {/* Ngày giao dịch*/}
-                  <td className="text-start">
-                    <div className="d-flex align-items-center gap-2 text-muted small">
-                      <i className="bi bi-calendar3 text-secondary opacity-75"></i>
-                      <span className="fw-medium text-body">{inv.date}</span>
-                    </div>
-                  </td>
-
-                  {/* Gói dịch vụ*/}
-                  <td className="text-center">
-                    {renderPlanBadge(inv.plan)}
-                  </td>
-
-                  {/* Số tiền*/}
-                  <td className="text-end">
-                    <span
-                      className={`font-monospace ${"text-body fw-semibold"}`}
-                      style={{ fontSize: "13.5px" }}
-                    >
-                      {inv.amount}
-                    </span>
-                  </td>
-
-                  {/* Trạng thái*/}
-                  <td className="text-center">
-                    <span className="status-badge status-badge-success">
-                      <i className="bi bi-check2-circle" style={{ fontSize: "11px" }}></i>
-                      {inv.status}
-                    </span>
-                  </td>
-
-                  {/* Hóa đơn điện tử*/}
-                  <td className="text-center">
-                    <Button
-                      variant="outline-danger"
-                      size="sm"
-                      className="invoice-download-btn d-inline-flex align-items-center gap-1.5"
-                      onClick={() => showToast(`Đang tải hóa đơn VAT điện tử ${inv.id} (.PDF)`)}
-                    >
-                      <i className="bi bi-file-earmark-pdf-fill"></i>
-                      <span>Tải VAT (.PDF)</span>
-                    </Button>
-                  </td>
+        {invoices.length === 0 ? (
+          <div className="text-center py-4 px-3 rounded-3 bg-surface-2 border" data-testid="empty-invoices-state">
+            <i className="bi bi-receipt fs-2 text-muted d-block mb-2" aria-hidden="true" />
+            <div className="fw-semibold mb-1">Chưa có giao dịch thanh toán nào</div>
+            <p className="text-muted small mb-0">
+              Doanh nghiệp của bạn hiện đang sử dụng gói <strong>Starter miễn phí (0đ/tháng)</strong>. Mọi giao dịch nâng cấp gói sẽ xuất hiện đầy đủ tại đây.
+            </p>
+          </div>
+        ) : (
+          <div className="table-responsive">
+            <Table hover className="matcha-table align-middle mb-0">
+              <thead>
+                <tr>
+                  <th className="text-start" style={{ minWidth: "160px" }}>Mã hóa đơn</th>
+                  <th className="text-start" style={{ minWidth: "130px" }}>Ngày giao dịch</th>
+                  <th className="text-center" style={{ minWidth: "110px" }}>Gói dịch vụ</th>
+                  <th className="text-start" style={{ minWidth: "150px" }}>Phương thức</th>
+                  <th className="text-end" style={{ minWidth: "120px" }}>Số tiền</th>
+                  <th className="text-center" style={{ minWidth: "120px" }}>Trạng thái</th>
+                  <th className="text-center" style={{ minWidth: "125px" }}>Biên lai</th>
                 </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
+              </thead>
+              <tbody>
+                {invoices.map((inv) => (
+                  <tr key={inv.id || inv.invoiceCode}>
+                    <td className="text-start">
+                      <button
+                        type="button"
+                        className="btn p-0 border-0 bg-transparent text-start"
+                        title="Nhấp để sao chép mã hóa đơn"
+                        onClick={() => {
+                          navigator.clipboard?.writeText?.(inv.invoiceCode);
+                          showToast(`Đã sao chép mã hóa đơn: ${inv.invoiceCode}`);
+                        }}
+                      >
+                        <span className="invoice-code-badge">
+                          <i className="bi bi-receipt text-success" aria-hidden="true" />
+                          <span>{inv.invoiceCode}</span>
+                        </span>
+                      </button>
+                    </td>
+                    <td className="text-start small text-body">{formatViDate(inv.issuedAt)}</td>
+                    <td className="text-center">{renderPlanBadge(inv.planCode, inv.planName)}</td>
+                    <td className="text-start small text-muted">{getPaymentMethodLabel(inv.paymentMethod)}</td>
+                    <td className="text-end font-monospace fw-semibold" style={{ fontSize: "13.5px" }}>
+                      {formatVnd(inv.amountVnd)}
+                    </td>
+                    <td className="text-center">
+                      <span className="status-badge status-badge-success">
+                        <i className="bi bi-check2-circle" style={{ fontSize: "11px" }} aria-hidden="true" />
+                        Đã thanh toán
+                      </span>
+                    </td>
+                    <td className="text-center">
+                      <button
+                        type="button"
+                        className="mj-billing-toolbar-btn py-1 px-3"
+                        onClick={() => setReceiptInvoice(inv)}
+                      >
+                        <i className="bi bi-file-earmark-text text-success" aria-hidden="true" />
+                        <span>Xem biên lai</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </div>
+        )}
       </Card>
 
-      {/* Plan Modal */}
+      {/* Upgrade Checkout Modal */}
       <PlanModal
-        show={selectedPlan !== null}
-        onHide={() => setSelectedPlan(null)}
-        plan={selectedPlan}
-        onPlanActivated={handlePlanActivated}
+        show={upgradeTarget !== null}
+        onHide={() => setUpgradeTarget(null)}
+        plan={upgradeTarget}
+        billingCycle={billingCycle}
+        user={user}
+        company={company}
+        activeJobsCount={jobsUsed}
+        monthlyApplicationsCount={appsUsed}
+        onSubscriptionUpdated={(updated) => setOverview(updated)}
+        onOpenPolicy={handleOpenPolicy}
+      />
+
+      {/* Cancel Auto-Renewal Modal */}
+      <Modal
+        show={showCancelModal}
+        onHide={() => !actionBusy && setShowCancelModal(false)}
+        centered
+        aria-labelledby="cancel-renewal-modal-title"
+      >
+        <Modal.Header closeButton className="border-bottom px-4 py-3">
+          <Modal.Title id="cancel-renewal-modal-title" className="fw-bold fs-5 d-flex align-items-center gap-2">
+            <i className="bi bi-calendar-x text-warning" aria-hidden="true" />
+            <span>Xác nhận hủy gia hạn tự động</span>
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body className="p-4">
+          <div className="mj-billing-status-banner mj-billing-status-banner--warning mb-3">
+            <i className="bi bi-info-circle-fill" aria-hidden="true" />
+            <div>
+              <strong>Gói {overview?.planName} của bạn KHÔNG bị cắt ngay lập tức.</strong>
+              <ul className="mb-0 ps-3 mt-1 d-flex flex-column gap-1">
+                <li>
+                  Toàn bộ quyền lợi gói <strong>{overview?.planName}</strong> vẫn được giữ nguyên đến hết ngày{" "}
+                  <strong>{formatViDate(overview?.currentPeriodEnd)}</strong>.
+                </li>
+                <li>Hệ thống sẽ không trừ phí ở chu kỳ tiếp theo.</li>
+                <li>
+                  Khi hết hạn, tài khoản tự động chuyển về gói <strong>Starter (0đ/tháng)</strong>.
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <MatchaSelect
+            id="cancel-renewal-reason"
+            label="Lý do hủy gia hạn (không bắt buộc)"
+            icon="bi-chat-left-text"
+            placeholder="Chọn lý do để MatchaJob cải thiện dịch vụ"
+            options={CANCEL_REASON_OPTIONS}
+            value={cancelReason}
+            disabled={actionBusy}
+            onChange={(val) => setCancelReason(val)}
+          />
+        </Modal.Body>
+        <Modal.Footer className="border-top px-4 py-3 gap-2">
+          <Button
+            variant="success"
+            disabled={actionBusy}
+            onClick={() => setShowCancelModal(false)}
+          >
+            Giữ nguyên gia hạn
+          </Button>
+          <Button
+            variant="outline-danger"
+            className="fw-semibold"
+            disabled={actionBusy}
+            onClick={handleConfirmCancelRenewal}
+          >
+            {actionBusy ? "Đang xử lý…" : "Xác nhận hủy gia hạn"}
+          </Button>
+        </Modal.Footer>
+      </Modal>
+
+      {/* Printable Invoice Receipt Modal */}
+      <Modal
+        show={receiptInvoice !== null}
+        onHide={() => setReceiptInvoice(null)}
+        centered
+        aria-labelledby="receipt-modal-title"
+      >
+        <Modal.Header closeButton className="border-bottom px-4 py-3">
+          <Modal.Title id="receipt-modal-title" className="fw-bold fs-5 d-flex align-items-center gap-2">
+            <i className="bi bi-receipt text-success" aria-hidden="true" />
+            <span>Biên lai thanh toán {receiptInvoice?.invoiceCode}</span>
+          </Modal.Title>
+        </Modal.Header>
+        {receiptInvoice && (
+          <Modal.Body className="p-4 small">
+            <div className="d-flex justify-content-between align-items-center mb-3 pb-3 border-bottom">
+              <div>
+                <div className="fw-bold text-success fs-5">MatchaJob</div>
+                <div className="text-muted">Biên lai điện tử dịch vụ tuyển dụng</div>
+              </div>
+              <span className="status-badge status-badge-success">Đã thanh toán</span>
+            </div>
+
+            <div className="d-flex flex-column gap-2 mb-3">
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">Doanh nghiệp:</span>
+                <strong>{company?.name || overview?.companyName || "Doanh nghiệp MatchaJob"}</strong>
+              </div>
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">Mã hóa đơn:</span>
+                <strong className="font-monospace">{receiptInvoice.invoiceCode}</strong>
+              </div>
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">Ngày phát hành:</span>
+                <strong>{formatViDate(receiptInvoice.issuedAt)}</strong>
+              </div>
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">Gói dịch vụ:</span>
+                <strong>
+                  {receiptInvoice.planName} ({receiptInvoice.billingCycle === "yearly" ? "Theo năm" : "Theo tháng"})
+                </strong>
+              </div>
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">Hiệu lực chu kỳ:</span>
+                <strong>
+                  {formatViDate(receiptInvoice.periodStart)} – {formatViDate(receiptInvoice.periodEnd)}
+                </strong>
+              </div>
+              <div className="d-flex justify-content-between">
+                <span className="text-muted">Phương thức thanh toán:</span>
+                <strong>{getPaymentMethodLabel(receiptInvoice.paymentMethod)}</strong>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-3 bg-surface-2 border d-flex justify-content-between align-items-center">
+              <span className="fw-semibold">Tổng thanh toán (đã gồm VAT)</span>
+              <span className="fs-5 fw-bold text-success font-monospace">
+                {formatVnd(receiptInvoice.amountVnd)}
+              </span>
+            </div>
+          </Modal.Body>
+        )}
+        <Modal.Footer className="border-top px-4 py-3 gap-2">
+          <button
+            type="button"
+            className="mj-billing-toolbar-btn"
+            onClick={() => window.print?.()}
+          >
+            <i className="bi bi-printer" aria-hidden="true" />
+            <span>In / Lưu PDF</span>
+          </button>
+          <Button variant="success" onClick={() => setReceiptInvoice(null)}>
+            Đóng
+          </Button>
+        </Modal.Footer>
+      </Modal>
+
+      {/* Plan Details & Policy Modals */}
+      <PlanDetailsModal
+        show={showDetailsModal}
+        onHide={() => setShowDetailsModal(false)}
+        focusPlanCode={detailFocusCode}
+        activePlanCode={overview?.planCode}
+        onSelectUpgrade={(plan, chosenCycle) => {
+          setBillingCycle(chosenCycle || "monthly");
+          setUpgradeTarget(plan);
+        }}
+        onOpenPolicies={handleOpenPolicy}
+      />
+
+      <PolicyModal
+        show={showPolicyModal}
+        onHide={() => setShowPolicyModal(false)}
+        initialTab={policyModalTab}
+        onOpenPlans={() => handleOpenPlanDetails(overview?.planCode)}
       />
     </div>
   );

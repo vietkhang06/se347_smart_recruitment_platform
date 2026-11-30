@@ -87,6 +87,7 @@ it("component mặc định: đăng ký → đăng nhập → hồ sơ đầy đ
   fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Thông UI" } });
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ui@example.com" } });
   fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "Demo123!" } });
+  fireEvent.change(screen.getByLabelText("Xác nhận mật khẩu"), { target: { value: "Demo123!" } });
   fireEvent.click(screen.getByRole("checkbox")); fireEvent.submit(screen.getByLabelText("Email").closest("form"));
   fireEvent.click(await screen.findByText("Đến đăng nhập"));
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ui@example.com" } });

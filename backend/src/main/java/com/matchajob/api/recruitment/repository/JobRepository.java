@@ -74,4 +74,7 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
 
     @Query("SELECT LOWER(j.status), COUNT(j) FROM Job j WHERE j.deletedAt IS NULL AND LOWER(j.status) NOT IN ('draft', 'closed') GROUP BY LOWER(j.status)")
     List<Object[]> countPublicJobsByStatus();
+
+    @Query("SELECT COUNT(j) FROM Job j WHERE j.companyId = :companyId AND j.deletedAt IS NULL AND LOWER(j.status) = 'active' AND (j.deadline IS NULL OR j.deadline >= :today)")
+    long countActiveJobsByCompanyId(@Param("companyId") UUID companyId, @Param("today") LocalDate today);
 }

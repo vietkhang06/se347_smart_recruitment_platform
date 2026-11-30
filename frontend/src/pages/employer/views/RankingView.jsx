@@ -9,8 +9,10 @@ import Spinner from "react-bootstrap/Spinner";
 import Alert from "react-bootstrap/Alert";
 import ProgressBar from "react-bootstrap/ProgressBar";
 import { applicationService } from "../../../services";
+import { formatAuthHttpError } from "../../../services/authPolicy";
 import { formatNumber, formatPercent } from "../../../utils/formatUtils";
 import { useToast } from "../../../context/ToastContext";
+import MatchaSelect from "../../../components/common/MatchaSelect";
 
 export function exportRankingCSV(items, jobTitle = "vi-tri") {
   const cell = (val) => {
@@ -118,7 +120,7 @@ export default function RankingView({
       const data = await applicationService.getJobRanking(jobId);
       setRankingList(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err?.message || "Không thể tải bảng xếp hạng AI cho vị trí này.");
+      setError(formatAuthHttpError(err) || "Không thể tải bảng xếp hạng AI cho vị trí này.");
       setRankingList([]);
     } finally {
       setLoading(false);
@@ -155,19 +157,24 @@ export default function RankingView({
     if (!onOpenCandidate) return;
     const fullCandidate = candidates.find(
       (c) =>
-        String(c.id) === String(rankingItem.candidateId) ||
         String(c.applicationId) === String(rankingItem.applicationId) ||
-        String(c.id) === String(rankingItem.applicationId)
+        String(c.id) === String(rankingItem.applicationId) ||
+        String(c.candidateId) === String(rankingItem.candidateId)
     );
     onOpenCandidate(
       fullCandidate || {
         id: rankingItem.applicationId || rankingItem.candidateId,
+        applicationId: rankingItem.applicationId || "",
+        candidateId: rankingItem.candidateId || "",
         candidateName: rankingItem.candidateName,
         name: rankingItem.candidateName,
         stage: rankingItem.stage,
         appliedJobTitle: currentJob?.title || "Vị trí tuyển dụng",
         matchScore: rankingItem.overallScore,
         match: rankingItem.overallScore,
+        skillsScore: rankingItem.skillsScore,
+        experienceScore: rankingItem.experienceScore,
+        matchRationale: rankingItem.rationale,
         skills: []
       }
     );
@@ -177,18 +184,20 @@ export default function RankingView({
     if (!onInviteCandidate) return;
     const fullCandidate = candidates.find(
       (c) =>
-        String(c.id) === String(rankingItem.candidateId) ||
         String(c.applicationId) === String(rankingItem.applicationId) ||
-        String(c.id) === String(rankingItem.applicationId)
+        String(c.id) === String(rankingItem.applicationId) ||
+        String(c.candidateId) === String(rankingItem.candidateId)
     );
     onInviteCandidate(
       fullCandidate || {
         id: rankingItem.applicationId || rankingItem.candidateId,
+        applicationId: rankingItem.applicationId || "",
+        candidateId: rankingItem.candidateId || "",
         candidateName: rankingItem.candidateName,
         name: rankingItem.candidateName,
         stage: rankingItem.stage,
         appliedJobTitle: currentJob?.title || "Vị trí tuyển dụng",
-        email: "ungvien@example.com"
+        email: ""
       }
     );
   };
@@ -244,75 +253,82 @@ export default function RankingView({
       </div>
 
       {/* Control Strip: Chọn Job và Bộ lọc */}
-      <Card className="matcha-card p-3 border-0 shadow-sm mb-4">
-        <Row className="g-2 align-items-center">
+      <Card className="matcha-card p-3 border-0 shadow-sm mb-4" style={{ overflow: "visible" }}>
+        <Row className="g-3 align-items-end">
           {/* Chọn Job */}
           <Col xs={12} md={4} lg={4}>
-            <Form.Group>
-              <Form.Label className="small text-muted fw-semibold mb-1">Vị trí tuyển dụng cần xếp hạng:</Form.Label>
-              <Form.Select
-                size="sm"
-                value={selectedJobId}
-                onChange={(e) => setSelectedJobId(e.target.value)}
-                disabled={loading || jobs.length === 0}
-              >
-                {jobs.length === 0 && <option value="">Không có tin tuyển dụng nào</option>}
-                {jobs.map((job) => (
-                  <option key={job.id} value={job.id}>
-                    {job.title} ({job.department || "Toàn công ty"})
-                  </option>
-                ))}
-              </Form.Select>
-            </Form.Group>
+            <MatchaSelect
+              id="ranking-job-select"
+              label="Vị trí tuyển dụng cần xếp hạng"
+              icon="bi-briefcase"
+              size="sm"
+              inline
+              placeholder="Không có tin tuyển dụng nào"
+              value={selectedJobId}
+              onChange={setSelectedJobId}
+              disabled={loading || jobs.length === 0}
+              options={jobs.map((job) => ({
+                value: String(job.id),
+                label: `${job.title} (${job.department || "Toàn công ty"})`
+              }))}
+            />
           </Col>
 
           {/* Tìm kiếm nhanh */}
           <Col xs={12} sm={6} md={3} lg={3}>
             <Form.Group>
-              <Form.Label className="small text-muted fw-semibold mb-1">Tìm ứng viên:</Form.Label>
+              <Form.Label className="fw-semibold mb-1" style={{ fontSize: "13px" }}>
+                Tìm ứng viên
+              </Form.Label>
               <Form.Control
-                size="sm"
                 placeholder="Tên ứng viên hoặc từ khóa..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                style={{ height: "42px", borderRadius: "10px", fontSize: "13.5px" }}
               />
             </Form.Group>
           </Col>
 
           {/* Lọc theo Giai đoạn */}
           <Col xs={6} sm={3} md={2} lg={2}>
-            <Form.Group>
-              <Form.Label className="small text-muted fw-semibold mb-1">Giai đoạn:</Form.Label>
-              <Form.Select
-                size="sm"
-                value={stageFilter}
-                onChange={(e) => setStageFilter(e.target.value)}
-              >
-                <option value="all">Tất cả giai đoạn</option>
-                <option value="Mới">Mới</option>
-                <option value="Sàng lọc">Sàng lọc</option>
-                <option value="Bài kiểm tra">Bài kiểm tra</option>
-                <option value="Phỏng vấn">Phỏng vấn</option>
-                <option value="Đề nghị">Đề nghị</option>
-              </Form.Select>
-            </Form.Group>
+            <MatchaSelect
+              id="ranking-stage-filter"
+              label="Giai đoạn"
+              icon="bi-funnel"
+              size="sm"
+              inline
+              highlightActive
+              value={stageFilter}
+              onChange={setStageFilter}
+              options={[
+                { value: "all", label: "Tất cả giai đoạn" },
+                { value: "Mới", label: "Mới" },
+                { value: "Sàng lọc", label: "Sàng lọc" },
+                { value: "Bài kiểm tra", label: "Bài kiểm tra" },
+                { value: "Phỏng vấn", label: "Phỏng vấn" },
+                { value: "Đề nghị", label: "Đề nghị" }
+              ]}
+            />
           </Col>
 
           {/* Lọc theo Mức điểm AI */}
           <Col xs={6} sm={3} md={3} lg={3}>
-            <Form.Group>
-              <Form.Label className="small text-muted fw-semibold mb-1">Mức điểm phù hợp:</Form.Label>
-              <Form.Select
-                size="sm"
-                value={minScoreFilter}
-                onChange={(e) => setMinScoreFilter(e.target.value)}
-              >
-                <option value="all">Tất cả mức điểm</option>
-                <option value="85">Từ 85% (Rất phù hợp)</option>
-                <option value="70">Từ 70% (Phù hợp)</option>
-                <option value="50">Từ 50% (Cân nhắc)</option>
-              </Form.Select>
-            </Form.Group>
+            <MatchaSelect
+              id="ranking-score-filter"
+              label="Mức điểm phù hợp"
+              icon="bi-stars"
+              size="sm"
+              inline
+              highlightActive
+              value={minScoreFilter}
+              onChange={setMinScoreFilter}
+              options={[
+                { value: "all", label: "Tất cả mức điểm" },
+                { value: "85", label: "Từ 85% (Rất phù hợp)" },
+                { value: "70", label: "Từ 70% (Phù hợp)" },
+                { value: "50", label: "Từ 50% (Cân nhắc)" }
+              ]}
+            />
           </Col>
         </Row>
       </Card>

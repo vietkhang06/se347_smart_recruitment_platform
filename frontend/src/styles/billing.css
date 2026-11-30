@@ -1,0 +1,821 @@
+/* ============================================================================
+ * MatchaJob Billing, Plan Details, Policies & Account Security UI
+ * Tuân thủ MatchaJob Design System (Light & Dark Mode)
+ * ============================================================================ */
+
+.mj-billing-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--border, #dce3df);
+  background: var(--surface, #ffffff);
+  color: var(--text, #26352e);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.mj-billing-toolbar-btn:hover:not(:disabled) {
+  background: rgba(18, 128, 82, 0.08);
+  border-color: rgba(18, 128, 82, 0.35);
+  color: #128052;
+}
+
+.mj-billing-toolbar-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.mj-billing-toolbar-btn--danger:hover:not(:disabled) {
+  background: rgba(220, 69, 69, 0.09);
+  border-color: rgba(220, 69, 69, 0.38);
+  color: #dc4545;
+}
+
+/* Ghost link button (replaces ugly Bootstrap blue link buttons) */
+.mj-inline-policy-btn {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: #128052;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  border-bottom: 1px dashed rgba(18, 128, 82, 0.45);
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.mj-inline-policy-btn:hover {
+  color: #0e6b44;
+  border-bottom-color: #0e6b44;
+}
+
+.mj-inline-policy-btn:focus-visible {
+  outline: 2px solid #128052;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Clean inline text action button (no dashed underline) */
+.mj-text-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: #128052;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.mj-text-action-btn:hover:not(:disabled) {
+  color: #0e6b44;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mj-text-action-btn:focus-visible {
+  outline: 2px solid #128052;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.mj-text-action-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Compact, balanced buttons for in-app password/security dialogs & pages */
+.mj-sec-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mj-sec-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.mj-sec-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(18, 128, 82, 0.2);
+}
+
+.mj-sec-btn--primary {
+  background-color: #128052;
+  border: 1px solid #128052;
+  color: #ffffff;
+}
+
+.mj-sec-btn--primary:hover:not(:disabled) {
+  background-color: #0e6b44;
+  border-color: #0e6b44;
+  color: #ffffff;
+}
+
+.mj-sec-btn--primary:active:not(:disabled) {
+  background-color: #0b5838;
+  border-color: #0b5838;
+}
+
+.mj-sec-btn--secondary {
+  background-color: var(--surface, #ffffff);
+  border: 1px solid var(--border, #dce3df);
+  color: var(--text, #26352e);
+}
+
+.mj-sec-btn--secondary:hover:not(:disabled) {
+  background-color: #e8f4ed;
+  border-color: rgba(18, 128, 82, 0.35);
+  color: #128052;
+}
+
+.mj-sec-btn--ghost {
+  background-color: transparent;
+  border: 1px solid transparent;
+  color: var(--muted, #64746c);
+  padding: 0 10px;
+}
+
+.mj-sec-btn--ghost:hover:not(:disabled) {
+  background-color: #e8f4ed;
+  color: #128052;
+}
+
+.mj-sec-btn--danger-ghost {
+  background-color: transparent;
+  border: 1px solid transparent;
+  color: var(--muted, #64746c);
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.mj-sec-btn--danger-ghost:hover:not(:disabled) {
+  background-color: rgba(220, 69, 69, 0.09);
+  color: #dc4545;
+}
+
+/* Billing cycle segmented control */
+.mj-cycle-switch {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-2, #f1f5f2);
+  border: 1px solid var(--border, #dce3df);
+  gap: 4px;
+}
+
+.mj-cycle-switch__btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted, #64746c);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mj-cycle-switch__btn.is-active {
+  background: var(--surface, #ffffff);
+  color: #128052;
+  box-shadow: 0 2px 8px rgba(16, 40, 28, 0.08);
+}
+
+.mj-cycle-save-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(18, 128, 82, 0.12);
+  color: #128052;
+}
+
+/* Status Banners */
+.mj-billing-status-banner {
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mj-billing-status-banner--warning {
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: var(--text, #26352e);
+}
+
+.mj-billing-status-banner--warning > i {
+  color: #d97706;
+  font-size: 16px;
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.mj-billing-status-banner--info {
+  background: rgba(18, 128, 82, 0.08);
+  border: 1px solid rgba(18, 128, 82, 0.24);
+  color: var(--text, #26352e);
+}
+
+.mj-billing-status-banner--info > i {
+  color: #128052;
+  font-size: 16px;
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+/* Plan Cards */
+.mj-plan-card {
+  border-radius: 16px;
+  border: 1.5px solid var(--border, #dce3df);
+  background: var(--surface, #ffffff);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.mj-plan-card:hover {
+  border-color: rgba(18, 128, 82, 0.38);
+  box-shadow: 0 10px 26px rgba(18, 128, 82, 0.08);
+}
+
+.mj-plan-card--active {
+  border-color: #128052;
+  box-shadow: 0 10px 28px rgba(18, 128, 82, 0.12);
+}
+
+.mj-plan-card--lower {
+  background: var(--surface-2, #f7f9f8);
+}
+
+.mj-plan-detail-trigger {
+  border: 0;
+  background: transparent;
+  color: #128052;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mj-plan-detail-trigger:hover {
+  background: rgba(18, 128, 82, 0.1);
+  color: #0e6b44;
+}
+
+.mj-plan-lower-note {
+  font-size: 12px;
+  color: var(--muted, #64746c);
+  line-height: 1.45;
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+/* Employer Register Info Strip for Plans & Policies */
+.mj-register-plan-strip {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(18, 128, 82, 0.22);
+  background: rgba(18, 128, 82, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mj-register-plan-strip__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #26352e);
+}
+
+.mj-register-plan-strip__head i {
+  color: #128052;
+}
+
+.mj-register-plan-strip__desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted, #64746c);
+  line-height: 1.45;
+}
+
+.mj-register-plan-strip__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mj-register-plan-strip__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid rgba(18, 128, 82, 0.28);
+  background: var(--surface, #ffffff);
+  color: #128052;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mj-register-plan-strip__btn:hover {
+  background: #e8f4ed;
+  border-color: #128052;
+}
+
+/* Policy Modal Tabs */
+.mj-policy-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border, #dce3df);
+  margin-bottom: 16px;
+}
+
+.mj-policy-tab {
+  border: 1px solid var(--border, #dce3df);
+  background: var(--surface-2, #f7f9f8);
+  color: var(--muted, #64746c);
+  padding: 8px 13px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mj-policy-tab:hover {
+  border-color: rgba(18, 128, 82, 0.4);
+  color: #128052;
+}
+
+.mj-policy-tab.is-active {
+  background: #128052;
+  border-color: #128052;
+  color: #ffffff;
+}
+
+.mj-policy-section {
+  margin-bottom: 16px;
+}
+
+.mj-policy-section h6 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text, #26352e);
+  margin-bottom: 8px;
+}
+
+.mj-policy-section ul {
+  margin-bottom: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--muted, #4f5e56);
+  line-height: 1.55;
+}
+
+/* Checkout method option */
+.mj-pay-option {
+  border-radius: 12px;
+  border: 1.5px solid var(--border, #dce3df);
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+  background: var(--surface, #ffffff);
+}
+
+.mj-pay-option:hover {
+  border-color: rgba(18, 128, 82, 0.45);
+}
+
+.mj-pay-option.is-selected {
+  border-color: #128052;
+  background: rgba(18, 128, 82, 0.07);
+}
+
+.mj-pay-option .form-check-input:checked,
+#upgrade-policy-consent:checked {
+  background-color: #128052;
+  border-color: #128052;
+}
+
+.mj-pay-option .form-check-input:focus,
+#upgrade-policy-consent:focus {
+  border-color: #128052;
+  box-shadow: 0 0 0 3px rgba(18, 128, 82, 0.16);
+}
+
+.mj-billing-usage-box,
+.mj-order-summary-box {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* Local Dev Reset Password Helper Box */
+.mj-dev-reset-box {
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px dashed rgba(18, 128, 82, 0.45);
+  background: rgba(18, 128, 82, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mj-dev-reset-box__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #128052;
+}
+
+.mj-dev-reset-box__desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted, #4f5e56);
+}
+
+/* Auth design tokens scoped for in-app modals (e.g. ChangePasswordModal outside .auth-shell) */
+.mj-auth-modal-scope {
+  --auth-primary: #128052;
+  --auth-primary-hover: #0e6b44;
+  --auth-primary-active: #0b5838;
+  --auth-primary-light: #e8f4ed;
+  --auth-primary-ring: rgba(18, 128, 82, 0.16);
+  --auth-bg: #f7f9f8;
+  --auth-surface: #ffffff;
+  --auth-surface-subtle: #f3f6f4;
+  --auth-text: #26352e;
+  --auth-text-secondary: #64746c;
+  --auth-border: #dce3df;
+  --auth-border-hover: #b8c7bf;
+  --auth-error: #dc4545;
+  --auth-error-text: #c82e2e;
+  --auth-error-soft: #fef2f2;
+  --auth-error-ring: rgba(220, 69, 69, 0.14);
+  --auth-radius-control: 9px;
+  --auth-control-height: 42px;
+}
+
+.mj-auth-modal-scope .auth-field {
+  margin-bottom: 13px;
+  gap: 5px;
+}
+
+.mj-auth-modal-scope .auth-field-label {
+  font-size: 13px;
+}
+
+.mj-auth-modal-scope .auth-input-control {
+  font-size: 13.5px;
+}
+
+[data-bs-theme="dark"] .mj-auth-modal-scope {
+  --auth-primary: #128052;
+  --auth-primary-hover: #169761;
+  --auth-primary-active: #0f6d45;
+  --auth-primary-light: rgba(18, 128, 82, 0.18);
+  --auth-primary-ring: rgba(63, 185, 120, 0.24);
+  --auth-bg: #0d1310;
+  --auth-surface: #141c18;
+  --auth-surface-subtle: #1a241f;
+  --auth-text: #ecf2ef;
+  --auth-text-secondary: #98a9a0;
+  --auth-border: #28362f;
+  --auth-border-hover: #3a4f44;
+  --auth-error: #f06565;
+  --auth-error-text: #f87171;
+  --auth-error-soft: rgba(220, 69, 69, 0.14);
+}
+
+/* Dark theme adjustments */
+[data-bs-theme="dark"] .mj-billing-toolbar-btn {
+  background: var(--surface-2, #1c2420);
+  border-color: var(--border, #2c3a32);
+  color: var(--text, #e8f0ec);
+}
+
+[data-bs-theme="dark"] .mj-billing-toolbar-btn:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.14);
+  color: #6ee7b7;
+}
+
+[data-bs-theme="dark"] .mj-inline-policy-btn,
+[data-bs-theme="dark"] .mj-plan-detail-trigger,
+[data-bs-theme="dark"] .mj-register-plan-strip__btn,
+[data-bs-theme="dark"] .mj-dev-reset-box__title {
+  color: #4ade80;
+}
+
+[data-bs-theme="dark"] .mj-register-plan-strip__btn {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(74, 222, 128, 0.3);
+}
+
+[data-bs-theme="dark"] .mj-register-plan-strip__btn:hover {
+  background: rgba(74, 222, 128, 0.14);
+}
+
+[data-bs-theme="dark"] .mj-cycle-switch__btn.is-active {
+  background: rgba(18, 128, 82, 0.25);
+  color: #6ee7b7;
+}
+
+[data-bs-theme="dark"] .mj-plan-card--lower {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+[data-bs-theme="dark"] .mj-policy-section ul {
+  color: var(--muted, #b4c2ba);
+}
+
+/* ============================================================================
+ * In-App Account Security, Password Recovery & Multi-Session Confirm UI
+ * ============================================================================ */
+.mj-account-context-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border, #e5ebe8);
+  border-radius: 0;
+  background: transparent;
+}
+
+.mj-account-context-pill__avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(18, 128, 82, 0.11);
+  color: #128052;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.mj-account-context-pill__role {
+  font-size: 12px;
+  font-weight: 600;
+  color: #128052;
+  background: rgba(18, 128, 82, 0.09);
+  padding: 3px 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.mj-session-confirm__banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 0 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border, #e5ebe8);
+  border-radius: 0;
+  background: transparent;
+  margin-bottom: 16px;
+}
+
+.mj-session-confirm__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(18, 128, 82, 0.12);
+  color: #128052;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+.mj-session-option {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #dce3df);
+  background: var(--surface, #ffffff);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mj-session-option:hover {
+  border-color: rgba(18, 128, 82, 0.45);
+}
+
+.mj-session-option:focus-visible {
+  outline: none;
+  border-color: #128052;
+  box-shadow: 0 0 0 3px rgba(18, 128, 82, 0.16);
+}
+
+.mj-session-option.is-selected {
+  border-color: #128052;
+  background: rgba(18, 128, 82, 0.05);
+}
+
+.mj-session-option__radio {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border, #b8c7bf);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+  transition: border-color 0.15s ease;
+}
+
+.mj-session-option.is-selected .mj-session-option__radio {
+  border-color: #128052;
+}
+
+.mj-session-option__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.mj-session-option.is-selected .mj-session-option__dot {
+  background: #128052;
+}
+
+.mj-session-option__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mj-session-option__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text, #26352e);
+}
+
+.mj-session-option__desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted, #64746c);
+}
+
+.mj-sec-inline-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted, #64746c);
+}
+
+.mj-sec-inline-note > i {
+  color: #128052;
+  font-size: 14px;
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.mj-inapp-security-page {
+  max-width: 980px;
+}
+
+.mj-inapp-security-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.mj-inapp-security-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border, #e5ebe8);
+  border-radius: 0;
+  background: transparent;
+}
+
+.mj-inapp-security-tip > i {
+  color: #128052;
+  font-size: 16px;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+[data-bs-theme="dark"] .mj-text-action-btn,
+[data-bs-theme="dark"] .mj-account-context-pill__role,
+[data-bs-theme="dark"] .mj-sec-inline-note > i,
+[data-bs-theme="dark"] .mj-inapp-security-tip > i {
+  color: #4ade80;
+}
+
+[data-bs-theme="dark"] .mj-sec-btn--secondary {
+  background-color: var(--surface-2, #1c2420);
+  border-color: var(--border, #2c3a32);
+  color: var(--text, #e8f0ec);
+}
+
+[data-bs-theme="dark"] .mj-sec-btn--secondary:hover:not(:disabled),
+[data-bs-theme="dark"] .mj-sec-btn--ghost:hover:not(:disabled) {
+  background-color: rgba(34, 197, 94, 0.14);
+  border-color: rgba(74, 222, 128, 0.3);
+  color: #6ee7b7;
+}
+
+[data-bs-theme="dark"] .mj-account-context-pill,
+[data-bs-theme="dark"] .mj-session-confirm__banner,
+[data-bs-theme="dark"] .mj-inapp-security-tip {
+  border-color: var(--border, #28362f);
+}
+
+[data-bs-theme="dark"] .mj-account-context-pill__avatar,
+[data-bs-theme="dark"] .mj-session-confirm__icon {
+  background: rgba(74, 222, 128, 0.14);
+  color: #4ade80;
+}
+
+[data-bs-theme="dark"] .mj-session-option {
+  background: var(--surface, #141c18);
+  border-color: var(--border, #28362f);
+}
+
+[data-bs-theme="dark"] .mj-session-option.is-selected {
+  border-color: #22a06b;
+  background: rgba(18, 128, 82, 0.16);
+}
+
+[data-bs-theme="dark"] .mj-session-option__title {
+  color: var(--text, #ecf2ef);
+}
+
+[data-bs-theme="dark"] .mj-session-option__desc {
+  color: var(--muted, #98a9a0);
+}

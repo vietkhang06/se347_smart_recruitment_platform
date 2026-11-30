@@ -1,6 +1,7 @@
 package com.matchajob.common.exception;
 
 import com.matchajob.auth.exception.AuthException;
+import com.matchajob.billing.exception.BillingOperationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -34,6 +35,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthException.class)
     public ResponseEntity<ProblemDetail> handleAuthException(AuthException ex) {
         log.warn("Authentication error [{}]: {}", ex.getErrorCode(), ex.getMessage());
+        ProblemDetail problem = problem(
+                ex.getStatus(),
+                ex.getTitle(),
+                ex.getMessage(),
+                ex.getErrorCode().toLowerCase().replace('_', '-'));
+        problem.setProperty("code", ex.getErrorCode());
+        return ResponseEntity.status(ex.getStatus()).body(problem);
+    }
+
+    @ExceptionHandler(BillingOperationException.class)
+    public ResponseEntity<ProblemDetail> handleBillingException(BillingOperationException ex) {
+        log.warn("Billing operation error [{}]: {}", ex.getErrorCode(), ex.getMessage());
         ProblemDetail problem = problem(
                 ex.getStatus(),
                 ex.getTitle(),

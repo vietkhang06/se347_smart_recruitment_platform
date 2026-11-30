@@ -1,6 +1,6 @@
 import { IS_API } from "../../services/dataMode";
 import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import Container from "react-bootstrap/Container";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
@@ -8,6 +8,7 @@ import Card from "react-bootstrap/Card";
 import Button from "react-bootstrap/Button";
 import Badge from "react-bootstrap/Badge";
 import Modal from "react-bootstrap/Modal";
+import { useAuth } from "../../context/AuthContext";
 import { useFavorites } from "../../context/FavoritesContext";
 import { useToast } from "../../context/ToastContext";
 import { jobService } from "../../services/jobService";
@@ -29,12 +30,15 @@ function readableText(value) {
 
 export default function JobDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { user } = useAuth() || {};
   const { isFavorite, toggleFavorite } = useFavorites();
   const { showToast } = useToast();
 
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorStatus, setErrorStatus] = useState(null);
   const [retry, setRetry] = useState(0);
   const [, setApplications] = useState(() => IS_API ? [] : ownApplications());
   const [showModal, setShowModal] = useState(false);
@@ -54,10 +58,15 @@ export default function JobDetailPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError(""); setJob(null); setShowModal(false);
+    setLoading(true); setError(""); setErrorStatus(null); setJob(null); setShowModal(false);
     jobService.getPublicJobById(id, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) setJob(data); })
-      .catch(err => { if (!controller.signal.aborted) setError(err.message); })
+      .catch(err => {
+        if (!controller.signal.aborted) {
+          setError(err.message);
+          setErrorStatus(err?.status ?? null);
+        }
+      })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [id, retry]);
@@ -68,6 +77,27 @@ export default function JobDetailPage() {
     return () => window.removeEventListener("matchajob:store-changed", refresh);
   }, []);
   if (loading) return <Container className="py-5" role="status">Đang tải chi tiết việc làm…</Container>;
+  if (errorStatus === 401) {
+    return (
+      <Container className="py-5">
+        <Card className="matcha-card p-5 text-center border-0 shadow-sm mx-auto" style={{ maxWidth: 560 }}>
+          <i className="bi bi-lock fs-1 text-success mb-3" aria-hidden="true" />
+          <h1 className="h4 fw-bold">Cần đăng nhập để xem tin tuyển dụng này</h1>
+          <p className="text-muted small mb-4">
+            Tin tuyển dụng này đang ở trạng thái nội bộ hoặc yêu cầu xác thực tài khoản.
+          </p>
+          <div className="d-flex justify-content-center gap-2">
+            <Link to="/login" state={{ from: `/jobs/${id}` }} className="btn btn-success fw-semibold">
+              Đăng nhập ngay
+            </Link>
+            <Link to="/jobs" className="btn btn-outline-secondary">
+              Về danh sách việc làm
+            </Link>
+          </div>
+        </Card>
+      </Container>
+    );
+  }
   if (error) return <Container className="py-5"><div role="alert" className="alert alert-danger">{error}</div><Button onClick={() => setRetry(v => v + 1)}>Thử lại</Button></Container>;
 
   if (!jobService.isAcceptingApplications(job)) {
@@ -388,18 +418,20 @@ export default function JobDetailPage() {
                 </small>
               )}
 
-              <Button
-                variant={fav ? "outline-danger" : "outline-secondary"}
-                onClick={() => toggleFavorite(job.id)}
-                className="fw-medium"
-              >
-                <i
-                  className={`bi ${
-                    fav ? "bi-heart-fill text-danger" : "bi-heart"
-                  } me-2`}
-                />
-                {fav ? "Đã lưu việc làm" : "Lưu việc làm"}
-              </Button>
+              {user?.role === "candidate" && (
+                <Button
+                  variant={fav ? "outline-danger" : "outline-secondary"}
+                  onClick={() => toggleFavorite(job.id)}
+                  className="fw-medium"
+                >
+                  <i
+                    className={`bi ${
+                      fav ? "bi-heart-fill text-danger" : "bi-heart"
+                    } me-2`}
+                  />
+                  {fav ? "Đã lưu việc làm" : "Lưu việc làm"}
+                </Button>
+              )}
             </div>
 
             <hr />

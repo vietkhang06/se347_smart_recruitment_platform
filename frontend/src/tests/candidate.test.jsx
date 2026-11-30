@@ -19,19 +19,23 @@ it("khôi phục bộ lọc URL và gửi page bắt đầu từ 0", async () =>
   render(<MemoryRouter initialEntries={["/jobs?q=react&location=HCM&workType=remote&categoryId=it&level=junior&sortBy=salary_desc&page=1"]}><JobsPage /><LocationProbe /></MemoryRouter>);
   await screen.findByText("React Developer");
   expect(jobService.search.mock.calls[0][0]).toMatchObject({ keyword: "react", location: "HCM", workType: "remote", categoryId: "it", level: "junior", sortBy: "salary_desc", page: 1 });
-  expect(screen.getByLabelText("Hình thức làm việc").value).toBe("remote");
-  fireEvent.change(screen.getByLabelText("Cấp bậc"), { target: { value: "senior" } });
+  expect(screen.getByRole("combobox", { name: "Hình thức làm việc" }).getAttribute("data-value")).toBe("remote");
+  fireEvent.click(screen.getByRole("combobox", { name: "Cấp bậc" }));
+  fireEvent.click(screen.getByRole("option", { name: "Senior" }));
   await waitFor(() => expect(screen.getByTestId("url").textContent).not.toContain("page="));
   expect(screen.getByTestId("url").textContent).toContain("level=senior");
   fireEvent.click(screen.getByText("Back test"));
-  await waitFor(() => expect(screen.getByLabelText("Cấp bậc").value).toBe("junior"));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Cấp bậc" }).getAttribute("data-value")).toBe("junior"));
 });
 it("phân trang và reset bộ lọc", async () => {
   render(<MemoryRouter><JobsPage /><LocationProbe /></MemoryRouter>);
   await screen.findByText("React Developer");
   fireEvent.click(screen.getByText("Sau"));
   await waitFor(() => expect(screen.getByTestId("url").textContent).toContain("page=1"));
-  fireEvent.click(screen.getByText("Đặt lại"));
+  const resetBtn = screen.getByRole("button", { name: "Đặt lại" });
+  expect(resetBtn.className).toContain("jobs-filter-reset-btn");
+  expect(resetBtn.className).not.toContain("btn-link");
+  fireEvent.click(resetBtn);
   await waitFor(() => expect(screen.getByTestId("url").textContent).toBe(""));
 });
 it("lỗi tải việc làm có thử lại, không hiện thành danh sách rỗng", async () => {

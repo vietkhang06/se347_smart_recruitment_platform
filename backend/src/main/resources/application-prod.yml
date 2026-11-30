@@ -61,6 +61,7 @@ security:
 app:
   auth:
     require-email-verification: ${REQUIRE_EMAIL_VERIFICATION:true}
+    expose-dev-reset-token: false
   seed:
     demo-users:
       enabled: false
