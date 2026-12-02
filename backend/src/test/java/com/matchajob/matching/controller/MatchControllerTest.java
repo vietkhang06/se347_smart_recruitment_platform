@@ -3,6 +3,7 @@ package com.matchajob.matching.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.matchajob.matching.service.MatchingResultMapper;
 import com.matchajob.matching.service.MatchingService;
+import com.matchajob.processing.service.ProcessingJobService;
 import com.matchajob.security.ResourceOwnershipService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -22,7 +23,8 @@ class MatchControllerTest {
         MatchController controller = new MatchController(
                 matchingService,
                 new MatchingResultMapper(new ObjectMapper()),
-                ownershipService);
+                ownershipService,
+                mock(ProcessingJobService.class));
 
         assertThatThrownBy(() -> controller.getMatchResult(UUID.randomUUID(), null))
                 .isInstanceOf(AccessDeniedException.class);

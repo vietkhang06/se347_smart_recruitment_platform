@@ -5,6 +5,8 @@ import com.matchajob.matching.model.MatchResult;
 import com.matchajob.matching.service.MatchingResultMapper;
 import com.matchajob.matching.service.MatchingService;
 import com.matchajob.matching.service.MatchingException;
+import com.matchajob.processing.model.ProcessingJob;
+import com.matchajob.processing.service.ProcessingJobService;
 import com.matchajob.security.ResourceOwnershipService;
 import com.matchajob.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,38 +41,39 @@ public class MatchController {
     private final MatchingService matchingService;
     private final MatchingResultMapper matchingResultMapper;
     private final ResourceOwnershipService resourceOwnershipService;
+    private final ProcessingJobService processingJobService;
 
     @Autowired
     public MatchController(
             MatchingService matchingService,
             MatchingResultMapper matchingResultMapper,
-            ResourceOwnershipService resourceOwnershipService) {
+            ResourceOwnershipService resourceOwnershipService,
+            ProcessingJobService processingJobService) {
         this.matchingService = matchingService;
         this.matchingResultMapper = matchingResultMapper;
         this.resourceOwnershipService = resourceOwnershipService;
+        this.processingJobService = processingJobService;
     }
 
     /** Compatibility constructor used by small controller unit tests. */
     public MatchController(MatchingService matchingService, ResourceOwnershipService resourceOwnershipService) {
-        this(matchingService, new MatchingResultMapper(new com.fasterxml.jackson.databind.ObjectMapper()), resourceOwnershipService);
+        this(matchingService, new MatchingResultMapper(new com.fasterxml.jackson.databind.ObjectMapper()), resourceOwnershipService, null);
     }
 
     public MatchController(MatchingService matchingService) {
-        this(matchingService, null);
+        this(matchingService, null, null, null);
     }
 
     @PostMapping("/{applicationId}/match")
     @Operation(
-            summary = "Evaluate CV–JD matching for an application",
-            description = "Uses the persisted Application, immutable CV snapshot and Job data. Client query parameters cannot override the CV or Job used for scoring.",
+            summary = "Queue CV–JD matching for an application",
+            description = "Creates an async matching job and returns 202 Accepted with processing job ID. Client should poll GET /v1/applications/{applicationId}/match for result.",
             responses = {
-                    @ApiResponse(responseCode = "200", description = "Matching result completed", content = @Content(schema = @Schema(implementation = MatchingResultResponse.class))),
+                    @ApiResponse(responseCode = "202", description = "Matching queued", content = @Content(schema = @Schema(implementation = MatchingResultResponse.class))),
                     @ApiResponse(responseCode = "401", description = "Authentication required"),
                     @ApiResponse(responseCode = "403", description = "User cannot access this application"),
-                    @ApiResponse(responseCode = "404", description = "Application or Job not found"),
-                    @ApiResponse(responseCode = "409", description = "CV is not ready or a retry is blocked by processing state/backoff"),
-                    @ApiResponse(responseCode = "502", description = "Worker unavailable or invalid Worker response"),
-                    @ApiResponse(responseCode = "500", description = "Unexpected matching error")
+                    @ApiResponse(responseCode = "404", description = "Application not found"),
+                    @ApiResponse(responseCode = "500", description = "Unexpected error creating matching job")
             })
     public ResponseEntity<MatchingResultResponse> triggerMatch(
             @Parameter(description = "Application ID whose saved CV snapshot is evaluated")
@@ -78,8 +81,18 @@ public class MatchController {
             Authentication authentication) {
 
         checkApplicationAccess(applicationId, authentication);
-        MatchResult result = matchingService.evaluateApplicationMatch(applicationId);
-        return ResponseEntity.ok(matchingResultMapper.fromEntity(result));
+        String idempotencyKey = "app_match_" + applicationId;
+        ProcessingJob job = processingJobService.createJob(
+                "APPLICATION_MATCHING", "application", applicationId, idempotencyKey);
+
+        MatchingResultResponse response = MatchingResultResponse.builder()
+                .applicationId(applicationId)
+                .status(job.getStatus())
+                .processingJobId(job.getId())
+                .message("Matching job queued. Poll GET /v1/applications/{id}/match for result.")
+                .retryable(true)
+                .build();
+        return ResponseEntity.accepted().body(response);
     }
 
     /**
