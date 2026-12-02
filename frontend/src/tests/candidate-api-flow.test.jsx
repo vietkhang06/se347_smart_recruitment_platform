@@ -76,3 +76,48 @@ it("401 hết phiên, 403 giữ phiên, lỗi mạng hiển thị lỗi kết n�
     await expect(candidateApi.cvs("profile")).rejects.toMatchObject({ status: 0 });
   } finally { window.removeEventListener("matchajob:session-expired", expired); }
 });
+
+it("lịch sử API dịch Application submitted sang tiếng Việt", async () => {
+  fetch.mockImplementation(async url => {
+    if (url.endsWith("/translation-id/history")) {
+      return json([{
+        id: "history-1",
+        fromStage: null,
+        toStage: "new",
+        reason: "Application submitted",
+        createdAt: "2026-12-03T00:00:00Z"
+      }]);
+    }
+
+    if (url.endsWith("/translation-id")) {
+      return json({
+        applicationId: "translation-id",
+        jobTitle: "React Frontend Developer",
+        stage: "new"
+      });
+    }
+
+    return json({
+      items: [{
+        applicationId: "translation-id",
+        jobId: "job-1",
+        jobTitle: "React Frontend Developer",
+        stage: "new"
+      }],
+      totalItems: 1,
+      totalPages: 1
+    });
+  });
+
+  render(<MemoryRouter><ApiApplications /></MemoryRouter>);
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Chi tiết & lịch sử" })
+  );
+
+  expect(
+    await screen.findByText("Đã gửi hồ sơ ứng tuyển")
+  ).toBeTruthy();
+
+  expect(screen.queryByText("Application submitted")).toBeNull();
+});

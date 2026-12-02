@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Alert, Badge, Button, Card, Container, Form, Modal } from "react-bootstrap";
 import { candidateApi, STAGE_LABELS, stageLabel } from "../../services/candidateApi";
 const when = value => value ? new Date(value).toLocaleString("vi-VN") : "Chưa cập nhật";
+const localizeHistoryReason = reason => reason === "Application submitted" ? "Đã gửi hồ sơ ứng tuyển" : reason;
 
 function ApplicationDetail({ id, onHide }) {
   const [data, setData] = useState(null), [history, setHistory] = useState([]);
@@ -26,7 +27,7 @@ function ApplicationDetail({ id, onHide }) {
       {!history.length ? <p className="text-muted">Chưa có sự kiện lịch sử.</p> : <ol className="ps-4">{history.map(h => <li className="mb-3" key={h.id}>
         <strong>{h.fromStage ? `${stageLabel(h.fromStage)} → ` : ""}{stageLabel(h.toStage)}</strong>
         <div className="small text-muted">{when(h.createdAt)}</div>
-        {h.reason && <p className="small" style={{ whiteSpace: "pre-wrap" }}>{h.reason}</p>}
+        {h.reason && <p className="small" style={{ whiteSpace: "pre-wrap" }}>{localizeHistoryReason(h.reason)}</p>}
       </li>)}</ol>}
     </>}
   </Modal.Body><Modal.Footer><Button variant="secondary" onClick={onHide}>Đóng</Button></Modal.Footer></Modal>;
