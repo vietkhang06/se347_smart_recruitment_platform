@@ -56,12 +56,12 @@ public class MatchController {
     }
 
     /** Compatibility constructor used by small controller unit tests. */
-    public MatchController(MatchingService matchingService, ResourceOwnershipService resourceOwnershipService) {
-        this(matchingService, new MatchingResultMapper(new com.fasterxml.jackson.databind.ObjectMapper()), resourceOwnershipService, null);
+    public MatchController(MatchingService matchingService, ResourceOwnershipService resourceOwnershipService, ProcessingJobService processingJobService) {
+        this(matchingService, new MatchingResultMapper(new com.fasterxml.jackson.databind.ObjectMapper()), resourceOwnershipService, processingJobService);
     }
 
-    public MatchController(MatchingService matchingService) {
-        this(matchingService, null, null, null);
+    public MatchController(MatchingService matchingService, ProcessingJobService processingJobService) {
+        this(matchingService, null, null, processingJobService);
     }
 
     @PostMapping("/{applicationId}/match")

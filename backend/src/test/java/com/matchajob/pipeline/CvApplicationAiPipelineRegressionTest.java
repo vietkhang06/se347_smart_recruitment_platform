@@ -125,7 +125,7 @@ class CvApplicationAiPipelineRegressionTest {
 
         processingJobController = new ProcessingJobController(processingJobService, resourceOwnershipService);
         cvController = new CvController(cvStorageService, cvVersionRepository, cvRegistrationService, null, resourceOwnershipService, cvAccessAuditService);
-        matchController = new MatchController(matchingService, resourceOwnershipService);
+        matchController = new MatchController(matchingService, resourceOwnershipService, processingJobService);
 
         candidateAuth = new UsernamePasswordAuthenticationToken(candidateUserId, "n/a",
                 List.of(new SimpleGrantedAuthority("ROLE_CANDIDATE")));
