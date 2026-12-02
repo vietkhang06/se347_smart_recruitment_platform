@@ -14,6 +14,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -66,7 +67,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             User user;
             try {
                 user = userRepository.findById(userId).orElse(null);
-            } catch (DataAccessException dae) {
+            } catch (DataAccessException | CannotCreateTransactionException dae) {
                 // DB outage/failure: MUST NOT swallow or mask as a token/auth failure (401/403)
                 log.error("Database unavailable during authentication lookup for user UUID {}: {}", userId, dae.getMessage());
                 response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

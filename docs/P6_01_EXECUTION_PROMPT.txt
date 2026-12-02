@@ -1,0 +1,42 @@
+P6-01 — DevOps, migration V7, CV storage — Phạm Ngọc Gia Khang
+Ngày thực hiện: 01/12/2026. Deadline trong ảnh: 02/12/2026.
+Repository: D:\UIT-2026_2027_HK1\Cn web\DoAnCuoiKy\1.12.2026\se347_smart_recruitment_platform
+Nguồn: ảnh dòng P6-01 và Google Sheet gid=846695349 được người dùng cung cấp.
+https://docs.google.com/spreadsheets/d/1PXnlSEO2Y3vWtMdw_FgchkeWld4npWnmac-xDUZLEo4/edit?gid=846695349#gid=846695349
+Nếu Sheet không truy cập được: ghi BLOCKED cho đối chiếu online, dùng ảnh; không đoán task.
+
+Vai trò: DevOps + integration QA. Tạo nhánh feat/p6-01-devops-v7-cv-storage;
+giữ mọi thay đổi của người dùng. Không commit/push nếu chưa được yêu cầu ở lượt này.
+
+Kỹ năng: đọc và dùng ponytail-audit cho khảo sát, ponytail cho sửa tối thiểu;
+spreadsheets cho đối chiếu task (chỉ đọc); orca-cli cho kiểm thử trình duyệt thật.
+Không thêm plugin/dependency/subagent khi chưa cần. Tái sử dụng script/fixture/test.
+
+1. Khảo sát có mục tiêu: root/branch/status/SHA, Compose, Dockerfiles, env mẫu,
+   Flyway V4/V7 và lịch sử Git, CV storage, script seed/smoke/backup/restore,
+   runbook và bằng chứng kiểm toán đã có. Lập GAP theo điều kiện P6-01.
+2. Tái hiện lỗi V7 trên BẢN SAO database hiện có. Đối chiếu checksum với artifact
+   lịch sử, kiểm tra định nghĩa index thực tế. Không sửa migration đã phát hành,
+   không tắt Flyway validation, không blanket repair, không down -v, không reset DB
+   đang dùng. Nếu cần reconciliation: thao tác chủ động, có backup, kiểm tra schema,
+   giới hạn đúng V7/known checksum, từ chối drift/checksum lạ và kiểm thử trên copy.
+3. Sửa tối thiểu cấu hình/health/startup và script có lỗi thực sự. Không thay API
+   contract/nghiệp vụ module khác. Seed không được báo PASS khi không tạo dữ liệu.
+4. Deploy thật trên Docker của máy này bằng project/volume/port riêng và env ngoài
+   Git. Chỉ public VPS/domain khi có đích triển khai rõ ràng và cấu hình được cấp.
+   Đo thời gian từ up đến 4 service healthy; ghi SHA source và lệnh build/deploy.
+5. Kiểm thử migration DB rỗng + DB copy cũ, chạy lại không đổi dữ liệu/history khác;
+   kiểm tra frontend ↔ backend ↔ DB/AI, đăng ký/đăng nhập/tìm job và luồng CV thật:
+   PDF/DOCX, invalid/oversize, truy cập sai quyền, version list/active/preview/download.
+   Đối chiếu record count/version ID/active selection/checksum trước và sau restart.
+6. Backup DB + CV của project test; restore sang project riêng; kiểm tra checksum,
+   metadata/file references, FK và download bằng API. Không ghi đè DB đang dùng.
+7. Mỗi logic mới có test/assert. Chạy targeted tests trước; quality gate tổng hợp
+   một lần sau tích hợp. Không sửa hàng loạt lỗi ngoài P6-01 để làm đẹp số test.
+8. Kiểm thử trình duyệt bằng Orca trên đúng URL deploy; lưu screenshot/log đã che
+   secrets. Không đưa env/token/dump/CV thật vào Git. Không tuyên bố PASS từ build.
+9. Cập nhật runbook bằng lệnh/path đã chạy. Xuất báo cáo PASS/FAIL/BLOCKED/NOT TESTED
+   theo từng điều kiện; nêu lỗi có sẵn/phạm vi ảnh hưởng/owner cần phối hợp.
+   Clean-machine bởi người khác vẫn BLOCKED nếu chưa có người thực hiện.
+10. Đọc lại diff và báo cáo, git diff --check; bàn giao nhánh, prompt, kết quả,
+    URL local, cách chạy lại và giới hạn. Không tự đánh dấu Sheet hoàn thành.

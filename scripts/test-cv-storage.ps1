@@ -3,6 +3,8 @@ param(
     [string]$BearerToken = $env:MATCHAJOB_TEST_TOKEN,
     [string]$BaseUrl = 'http://localhost:8081/api',
     [string]$ComposeFile = 'compose.yaml',
+    [string]$ProjectName = 'matchajob-demo',
+    [string]$EnvFile = '.env',
     [switch]$RecreateBackend
 )
 
@@ -93,11 +95,11 @@ try {
     if ($RecreateBackend) {
         Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
         try {
-            docker compose -f $ComposeFile up -d --no-deps --force-recreate backend
+            docker compose --env-file $EnvFile -p $ProjectName -f $ComposeFile up -d --no-deps --force-recreate backend
             Assert-Cv ($LASTEXITCODE -eq 0) 'Backend recreation failed.'
         } finally { Pop-Location }
         $ready = $false
-        for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        for ($attempt = 0; $attempt -lt 120; $attempt++) {
             try {
                 $health = Invoke-RestMethod -Uri "$BaseUrl/actuator/health/readiness"
                 if ($health.status -eq 'UP') { $ready = $true; break }
@@ -107,6 +109,10 @@ try {
         Assert-Cv $ready 'Backend did not become ready after recreation.'
         Assert-Download $first.cv_version_id $firstBytes
         Assert-Download $second.cv_version_id $secondBytes
+        $afterVersions = @(Invoke-RestMethod -Uri $route -Headers $headers)
+        Assert-Cv ($afterVersions.Count -eq $versions.Count) 'CV version count changed after recreation.'
+        $afterActive = Invoke-RestMethod -Uri "$route/active" -Headers $headers
+        Assert-Cv ($afterActive.id -eq $first.cv_version_id) 'Active version changed after recreation.'
         Write-Output 'PASS: both CV objects survived Backend container recreation.'
     }
 } finally { $client.Dispose() }
