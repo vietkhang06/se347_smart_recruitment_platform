@@ -46,7 +46,7 @@ Không thay đổi hợp đồng API hoặc dữ liệu lịch sử trong Backen
 ## 4. Kết quả kiểm thử tự động
 
 - Lint: 0 errors, 84 warnings, exit code 0.
-- Vitest: 31/31 files, 213/213 tests PASS.
+- Vitest: 32/32 files, 219/219 tests PASS (exit code 0).
 - Production build: PASS, 494 modules transformed.
 - Git diff --check: PASS.
 - Chạy Vitest tuần tự với `--maxWorkers=1 --no-file-parallelism`
@@ -71,16 +71,31 @@ Không gán cứng tên công ty trong Frontend.
 
 ### Kiểm thử chưa xác nhận trực tiếp
 
-- HTTP status và thời gian phản hồi của từng request chưa được
-  ghi nhận bằng Network DevTools.
-- Các trường hợp 401, 403, 409, mất mạng đã có test tự động,
-  nhưng chưa kiểm thử đầy đủ bằng thao tác trình duyệt.
+- Đã đo HTTP status và thời gian phản hồi của 4 API thật; xem docs/weekly/p6-03-api-http-evidence.md. Chưa đo riêng tất cả request trong luồng E2E.
+- Đã bổ sung 6 regression test cho empty state, mất mạng, thử lại, 403, 409 và lỗi chi tiết. Chưa kiểm thử trực tiếp toàn bộ tình huống lỗi trên trình duyệt.
 - Responsive đã kiểm tra trang lịch sử/modal tại 390x844;
   chưa kiểm tra tất cả trang Candidate ở mọi kích thước.
 - Ảnh desktop/mobile đã được chụp trong quá trình kiểm thử,
   nhưng chưa bổ sung thành file evidence trong repository.
 - Chưa có video quay toàn bộ luồng.
 
+### Bằng chứng bổ sung ngày 03/12/2026
+
+- Test mới: `frontend/src/tests/candidate-api-error-states.test.jsx`.
+- Toàn bộ frontend test chạy thành công với 1 worker.
+- Lint: 0 lỗi, 84 cảnh báo.
+- Production build: PASS.
+
+Kết quả HTTP API thật:
+
+| API | Status | Thời gian |
+|---|---:|---:|
+| Job search | 200 | 122.9 ms |
+| Categories | 200 | 26.3 ms |
+| Job detail | 200 | 39 ms |
+| Applications không có token | 401 | 202.3 ms |
+
+Chi tiết tại `docs/weekly/p6-03-api-http-evidence.md`.
 ## 6. Kết luận
 
 Luồng Candidate chính qua Backend API thật hoạt động thành công,
