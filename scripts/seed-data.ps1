@@ -23,6 +23,13 @@ docker compose --env-file $EnvFile -p $ProjectName exec -T database `
     sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/seed-data.sql'
 if ($LASTEXITCODE -ne 0) { throw 'Seed failed; PostgreSQL rolled back the transaction.' }
 
+$dbUser = docker compose --env-file $EnvFile -p $ProjectName exec -T database printenv POSTGRES_USER
+$dbName = docker compose --env-file $EnvFile -p $ProjectName exec -T database printenv POSTGRES_DB
+$fixtureCount = docker compose --env-file $EnvFile -p $ProjectName exec -T database psql -At -U $dbUser -d $dbName -c "SELECT count(*) FROM cv_versions WHERE id IN ('88888888-7777-4777-8777-777777777701','88888888-7777-4777-8777-777777777702','88888888-7777-4777-8777-777777777703')"
+if ($LASTEXITCODE -ne 0 -or $fixtureCount -ne '3') {
+    throw 'Legacy seed was skipped or fixture metadata is incomplete. No CV files copied. V8 already initializes jobs; register synthetic accounts through the API for acceptance testing. Never reset an existing database to force this seed.'
+}
+
 $backendId = docker compose --env-file $EnvFile -p $ProjectName ps -q backend
 if (-not $backendId) { throw 'Backend service must be running to seed CV objects.' }
 $cvNames = @(

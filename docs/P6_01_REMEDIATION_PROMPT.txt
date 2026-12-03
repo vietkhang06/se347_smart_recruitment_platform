@@ -1,0 +1,67 @@
+PROMPT KHẮC PHỤC VÀ TÁI NGHIỆM THU P6-01 — 01/12/2026
+
+Vai trò: senior integration engineer + DevOps + QA. Dùng skill Ponytail: sửa tối
+thiểu, đọc callers/tests trước, không thêm dependency hay refactor ngoài phạm vi.
+Repository: D:\UIT-2026_2027_HK1\Cn web\DoAnCuoiKy\1.12.2026\se347_smart_recruitment_platform
+Nhánh đang làm: feat/p6-01-devops-v7-cv-storage. Giữ mọi thay đổi hiện có.
+
+BẰNG CHỨNG ĐẦU VÀO
+Đọc ../p6-01-retest-20261201/BAO_CAO_NGHIEM_THU_P6_01.md và log liên quan.
+Phân biệt lỗi tái hiện với thiếu bằng chứng, không coi 5 assertions fail là 5 bug.
+1. JWT hợp lệ: khi DB outage, transaction acquisition exception thoát khỏi filter
+   và cuối cùng API trả 401 thay vì lỗi dịch vụ. Frontend có thể hiểu sai hết phiên.
+2. Backup và restore chấp nhận CV có bytes không khớp metadata SHA256/size, dù
+   checksum của archive và dump vẫn hợp lệ. Đây là lỗi nhất quán dữ liệu.
+3. Seed legacy SKIP trên DB có V8/users: chưa chứng minh positive/idempotence;
+   không tự kết luận fail-fast là bug. Clean-machine thành viên khác chưa xác nhận.
+
+PHẠM VI ĐƯỢC PHÉP
+Được chạy PowerShell/CMD, chỉnh code/script/test/doc để khắc phục hai lỗi trên.
+Không commit/push, không đổi migration đã phát hành, không tắt validation, không
+reset/xóa volume, không can thiệp project người dùng hay DB thật để làm test xanh.
+Chỉ fault injection trên matchajob-p6-test-acceptance-* và fixture synthetic của
+chính test. Restore dùng project mới, từ chối overwrite. Env/secret/dump ngoài Git.
+
+THỰC HIỆN
+A. Giữ regression CannotCreateTransactionException đang đỏ, sửa đúng boundary
+   repository lookup. Giữ hợp đồng 500 problem+json; token sai vẫn 401, quyền sai
+   vẫn 403. Không catch toàn bộ exception rồi che lỗi nghiệp vụ.
+B. Tái sử dụng backup-demo/restore-demo: đối chiếu từng metadata file_path,
+   file_size_bytes, sha256_hash với object thực tế. Dùng volume read-only, truyền
+   key như dữ liệu, chặn traversal/symlink escape. DB query/hash lỗi phải fail.
+   Backup kiểm khi writer đã dừng, chỉ ghi manifest/PASS nếu hợp lệ; luôn khôi
+   phục trạng thái backend. Restore kiểm trước PASS, không boot app nếu sai.
+C. Targeted unit test trước; build lại backend rồi deploy thực vào QA Docker.
+   Chạy success/invalid/oversize/unauthorized/forbidden/concurrency/AI outage/
+   DB outage/recovery/restart. Đo HTTP thực, đối chiếu CV bytes/version/active.
+D. Backup tốt rồi restore mới: đối chiếu toàn bộ bảng, FK, SHA256 từng CV và
+   download qua API. Backup thiếu/sai CV phải bị từ chối; backup cũ có mismatch
+   vẫn phải bị restore từ chối, kể cả manifest archive checksum còn đúng.
+   Test size-only, hash-only (đổi bytes giữ size), zero CV, traversal/symlink.
+E. Không sửa seed/reset nghiệp vụ ngoài P6 chỉ để làm đẹp báo cáo. Ghi rõ phần
+   nào chưa được kiểm chứng; cập nhật runbook tránh hướng dẫn legacy seed như
+   bước bắt buộc trên DB V8. Không tuyên bố máy thứ hai/public deploy đã đạt.
+F. Full frontend chỉ chạy gate một lần, giới hạn worker hữu hạn trên máy tải nặng.
+   Nếu vẫn lỗi, đọc assertion/DOM và luồng auth liên quan; phân biệt timeout tổng
+   Vitest với timeout findBy của Testing Library. Không skip test, không sửa UI
+   hay tăng mọi timeout khi chưa chứng minh nguyên nhân; giữ FAIL trong báo cáo.
+
+PHẦN CẦN OWNER AUTH/FE TIẾP NHẬN NẾU FULL GATE VẪN ĐỎ
+Đọc frontend-full-serial.log: auth-policy-401-403.test.jsx:206 không thấy cổng
+nhà tuyển dụng sau đăng nhập lại; role-candidate-register-prompt03.test.jsx:235
+không thấy heading login sau đăng ký thành công. Đây không phải assertion banner
+hết phiên bị thiếu ở bước đầu. Chạy riêng hai file cùng options trên container
+riêng không bị test restart dừng. Nếu pass riêng nhưng fail full: ghi flaky, giữ
+nguyên full FAIL, kiểm wait/act/cleanup và event subscription, không quy kết lỗi
+UI production. Nếu tái hiện thật trên browser/API thì mới sửa root cause tương
+ứng và thêm regression. Không dùng testTimeout 15s để giả định findBy đã chờ 15s.
+Seed/reset: cần thống nhất owner dataset V8+, chuẩn hóa đủ 5 CV/hash/size (code cũ
+copy 5 nhưng update 3), dùng key idempotent và environment marker thực; chứng minh
+seed đầu/lặp lại/reset/seed lại trên project mới trước khi ký hoàn thành.
+
+ĐẦU RA
+Prompt này + báo cáo Markdown có Task | Đã kiểm thử gì | Kết quả thực tế |
+Lỗi/phần thiếu | ĐẠT/CHƯA ĐẠT/CHƯA XÁC MINH; lệnh, timestamp, source diff/hash,
+số PASS/FAIL/SKIP/ERROR, log runtime và archive bằng chứng không chứa secrets.
+Đọc lại báo cáo sau tạo. Chỉ chuyển ĐẠT cho nội dung có thực thi; phân biệt kết
+quả cũ và lượt sửa mới. Kết luận điều kiện bàn giao và phần còn cần owner xác nhận.
