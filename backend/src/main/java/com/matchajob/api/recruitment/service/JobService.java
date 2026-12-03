@@ -32,6 +32,14 @@ import java.util.regex.Pattern;
 @Service
 public class JobService {
 
+    private static final Pattern DIACRITICS_PATTERN =
+            Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+    private static final int MAX_SLUG_COUNTER = 100;
+    private static final int MAX_PAGE_SIZE = 50;
+    private static final int DEFAULT_PAGE_SIZE = 10;
+    private static final Sort EMPLOYER_DEFAULT_SORT =
+            Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
+
     private final JobRepository jobRepository;
     private final CategoryRepository categoryRepository;
     private final SkillRepository skillRepository;
@@ -62,9 +70,7 @@ public class JobService {
         }
 
         Sort sort = resolveSort(criteria.getSortBy());
-        int page = Math.max(0, criteria.getPage());
-        int size = criteria.getSize() > 0 ? Math.min(criteria.getSize(), 50) : 10;
-        Pageable pageable = PageRequest.of(page, size, sort);
+        Pageable pageable = safePageable(criteria.getPage(), criteria.getSize(), sort);
 
         Specification<Job> spec = JobSpecification.build(criteria);
         Page<Job> jobPage = jobRepository.findAll(spec, pageable);
@@ -81,9 +87,7 @@ public class JobService {
 
     @Transactional(readOnly = true)
     public PageResponse<JobSummaryResponse> getEmployerJobs(UUID companyId, String status, int page, int size) {
-        int safePage = Math.max(0, page);
-        int safeSize = size > 0 ? Math.min(size, 50) : 10;
-        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        Pageable pageable = safePageable(page, size, EMPLOYER_DEFAULT_SORT);
 
         Page<Job> jobPage;
         if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status)) {
@@ -104,19 +108,18 @@ public class JobService {
 
         List<UUID> companyIds = resourceOwnershipService.getEmployerCompanyIds(userId);
         if (companyIds.isEmpty()) {
+            int safeSize = safeSize(size);
             return PageResponse.<JobSummaryResponse>builder()
                     .content(Collections.emptyList())
                     .page(0)
-                    .size(size > 0 ? Math.min(size, 50) : 10)
+                    .size(safeSize)
                     .totalElements(0)
                     .totalPages(0)
                     .last(true)
                     .build();
         }
 
-        int safePage = Math.max(0, page);
-        int safeSize = size > 0 ? Math.min(size, 50) : 10;
-        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        Pageable pageable = safePageable(page, size, EMPLOYER_DEFAULT_SORT);
 
         Page<Job> jobPage;
         if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status)) {
@@ -154,16 +157,7 @@ public class JobService {
                 ? request.getStatus().toLowerCase().trim()
                 : JobStatus.DRAFT.getValue();
 
-        String status;
-        if ("active".equals(rawStatus) || "đang tuyển".equals(rawStatus)) {
-            status = JobStatus.ACTIVE.getValue();
-        } else if ("paused".equals(rawStatus) || "tạm dừng".equals(rawStatus)) {
-            status = JobStatus.PAUSED.getValue();
-        } else if ("closed".equals(rawStatus) || "đã đóng".equals(rawStatus)) {
-            status = JobStatus.CLOSED.getValue();
-        } else {
-            status = JobStatus.DRAFT.getValue();
-        }
+        String status = normalizeStatus(rawStatus);
 
         if (JobStatus.ACTIVE.getValue().equals(status)) {
             validateDeadlineForActiveJob(request.getDeadline());
@@ -316,12 +310,8 @@ public class JobService {
                 .orElseThrow(() -> new JobNotFoundException(id));
 
         String normalized = newStatus != null ? newStatus.toLowerCase().trim() : "";
-        if ("đang tuyển".equals(normalized)) normalized = "active";
-        else if ("bản nháp".equals(normalized)) normalized = "draft";
-        else if ("tạm dừng".equals(normalized)) normalized = "paused";
-        else if ("đã đóng".equals(normalized)) normalized = "closed";
-
-        JobStatus statusEnum = JobStatus.fromValue(normalized);
+        String resolvedStatus = normalizeStatus(normalized);
+        JobStatus statusEnum = JobStatus.fromValue(resolvedStatus);
 
         // Vòng đời tin đăng: Khi chuyển sang ACTIVE (đăng mới, mở lại, tiếp tục tuyển)
         if (statusEnum == JobStatus.ACTIVE) {
@@ -397,20 +387,51 @@ public class JobService {
             return UUID.randomUUID().toString();
         }
         String normalized = Normalizer.normalize(title, Normalizer.Form.NFD);
-        Pattern pattern = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
-        String base = pattern.matcher(normalized).replaceAll("")
+        String base = DIACRITICS_PATTERN.matcher(normalized).replaceAll("")
                 .toLowerCase()
                 .replaceAll("[đĐ]", "d")
                 .replaceAll("[^a-z0-9\\s-]", "")
                 .trim()
                 .replaceAll("\\s+", "-");
 
+        if (base.isEmpty()) {
+            return UUID.randomUUID().toString();
+        }
+
         String slug = base;
         int counter = 1;
         while (jobRepository.existsBySlug(slug)) {
+            if (counter > MAX_SLUG_COUNTER) {
+                // Fallback: append random suffix to guarantee uniqueness
+                slug = base + "-" + UUID.randomUUID().toString().substring(0, 8);
+                break;
+            }
             slug = base + "-" + counter++;
         }
         return slug;
+    }
+
+    /**
+     * Normalize Vietnamese and English status strings to canonical JobStatus values.
+     */
+    private String normalizeStatus(String raw) {
+        if (raw == null || raw.isBlank()) return JobStatus.DRAFT.getValue();
+        return switch (raw) {
+            case "active", "đang tuyển" -> JobStatus.ACTIVE.getValue();
+            case "paused", "tạm dừng"   -> JobStatus.PAUSED.getValue();
+            case "closed", "đã đóng"    -> JobStatus.CLOSED.getValue();
+            case "pending"              -> JobStatus.PENDING.getValue();
+            case "draft", "bản nháp"    -> JobStatus.DRAFT.getValue();
+            default                     -> raw; // let JobStatus.fromValue validate
+        };
+    }
+
+    private static int safeSize(int size) {
+        return size > 0 ? Math.min(size, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE;
+    }
+
+    private static Pageable safePageable(int page, int size, Sort sort) {
+        return PageRequest.of(Math.max(0, page), safeSize(size), sort);
     }
 
     private void triggerJobEmbedding(Job job) {
