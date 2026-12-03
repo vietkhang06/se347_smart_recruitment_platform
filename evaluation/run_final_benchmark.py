@@ -70,8 +70,15 @@ from evaluation.evaluate_stability import evaluate_stability
 DEFAULT_SEED = 20261120
 
 
+TEXT_HASH_EXTENSIONS = {".json", ".py", ".txt", ".md"}
+
+
 def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """Compute SHA-256 hex digest, normalizing CRLF to LF for text artifacts."""
+    data = path.read_bytes()
+    if path.suffix.lower() in TEXT_HASH_EXTENSIONS:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
 
 
 def get_git_commit() -> str:

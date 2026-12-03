@@ -156,4 +156,36 @@ describe("RankingView Component", () => {
     expect(screen.getAllByText("Trần Bảo Long").length).toBeGreaterThan(0);
     expect(screen.queryByText("Lê Minh Thảo")).toBeNull();
   });
+
+  it("hiển thị badge dự phòng trực tiếp trên RankingView khi item dùng vector SHA-256 giả lập", async () => {
+    const itemsWithProvenance = [
+      {
+        ...mockRankingItems[0],
+        scoringMode: "hybrid",
+        provider: "deterministic",
+        fallbackUsed: true,
+        semanticSource: "deterministic_sha256_synthetic"
+      },
+      {
+        ...mockRankingItems[1],
+        scoringMode: "rule_based_fallback",
+        provider: "openai",
+        fallbackUsed: true
+      }
+    ];
+    vi.spyOn(applicationService, "getJobRanking").mockResolvedValue(itemsWithProvenance);
+    render(<RankingView jobs={mockJobs} />);
+
+    expect((await screen.findAllByText("Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Dự phòng: Thuật toán rule-based (không có vector)")).length).toBeGreaterThan(0);
+  });
+
+  it("hạ cấp trung tính không hiển thị badge Dự phòng cho item legacy thiếu metadata nguồn", async () => {
+    vi.spyOn(applicationService, "getJobRanking").mockResolvedValue(mockRankingItems);
+    render(<RankingView jobs={mockJobs} />);
+
+    await screen.findAllByText("Trần Bảo Long");
+    expect(screen.queryByText(/Dự phòng:/i)).toBeNull();
+    expect(screen.queryByText(/Nguồn:/i)).toBeNull();
+  });
 });

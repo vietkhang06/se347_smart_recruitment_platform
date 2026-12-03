@@ -181,6 +181,9 @@ class DeterministicTestProvider(AIProvider):
         # 6. Build consistent breakdown and explanation
         breakdown: Dict[str, Any] = {
             "algorithm_version": RULE_ALGORITHM_VERSION,
+            "provider": "deterministic",
+            "scoring_source": "deterministic_rule_engine",
+            "fallback_used": False,
             "required_skills": required_skills,
             "required_skills_matched": required_matched,
             "missing_skills": missing_skills,
@@ -366,7 +369,28 @@ class OpenAIProvider(AIProvider):
         return self.fallback.extract_entities(raw_text)
 
     def calculate_match(self, request: MatchScoreRequest) -> MatchScoreResponse:
-        return self.fallback.calculate_match(request)
+        result = self.fallback.calculate_match(request)
+        fallback_reason = (
+            "missing_api_key_using_frozen_rule_engine"
+            if not self.api_key
+            else "external_llm_scoring_not_enabled_using_frozen_rule_engine"
+        )
+        logger.warning(
+            "OpenAIProvider calculate_match falling back to frozen deterministic rule engine (%s).",
+            fallback_reason,
+        )
+        breakdown = dict(result.breakdown or {})
+        breakdown["provider"] = "openai"
+        breakdown["scoring_source"] = "deterministic_rule_fallback"
+        breakdown["fallback_used"] = True
+        breakdown["fallback_reason"] = fallback_reason
+        return MatchScoreResponse(
+            overall_score=result.overall_score,
+            skills_score=result.skills_score,
+            experience_score=result.experience_score,
+            breakdown=breakdown,
+            rationale=result.rationale,
+        )
 
 
 def get_ai_provider() -> AIProvider:

@@ -788,7 +788,11 @@ public class MatchingService {
         int hybridOverallScore = (int) Math.round((ruleWeight * ruleScore) + (semanticWeight * semanticScore));
         hybridOverallScore = Math.max(0, Math.min(100, hybridOverallScore));
 
+        boolean isDeterministicProvider =
+                "deterministic".equalsIgnoreCase(String.valueOf(breakdown.get("provider")));
+
         breakdown.put("scoring_mode", "hybrid");
+        breakdown.put("semantic_source", isDeterministicProvider ? "deterministic_sha256_synthetic" : "external_embedding_provider");
         breakdown.put("config_version", scoringProperties.getConfigVersion());
         breakdown.put("algorithm_id", scoringProperties.getAlgorithmId());
         breakdown.put("shortlist_threshold", scoringProperties.getShortlistThreshold());

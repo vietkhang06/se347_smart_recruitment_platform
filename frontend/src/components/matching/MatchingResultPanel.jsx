@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Col, Row } from "react-bootstrap";
 import { apiApplicationService } from "../../services/api/apiApplicationService";
 import { IS_API } from "../../services/dataMode";
+import { getMatchingProvenance } from "../../utils/matchingProvenance";
 const labels = { NOT_STARTED: "Chưa chạy đối sánh", PENDING: "Đang chờ xử lý (queued)", PROCESSING: "Đang xử lý", COMPLETED: "Hoàn tất", FAILED: "Xử lý thất bại" };
 const scoreText = value => value === null ? "—" : `${value}/100`;
 export default function MatchingResultPanel({ applicationId, active = true, onCompleted }) {
@@ -70,6 +71,7 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
   if (!applicationId) return <Alert variant="danger">Không xác định được Application ID từ Backend.</Alert>;
   const wait = Math.max(0, Math.ceil((retryAt - now) / 1000));
   const canRun = result?.retryable && ["PENDING", "NOT_STARTED"].includes(result.status) && !current.refreshRequired && !current.error;
+  const provenance = result?.status === "COMPLETED" ? getMatchingProvenance(result.breakdown || {}) : null;
   return <section className="border rounded p-3 mb-4" aria-label="Kết quả đối sánh CV–JD">
     <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <h6 className="fw-bold mb-0">Chi tiết đối sánh CV–JD</h6>
@@ -78,6 +80,11 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
     {current.error && <Alert variant="danger" role="alert">{current.error.message}{current.error.code && <div>Mã lỗi: {current.error.code}</div>}{current.refreshRequired && <div>Hãy tải lại trạng thái trước khi chạy đối sánh tiếp.</div>}</Alert>}
     {current.loading && <div role="status" className="small text-muted mb-2">Đang liên hệ API matching…</div>}
     {result?.status === "COMPLETED" ? <>
+      {(provenance?.sourceLabel || provenance?.provider || provenance?.algorithmVersion) && <div className="d-flex flex-wrap align-items-center gap-2 mb-3" data-testid="matching-provenance">
+        {provenance.sourceLabel && <Badge bg={provenance.isFallback ? "warning" : "info"} text="dark">{provenance.sourceLabel}</Badge>}
+        {provenance.provider && <Badge bg="secondary">Provider: {provenance.provider}</Badge>}
+        {provenance.algorithmVersion && <Badge bg="light" text="dark" className="border">{provenance.algorithmVersion}</Badge>}
+      </div>}
       <Row className="g-2 mb-3">{[["Điểm tổng", result.overallScore], ["Kỹ năng", result.skillsScore], ["Kinh nghiệm", result.experienceScore]].map(([label, value]) => <Col sm={4} key={label}><div className="p-3 rounded bg-surface-2"><small>{label}</small><strong className="d-block fs-5">{scoreText(value)}</strong></div></Col>)}</Row>
       <strong className="small">Điểm theo tiêu chí</strong>
       {Object.entries(result.criteriaScores).map(([criterion, value]) => <div key={criterion} className="my-2"><div className="small">{({ skills: "Kỹ năng", experience: "Kinh nghiệm" })[criterion] || criterion}: {scoreText(value)}</div><div className="progress" role="progressbar" aria-label={criterion} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} style={{ height: 7 }}><div className="progress-bar bg-success" style={{ width: `${value}%` }} /></div></div>)}

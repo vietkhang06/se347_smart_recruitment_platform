@@ -18,6 +18,10 @@ export function createDefaultRankingItem() {
     rationale: "Chưa có đánh giá chi tiết từ hệ thống AI.",
     scoreLevel: "pending",
     badgeClass: "badge-secondary",
-    appliedDate: ""
+    appliedDate: "",
+    scoringMode: null,
+    provider: null,
+    fallbackUsed: null,
+    semanticSource: null
   };
 }

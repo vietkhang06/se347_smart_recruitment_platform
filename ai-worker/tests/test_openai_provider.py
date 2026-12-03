@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 
+from app.schemas.ai import MatchScoreRequest
 from app.services.providers import (
     DETERMINISTIC_EMBEDDING_FALLBACK_MODEL,
     DETERMINISTIC_EMBEDDING_MODEL,
@@ -121,6 +122,31 @@ class TestOpenAIProvider(unittest.TestCase):
         embeddings, model = provider.generate_embeddings_with_model(["NaN value"])
         self.assertEqual(len(embeddings[0]), 1536)
         self.assertEqual(model, DETERMINISTIC_EMBEDDING_FALLBACK_MODEL)
+
+    def test_calculate_match_marks_fallback_provenance_explicitly(self):
+        req = MatchScoreRequest(
+            job_title="Backend Java",
+            job_requirements="Java, PostgreSQL, 2 years experience",
+            cv_text="Java developer with 3 years experience in PostgreSQL.",
+        )
+        provider_with_key = OpenAIProvider(api_key="sk-key")
+        res_with_key = provider_with_key.calculate_match(req)
+        self.assertEqual(res_with_key.breakdown["provider"], "openai")
+        self.assertEqual(res_with_key.breakdown["scoring_source"], "deterministic_rule_fallback")
+        self.assertIs(res_with_key.breakdown["fallback_used"], True)
+        self.assertEqual(
+            res_with_key.breakdown["fallback_reason"],
+            "external_llm_scoring_not_enabled_using_frozen_rule_engine",
+        )
+
+        provider_no_key = OpenAIProvider(api_key="")
+        res_no_key = provider_no_key.calculate_match(req)
+        self.assertEqual(res_no_key.breakdown["provider"], "openai")
+        self.assertIs(res_no_key.breakdown["fallback_used"], True)
+        self.assertEqual(
+            res_no_key.breakdown["fallback_reason"],
+            "missing_api_key_using_frozen_rule_engine",
+        )
 
 
 if __name__ == "__main__":

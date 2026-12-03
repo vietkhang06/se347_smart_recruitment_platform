@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "generated_at_utc": "2026-11-21T15:57:10.277686+00:00",
-    "git_commit": "14d957d",
+    "generated_at_utc": "2026-12-03T18:27:07.642232+00:00",
+    "git_commit": "92ae14e",
     "reproduction_command": "PYTHONPATH=ai-worker uv run --python 3.12 --with-requirements ai-worker/requirements.txt python evaluation/run_final_benchmark.py --seed 20261120 --warmup 5 --iterations 50 --stability-iterations 30 --output evaluation/results/final_benchmark_results.json --verify-expected evaluation/results/expected_benchmark_snapshot.json",
     "python_version": "3.12.14",
     "platform": "Windows-10-10.0.19045-SP0",
@@ -4409,198 +4409,198 @@
       "fixture": "PDF Extraction (EN, 873 B)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 0.794,
-      "p50_ms": 0.688,
-      "p95_ms": 0.77,
-      "min_ms": 0.669,
-      "max_ms": 5.324
+      "mean_ms": 0.887,
+      "p50_ms": 0.786,
+      "p95_ms": 1.14,
+      "min_ms": 0.69,
+      "max_ms": 4.132
     },
     {
       "stage": "Document Extraction",
       "fixture": "PDF Extraction (Minimal, 598 B)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 0.446,
-      "p50_ms": 0.432,
-      "p95_ms": 0.548,
-      "min_ms": 0.418,
-      "max_ms": 0.579
+      "mean_ms": 0.492,
+      "p50_ms": 0.455,
+      "p95_ms": 0.697,
+      "min_ms": 0.429,
+      "max_ms": 0.747
     },
     {
       "stage": "Document Extraction",
       "fixture": "DOCX Extraction (EN, 36.9 KB)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 7.427,
-      "p50_ms": 5.202,
-      "p95_ms": 20.724,
-      "min_ms": 4.846,
-      "max_ms": 21.743
+      "mean_ms": 9.345,
+      "p50_ms": 6.531,
+      "p95_ms": 27.099,
+      "min_ms": 5.19,
+      "max_ms": 33.028
     },
     {
       "stage": "Document Extraction",
       "fixture": "DOCX Extraction (VI, 36.9 KB)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 7.852,
-      "p50_ms": 5.261,
-      "p95_ms": 21.444,
-      "min_ms": 4.835,
-      "max_ms": 26.146
+      "mean_ms": 9.85,
+      "p50_ms": 6.473,
+      "p95_ms": 26.922,
+      "min_ms": 5.35,
+      "max_ms": 35.928
     },
     {
       "stage": "Normalization",
       "fixture": "CV Normalization (EN text, ~1.2 KB)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 2.131,
-      "p50_ms": 2.123,
-      "p95_ms": 2.188,
-      "min_ms": 2.103,
-      "max_ms": 2.193
+      "mean_ms": 2.257,
+      "p50_ms": 2.22,
+      "p95_ms": 2.693,
+      "min_ms": 2.026,
+      "max_ms": 3.085
     },
     {
       "stage": "Normalization",
       "fixture": "CV Normalization (VI text, ~1.2 KB)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 1.493,
-      "p50_ms": 1.487,
-      "p95_ms": 1.542,
-      "min_ms": 1.476,
-      "max_ms": 1.554
+      "mean_ms": 1.585,
+      "p50_ms": 1.511,
+      "p95_ms": 1.933,
+      "min_ms": 1.467,
+      "max_ms": 2.014
     },
     {
       "stage": "Normalization",
       "fixture": "JD Normalization (EN free-form, 633 B)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 2.025,
-      "p50_ms": 2.013,
-      "p95_ms": 2.061,
-      "min_ms": 1.993,
-      "max_ms": 2.409
+      "mean_ms": 2.115,
+      "p50_ms": 2.053,
+      "p95_ms": 2.628,
+      "min_ms": 1.91,
+      "max_ms": 2.98
     },
     {
       "stage": "Normalization",
       "fixture": "JD Normalization (VI free-form, 839 B)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 1.992,
-      "p50_ms": 1.975,
-      "p95_ms": 2.058,
-      "min_ms": 1.962,
-      "max_ms": 2.423
+      "mean_ms": 2.162,
+      "p50_ms": 2.057,
+      "p95_ms": 2.57,
+      "min_ms": 1.946,
+      "max_ms": 3.179
     },
     {
       "stage": "Baseline Matching",
       "fixture": "Matching Calculation (EN candidate & JD)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 2.471,
-      "p50_ms": 2.47,
-      "p95_ms": 2.537,
-      "min_ms": 2.404,
-      "max_ms": 2.557
+      "mean_ms": 2.579,
+      "p50_ms": 2.516,
+      "p95_ms": 2.818,
+      "min_ms": 2.412,
+      "max_ms": 2.834
     },
     {
       "stage": "Baseline Matching",
       "fixture": "Matching Calculation (VI candidate & JD)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 1.834,
-      "p50_ms": 1.829,
-      "p95_ms": 1.882,
-      "min_ms": 1.806,
-      "max_ms": 1.904
+      "mean_ms": 1.908,
+      "p50_ms": 1.86,
+      "p95_ms": 2.19,
+      "min_ms": 1.816,
+      "max_ms": 2.406
     },
     {
       "stage": "End-to-End Pipeline",
       "fixture": "End-to-End EN (DOCX extract -> Match)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 11.841,
-      "p50_ms": 9.318,
-      "p95_ms": 25.484,
-      "min_ms": 9.003,
-      "max_ms": 30.637
+      "mean_ms": 13.892,
+      "p50_ms": 10.612,
+      "p95_ms": 30.775,
+      "min_ms": 9.683,
+      "max_ms": 39.604
     },
     {
       "stage": "End-to-End Pipeline",
       "fixture": "End-to-End VI (DOCX extract -> Match)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 10.978,
-      "p50_ms": 8.69,
-      "p95_ms": 24.067,
-      "min_ms": 8.387,
-      "max_ms": 24.552
+      "mean_ms": 13.172,
+      "p50_ms": 10.097,
+      "p95_ms": 30.058,
+      "min_ms": 9.115,
+      "max_ms": 34.896
     },
     {
       "stage": "Embedding (Synthetic)",
       "fixture": "Synthetic 1536d SHA-256 (1 chunk)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 0.642,
-      "p50_ms": 0.64,
-      "p95_ms": 0.659,
-      "min_ms": 0.63,
-      "max_ms": 0.676
+      "mean_ms": 0.656,
+      "p50_ms": 0.647,
+      "p95_ms": 0.722,
+      "min_ms": 0.633,
+      "max_ms": 0.787
     },
     {
       "stage": "Embedding (Synthetic)",
       "fixture": "Synthetic 1536d SHA-256 (Batch 10 chunks)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 6.412,
-      "p50_ms": 6.401,
-      "p95_ms": 6.444,
-      "min_ms": 6.35,
-      "max_ms": 6.8
+      "mean_ms": 6.802,
+      "p50_ms": 6.671,
+      "p95_ms": 7.668,
+      "min_ms": 6.448,
+      "max_ms": 9.264
     },
     {
       "stage": "Embedding (Synthetic)",
       "fixture": "Synthetic 1536d SHA-256 (Batch 50 chunks)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 31.744,
-      "p50_ms": 31.66,
-      "p95_ms": 32.36,
-      "min_ms": 31.534,
-      "max_ms": 32.598
+      "mean_ms": 34.15,
+      "p50_ms": 33.618,
+      "p95_ms": 37.017,
+      "min_ms": 33.015,
+      "max_ms": 38.874
     },
     {
       "stage": "Batch Rank (Local Sim)",
       "fixture": "Local Simulation (1 candidate vs 1 JD)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 2.808,
-      "p50_ms": 2.793,
-      "p95_ms": 2.936,
-      "min_ms": 2.736,
-      "max_ms": 3.009
+      "mean_ms": 2.782,
+      "p50_ms": 2.678,
+      "p95_ms": 3.247,
+      "min_ms": 2.488,
+      "max_ms": 3.297
     },
     {
       "stage": "Batch Rank (Local Sim)",
       "fixture": "Local Simulation (10 candidates vs 1 JD)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 30.751,
-      "p50_ms": 30.29,
-      "p95_ms": 34.897,
-      "min_ms": 27.89,
-      "max_ms": 43.014
+      "mean_ms": 29.377,
+      "p50_ms": 28.977,
+      "p95_ms": 35.047,
+      "min_ms": 25.792,
+      "max_ms": 38.398
     },
     {
       "stage": "Batch Rank (Local Sim)",
       "fixture": "Local Simulation (50 candidates vs 1 JD)",
       "warmup": 5,
       "iterations": 50,
-      "mean_ms": 142.484,
-      "p50_ms": 140.976,
-      "p95_ms": 155.988,
-      "min_ms": 134.294,
-      "max_ms": 158.681
+      "mean_ms": 162.868,
+      "p50_ms": 163.057,
+      "p95_ms": 206.2,
+      "min_ms": 127.298,
+      "max_ms": 222.355
     }
   ]
 }

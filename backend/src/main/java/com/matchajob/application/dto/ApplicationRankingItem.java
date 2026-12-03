@@ -25,4 +25,8 @@ public class ApplicationRankingItem {
     private Integer experienceScore;
     private String rationale;
     private Instant appliedAt;
+    private String scoringMode;
+    private String provider;
+    private Boolean fallbackUsed;
+    private String semanticSource;
 }

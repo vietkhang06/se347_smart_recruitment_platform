@@ -94,6 +94,9 @@ class BatchRankingAndTieBreakTest {
             when(rs1.getObject("overall_score")).thenReturn(95);
             when(rs1.getInt("overall_score")).thenReturn(95);
             when(rs1.getTimestamp("applied_at")).thenReturn(java.sql.Timestamp.from(now.minusSeconds(100)));
+            when(rs1.getString("breakdown")).thenReturn(
+                    "{\"scoring_mode\":\"hybrid\",\"provider\":\"deterministic\",\"fallback_used\":false,\"semantic_source\":\"deterministic_sha256_synthetic\"}"
+            );
 
             // Row 2: Null score candidate
             java.sql.ResultSet rs2 = mock(java.sql.ResultSet.class);
@@ -122,6 +125,10 @@ class BatchRankingAndTieBreakTest {
         assertThat(item1.getApplicationId()).isEqualTo(appId1);
         assertThat(item1.getCandidateName()).isEqualTo("Alice");
         assertThat(item1.getOverallScore()).isEqualTo(95);
+        assertThat(item1.getScoringMode()).isEqualTo("hybrid");
+        assertThat(item1.getProvider()).isEqualTo("deterministic");
+        assertThat(item1.getFallbackUsed()).isFalse();
+        assertThat(item1.getSemanticSource()).isEqualTo("deterministic_sha256_synthetic");
 
         ApplicationRankingItem item2 = response.getItems().get(1);
         assertThat(item2.getRanking()).isEqualTo(2);
@@ -129,5 +136,67 @@ class BatchRankingAndTieBreakTest {
         assertThat(item2.getCandidateName()).isEqualTo("Bob");
         assertThat(item2.getOverallScore()).isNull();
         assertThat(item2.getAppliedAt()).isNull();
+        assertThat(item2.getScoringMode()).isNull();
+        assertThat(item2.getFallbackUsed()).isNull();
+    }
+
+    @Test
+    @DisplayName("getJobRankings degrades gracefully on legacy, null, or malformed breakdown JSON")
+    @SuppressWarnings("unchecked")
+    void getJobRankings_handlesLegacyNullAndMalformedBreakdownGracefully() throws Exception {
+        UUID jobId = UUID.randomUUID();
+
+        JdbcClient.StatementSpec mockSpec = mock(JdbcClient.StatementSpec.class);
+        ArgumentCaptor<RowMapper<ApplicationRankingItem>> mapperCaptor = ArgumentCaptor.forClass(RowMapper.class);
+
+        when(jdbcClient.sql(anyString())).thenReturn(mockSpec);
+        when(mockSpec.param(any())).thenReturn(mockSpec);
+        when(mockSpec.query(mapperCaptor.capture())).thenAnswer(invocation -> {
+            RowMapper<ApplicationRankingItem> mapper = invocation.getArgument(0);
+
+            java.sql.ResultSet rsLegacy = mock(java.sql.ResultSet.class);
+            when(rsLegacy.getObject("application_id", UUID.class)).thenReturn(UUID.randomUUID());
+            when(rsLegacy.getObject("candidate_id", UUID.class)).thenReturn(UUID.randomUUID());
+            when(rsLegacy.getString("candidate_name")).thenReturn("Legacy");
+            when(rsLegacy.getString("stage")).thenReturn("new");
+            when(rsLegacy.getObject("overall_score")).thenReturn(70);
+            when(rsLegacy.getInt("overall_score")).thenReturn(70);
+            when(rsLegacy.getString("breakdown")).thenReturn("{\"requiredSkills\":[\"Java\"]}");
+
+            java.sql.ResultSet rsNull = mock(java.sql.ResultSet.class);
+            when(rsNull.getObject("application_id", UUID.class)).thenReturn(UUID.randomUUID());
+            when(rsNull.getObject("candidate_id", UUID.class)).thenReturn(UUID.randomUUID());
+            when(rsNull.getString("candidate_name")).thenReturn("NullJson");
+            when(rsNull.getString("stage")).thenReturn("new");
+            when(rsNull.getObject("overall_score")).thenReturn(60);
+            when(rsNull.getInt("overall_score")).thenReturn(60);
+            when(rsNull.getString("breakdown")).thenReturn(null);
+
+            java.sql.ResultSet rsMalformed = mock(java.sql.ResultSet.class);
+            when(rsMalformed.getObject("application_id", UUID.class)).thenReturn(UUID.randomUUID());
+            when(rsMalformed.getObject("candidate_id", UUID.class)).thenReturn(UUID.randomUUID());
+            when(rsMalformed.getString("candidate_name")).thenReturn("Malformed");
+            when(rsMalformed.getString("stage")).thenReturn("new");
+            when(rsMalformed.getObject("overall_score")).thenReturn(50);
+            when(rsMalformed.getInt("overall_score")).thenReturn(50);
+            when(rsMalformed.getString("breakdown")).thenReturn("{bad-json");
+
+            ApplicationRankingItem itemLegacy = mapper.mapRow(rsLegacy, 0);
+            ApplicationRankingItem itemNull = mapper.mapRow(rsNull, 1);
+            ApplicationRankingItem itemMalformed = mapper.mapRow(rsMalformed, 2);
+
+            JdbcClient.MappedQuerySpec<ApplicationRankingItem> querySpec = mock(JdbcClient.MappedQuerySpec.class);
+            when(querySpec.list()).thenReturn(List.of(itemLegacy, itemNull, itemMalformed));
+            return querySpec;
+        });
+
+        var response = applicationService.getJobRankings(jobId, null, null);
+        assertThat(response.getItems()).hasSize(3);
+        for (ApplicationRankingItem item : response.getItems()) {
+            assertThat(item.getScoringMode()).isNull();
+            assertThat(item.getProvider()).isNull();
+            assertThat(item.getFallbackUsed()).isNull();
+            assertThat(item.getSemanticSource()).isNull();
+        }
     }
 }

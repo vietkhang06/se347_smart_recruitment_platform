@@ -47,6 +47,7 @@ from evaluation.run_final_benchmark import (
     benchmark_matching_and_ranking,
     benchmark_parsing_and_normalization,
     build_deterministic_snapshot,
+    sha256_file,
 )
 
 
@@ -137,7 +138,7 @@ def test_frozen_artifact_sha256_checksums():
     for rel_path, expected_sha in checksums.items():
         target = REPO_ROOT / rel_path
         assert target.is_file(), f"Frozen artifact missing: {rel_path}"
-        actual_sha = hashlib.sha256(target.read_bytes()).hexdigest()
+        actual_sha = sha256_file(target)
         assert actual_sha == expected_sha, f"Checksum drift detected for {rel_path}: {actual_sha} != {expected_sha}"
 
 

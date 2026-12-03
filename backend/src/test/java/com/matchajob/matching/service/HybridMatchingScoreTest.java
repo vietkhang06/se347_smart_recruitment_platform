@@ -288,4 +288,29 @@ class HybridMatchingScoreTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("reviewThreshold");
     }
+
+    @Test
+    @DisplayName("integrateSemanticSimilarity marks deterministic SHA-256 vectors via semantic_source while preserving worker fallback_used=false")
+    void integrateSemanticSimilarity_marksDeterministicVectorsWithoutOverwritingFallbackUsed() {
+        UUID jobId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+
+        when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
+        when(embeddingRepository.calculateCosineDistance("cv_version", cvId, "job", jobId))
+                .thenReturn(Optional.of(1.0));
+
+        MatchScoreResponse baseResponse = MatchScoreResponse.builder()
+                .overallScore(80)
+                .skillsScore(80)
+                .experienceScore(80)
+                .breakdown(Map.of("provider", "deterministic", "fallback_used", false))
+                .build();
+
+        MatchScoreResponse hybrid = matchingService.integrateSemanticSimilarity(jobId, cvId, baseResponse);
+
+        assertThat(hybrid.getBreakdown())
+                .containsEntry("scoring_mode", "hybrid")
+                .containsEntry("semantic_source", "deterministic_sha256_synthetic")
+                .containsEntry("fallback_used", false);
+    }
 }

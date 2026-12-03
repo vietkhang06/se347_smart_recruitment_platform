@@ -45,7 +45,11 @@ export function toRankingViewModel(item) {
     scoreLevel: scoreInfo.level,
     scoreLabel: scoreInfo.label,
     badgeClass: scoreInfo.badgeClass,
-    appliedDate: formatDate(item.appliedAt || item.appliedDate)
+    appliedDate: formatDate(item.appliedAt || item.appliedDate),
+    scoringMode: item.scoringMode ?? null,
+    provider: item.provider ?? null,
+    fallbackUsed: typeof item.fallbackUsed === "boolean" ? item.fallbackUsed : null,
+    semanticSource: item.semanticSource ?? null
   };
 }
 
