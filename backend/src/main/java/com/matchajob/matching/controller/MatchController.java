@@ -67,9 +67,9 @@ public class MatchController {
     @PostMapping("/{applicationId}/match")
     @Operation(
             summary = "Queue CV–JD matching for an application",
-            description = "Creates an async matching job and returns 202 Accepted with processing job ID. Client should poll GET /v1/applications/{applicationId}/match for result.",
+            description = "Idempotently ensures an async matching job exists for the application and returns 202 Accepted with the full MatchingResultResponse snapshot. Client should poll GET /v1/applications/{applicationId}/match until COMPLETED or FAILED.",
             responses = {
-                    @ApiResponse(responseCode = "202", description = "Matching queued", content = @Content(schema = @Schema(implementation = MatchingResultResponse.class))),
+                    @ApiResponse(responseCode = "202", description = "Matching queued or current status snapshot", content = @Content(schema = @Schema(implementation = MatchingResultResponse.class))),
                     @ApiResponse(responseCode = "401", description = "Authentication required"),
                     @ApiResponse(responseCode = "403", description = "User cannot access this application"),
                     @ApiResponse(responseCode = "404", description = "Application not found"),
@@ -82,16 +82,10 @@ public class MatchController {
 
         checkApplicationAccess(applicationId, authentication);
         String idempotencyKey = "app_match_" + applicationId;
-        ProcessingJob job = processingJobService.createJob(
+        processingJobService.createJob(
                 "APPLICATION_MATCHING", "application", applicationId, idempotencyKey);
 
-        MatchingResultResponse response = MatchingResultResponse.builder()
-                .applicationId(applicationId)
-                .status(job.getStatus())
-                .processingJobId(job.getId())
-                .message("Matching job queued. Poll GET /v1/applications/{id}/match for result.")
-                .retryable(true)
-                .build();
+        MatchingResultResponse response = matchingService.getMatchResultStatus(applicationId);
         return ResponseEntity.accepted().body(response);
     }
 

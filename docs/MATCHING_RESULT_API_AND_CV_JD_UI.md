@@ -6,7 +6,7 @@ Cập nhật 30/11/2026 cho P6-02 (Việt Khang), tại dòng 8 của sheet “T
 
 1. Recruiter tải danh sách hồ sơ qua `GET /api/v1/employer/applications`.
 2. Mở chi tiết dùng Application ID thật; MatchingResultPanel gọi `GET /api/v1/applications/{applicationId}/match`.
-3. `MatchingScheduler` tự nhận tác vụ chờ. `POST` cùng URL vẫn hỗ trợ chạy đối sánh thủ công theo metadata API. Backend dùng Worker `/api/v1/match/score` và lấy đầu vào từ hồ sơ đã lưu.
+3. `MatchingScheduler` tự nhận tác vụ chờ. `POST` cùng URL thực hiện enqueue idempotent theo khóa `app_match_<applicationId>` và trả `202 Accepted` với cùng cấu trúc `MatchingResultResponse` đầy đủ như `GET` (qua `MatchingService.getMatchResultStatus`). Khi job đã `COMPLETED`, lặp `POST` vẫn trả result đã lưu; khi đang `PENDING`/`PROCESSING`/`FAILED`, giữ nguyên job và `attemptCount` hiện tại. Backend dùng Worker `/api/v1/match/score` và lấy đầu vào từ hồ sơ đã lưu.
 4. Backend lấy Job và CV snapshot bất biến từ DB. Worker request/response dùng snake_case; API cho FE dùng camelCase.
 5. Transaction ngắn claim job dưới khóa application; HTTP Worker nằm ngoài transaction. Transaction khác lưu result + trạng thái job + application.match_score cùng lúc. Lease 120 giây, Worker timeout mặc định 60 giây, FE POST timeout 75 giây.
 6. GET đọc lại dữ liệu DB. Completed POST là idempotent: trả kết quả đã lưu, không tự chấm lại.
