@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 vi.mock("../services/dataMode", () => ({ IS_API: true }));
 vi.mock("../services/api/apiApplicationService", () => ({ apiApplicationService: { getMatchingResult: vi.fn(), triggerMatchingEvaluation: vi.fn() } }));
 import MatchingResultPanel from "../components/matching/MatchingResultPanel";
@@ -8,12 +8,12 @@ import completed from "../fixtures/matching-result.fixture.json";
 import pending from "../fixtures/matching-result-pending.fixture.json";
 const id = pending.applicationId;
 beforeEach(() => { api.getMatchingResult.mockReset(); api.triggerMatchingEvaluation.mockReset(); });
-afterEach(cleanup);
-it.each(["PENDING", "PROCESSING", "FAILED"])("renders %s without invented scores", async status => {
-  api.getMatchingResult.mockResolvedValue({ ...pending, status, retryable: status === "PENDING" });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+it.each(["NOT_STARTED", "PENDING", "PROCESSING", "FAILED"])("renders %s without invented scores", async status => {
+  api.getMatchingResult.mockResolvedValue({ ...pending, status, retryable: ["NOT_STARTED", "PENDING"].includes(status) });
   render(<MatchingResultPanel applicationId={id} />);
   await screen.findByText(/Điểm tổng: —/);
-  if (status !== "PENDING") expect(screen.queryByRole("button", { name: "Chạy đối sánh" })).toBeNull();
+  if (["PROCESSING", "FAILED"].includes(status)) expect(screen.queryByRole("button", { name: "Chạy đối sánh" })).toBeNull();
 });
 it("runs POST then displays all real response fields", async () => {
   api.getMatchingResult.mockResolvedValue(pending);
@@ -57,6 +57,64 @@ it("respects retryAfter backoff", async () => {
   const button = await screen.findByRole("button", { name: /Thử lại sau/ });
   expect(button.disabled).toBe(true);
 });
+
+
+it("follows the background queue from PENDING through PROCESSING to COMPLETED without posting", async () => {
+  vi.useFakeTimers();
+  api.getMatchingResult
+    .mockResolvedValueOnce(pending)
+    .mockResolvedValueOnce({ ...pending, status: "PROCESSING", retryable: false })
+    .mockResolvedValueOnce(completed);
+
+  render(<MatchingResultPanel applicationId={id} />);
+  await act(async () => {});
+  expect(screen.getByText("Đang chờ xử lý")).toBeTruthy();
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(screen.getByText("Đang xử lý")).toBeTruthy();
+  expect(screen.queryByText(`${completed.overallScore}/100`)).toBeNull();
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(screen.getByText(`${completed.overallScore}/100`)).toBeTruthy();
+  expect(screen.getByText(completed.explanation)).toBeTruthy();
+  expect(screen.getByRole("progressbar", { name: "Kỹ năng" }).getAttribute("aria-valuenow")).toBe("82");
+  expect(screen.getByText("Java")).toBeTruthy();
+  expect(screen.getByText("Kubernetes")).toBeTruthy();
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(api.getMatchingResult).toHaveBeenCalledTimes(3);
+  expect(api.triggerMatchingEvaluation).not.toHaveBeenCalled();
+});
+
+it("hides old matching details when a reload denies access", async () => {
+  api.getMatchingResult
+    .mockResolvedValueOnce(completed)
+    .mockRejectedValueOnce(Object.assign(new Error("Forbidden"), { status: 403 }));
+
+  render(<MatchingResultPanel applicationId={id} />);
+  await screen.findByText(completed.explanation);
+  fireEvent.click(screen.getByRole("button", { name: "Tải lại trạng thái" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Bạn không có quyền xem");
+  expect(screen.queryByText(completed.explanation)).toBeNull();
+  expect(screen.queryByText(`${completed.overallScore}/100`)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Chạy đối sánh" })).toBeNull();
+});
+
+it("preserves an API score of zero and leaves an absent criterion unreported", async () => {
+  api.getMatchingResult.mockResolvedValue({
+    ...completed,
+    overallScore: 0, skillsScore: 0, experienceScore: null, criteriaScores: {}
+  });
+
+  render(<MatchingResultPanel applicationId={id} />);
+  const skillBar = await screen.findByRole("progressbar", { name: "Kỹ năng" });
+  expect(skillBar.getAttribute("aria-valuenow")).toBe("0");
+  expect(screen.getAllByText("0/100")).toHaveLength(2);
+  expect(screen.queryByRole("progressbar", { name: "Kinh nghiệm" })).toBeNull();
+});
+
 it("shows explicit fallback and hybrid provenance badges when reported in breakdown", async () => {
   api.getMatchingResult.mockResolvedValue({
     ...completed,

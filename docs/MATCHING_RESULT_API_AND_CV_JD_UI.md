@@ -1,17 +1,17 @@
 # SE347 — Matching API Integration + Result UI + Contract Test
 
-Cập nhật: 27/10/2026. Phạm vi: task Việt Khang trong ảnh. Bản nền là ZIP `se347_smart_recruitment_platform-main.zip` đã gửi, không phải dự án SE121/MidCV hoặc SE373 review agent.
+Cập nhật 30/11/2026 cho P6-02 (Việt Khang), tại dòng 8 của sheet “Tasks tuần”. Phần triển khai thuộc MatchaJob SE347.
 
 ## Luồng đã triển khai
 
 1. Recruiter tải danh sách hồ sơ qua `GET /api/v1/employer/applications`.
 2. Mở chi tiết dùng Application ID thật; MatchingResultPanel gọi `GET /api/v1/applications/{applicationId}/match`.
-3. `POST` cùng URL chạy matching đồng bộ qua Worker `/api/v1/match/score`; không nhận CV/JD hoặc Job ID từ client.
+3. `MatchingScheduler` tự nhận tác vụ chờ. `POST` cùng URL vẫn hỗ trợ chạy đối sánh thủ công theo metadata API. Backend dùng Worker `/api/v1/match/score` và lấy đầu vào từ hồ sơ đã lưu.
 4. Backend lấy Job và CV snapshot bất biến từ DB. Worker request/response dùng snake_case; API cho FE dùng camelCase.
 5. Transaction ngắn claim job dưới khóa application; HTTP Worker nằm ngoài transaction. Transaction khác lưu result + trạng thái job + application.match_score cùng lúc. Lease 120 giây, Worker timeout mặc định 60 giây, FE POST timeout 75 giây.
 6. GET đọc lại dữ liệu DB. Completed POST là idempotent: trả kết quả đã lưu, không tự chấm lại.
 
-Không có matching queue consumer mới. PENDING nghĩa đã có việc chờ; nhấn Chạy đối sánh mới gọi POST. GET không khởi động Worker. Tự poll chỉ khi PROCESSING (mỗi 3s, tối đa 40 lượt), có tải lại thủ công.
+Giao diện tự đọc trạng thái mỗi 3 giây ở cả PENDING và PROCESSING, tối đa 40 lượt cho mỗi lần mở hoặc tải lại thủ công. GET chỉ đọc kết quả. Giao diện dừng tự cập nhật khi có kết quả cuối, khi tải lỗi hoặc khi đóng hồ sơ.
 
 ## Trạng thái và dữ liệu
 
@@ -19,7 +19,7 @@ Không có matching queue consumer mới. PENDING nghĩa đã có việc chờ; 
 |---|---|---|---|
 | NOT_STARTED | Chưa chạy đối sánh | null | Có thể bắt đầu |
 | PENDING | Đang chờ xử lý (queued) | null | Có thể chạy nếu retryable và đã qua retryAfter |
-| PROCESSING | Đang xử lý | null | Chặn request trùng; GET theo dõi |
+| PROCESSING | Đang xử lý | null | GET theo dõi; Backend kiểm tra yêu cầu trùng |
 | COMPLETED | Hoàn tất | overallScore bắt buộc số nguyên 0..100; tiêu chí có thể null | Trả result cũ |
 | FAILED | Xử lý thất bại | null | Dừng; không tự reset số lần thử |
 
@@ -53,7 +53,7 @@ Response bắt buộc có `applicationId`, `jobId`, `cvVersionId`, `status`, `ov
 
 Connection error, HTTP 429 hoặc 5xx của Worker là lỗi có thể thử lại. Sau attempt 1 backoff 4s; attempt 2 backoff 8s; attempt 3 dừng FAILED. Worker 4xx khác hoặc sai schema là lỗi dừng. Metadata DB mới là nguồn quyết định có thử tiếp hay không.
 
-Nếu browser timeout/hủy POST, Backend có thể vẫn xử lý. UI bắt buộc GET trạng thái trước khi POST tiếp. Lỗi HTTP được hiển thị, không thay bằng fixture. Đóng modal/đổi hồ sơ hủy request FE và bỏ response cũ.
+Nếu trình duyệt timeout hoặc hủy POST, Backend có thể vẫn xử lý. Giao diện đọc lại trạng thái trước khi cho POST tiếp. Khi gặp 401, 403 hoặc 404, màn hình bỏ kết quả đang giữ và hiện thông báo tương ứng. Đóng modal hoặc đổi hồ sơ sẽ hủy request và bỏ phản hồi cũ.
 
 ## Cấu hình
 
@@ -68,3 +68,12 @@ Worker provider/scoring algorithm được giữ nguyên. Source hiện vẫn d�
 Đọc hướng dẫn từng lệnh trong `docs/MATCHING_TASK_COPY_GUIDE_VI.md`. Script live tạo tài khoản và tài nguyên test thật qua HTTP, dùng CV DOCX tự sinh, không chèn điểm bằng SQL, không dùng stub server. Kết quả được in theo test case và ghi summary.json; lỗi làm exit code khác 0; ca chưa chạy được ghi NOT_RUN và kết quả PARTIAL.
 
 Phân biệt: unit/component test cô lập; contract kiểm tra schema/Java serialization/FE validator; live acceptance kiểm tra HTTP qua DB và Worker. Chạy unit không được suy ra live PASS.
+
+
+## Đối chiếu kết quả trên trình duyệt
+
+1. Chạy Backend, PostgreSQL, Worker và Frontend ở chế độ API. Để `MATCHAJOB_MATCHING_PROCESSING_ENABLED=true` cho luồng tự chấm. Dùng môi trường test có tài khoản ứng viên và nhà tuyển dụng thuộc công ty đăng tin.
+2. Tạo JD với ít nhất một kỹ năng trùng và một kỹ năng không có trong CV test. Tải DOCX/PDF, chọn đúng bản CV và nộp đơn. Dùng CV được phép đưa vào minh chứng của nhóm.
+3. Đăng nhập nhà tuyển dụng, mở **Ứng viên → Hồ sơ → Mức độ phù hợp CV với tin tuyển dụng**. Trong DevTools, lưu response JSON của GET `/api/v1/applications/{applicationId}/match`.
+4. Đối chiếu điểm tổng với `overallScore`, thanh tiêu chí với `criteriaScores` (điểm kỹ năng/kinh nghiệm từ field tương ứng nếu thiếu khóa), danh sách kỹ năng với `matchedSkills` và `missingSkills`, giải thích với `explanation`. Khi chưa hoàn tất, điểm hiển thị dạng gạch ngang. Điểm 0 do API trả về vẫn hiển thị là 0/100.
+5. Ghi SHA nhánh nộp, Application ID, số ca đạt/trượt, thời gian từ bấm **Hồ sơ** đến khi kết quả hiển thị và ảnh chụp. Các lượt đo đơn lẻ chỉ phản ánh phiên kiểm thử. Khi chia sẻ ảnh hoặc JSON, giữ riêng token và thông tin CV cá nhân.

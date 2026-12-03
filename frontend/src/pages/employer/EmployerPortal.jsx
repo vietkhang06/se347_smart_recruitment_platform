@@ -1,13 +1,32 @@
 import { useState, useEffect, useCallback } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import Container from "react-bootstrap/Container";
+import Row from "react-bootstrap/Row";
+import Col from "react-bootstrap/Col";
 import Badge from "react-bootstrap/Badge";
 import Button from "react-bootstrap/Button";
 import { IS_API } from "../../services/dataMode";
+import { httpClient } from "../../services/httpClient";
+import { AUTH_EVENTS, formatAuthHttpError } from "../../services/authPolicy";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { mockStore } from "../../services/mockStore";
 import { companyService, jobService, interviewService, applicationService } from "../../services";
+import {
+  COMPANY_SIZE_API_OPTIONS,
+  getCompanyInitials,
+  getCompanySizeLabel,
+  normalizeCompanySizeForApi
+} from "../../mappers/companyMapper";
+import MatchaSelect from "../../components/common/MatchaSelect";
+import {
+  normalizePhone,
+  validateCompanyName,
+  validateEmail,
+  validateOptionalWebsite,
+  validateVietnamesePhone
+} from "../../services/authValidation";
+import "../../styles/employer-onboarding.css";
 
 import OverviewView from "./views/OverviewView";
 import JobsView from "./views/JobsView";
@@ -81,6 +100,435 @@ function buildEmployerActivity(jobs = [], candidates = [], interviews = []) {
   return events.slice(0, 4);
 }
 
+function readPendingEmployerOnboarding(userEmail) {
+  try {
+    const raw = sessionStorage.getItem("matchajob_pending_employer_onboarding");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed?.email &&
+      userEmail &&
+      String(parsed.email).toLowerCase() !== String(userEmail).toLowerCase()
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function SetupField({ id, label, icon, required = false, error = "", className = "", ...inputProps }) {
+  const errorId = error ? `${id}-error` : undefined;
+  return (
+    <div className={`emp-setup-field ${className}`.trim()}>
+      <label htmlFor={id} className="emp-setup-label">
+        {label}
+        {required && (
+          <span className="emp-setup-required" aria-hidden="true">
+            *
+          </span>
+        )}
+      </label>
+      <div className="emp-setup-input-wrap">
+        {icon && (
+          <span className="emp-setup-input-icon" aria-hidden="true">
+            <i className={`bi ${icon}`} />
+          </span>
+        )}
+        <input
+          id={id}
+          required={required}
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={errorId}
+          className={`emp-setup-input ${error ? "is-error" : ""}`.trim()}
+          {...inputProps}
+        />
+      </div>
+      {error && (
+        <p id={errorId} className="emp-setup-field-error" role="alert">
+          <i className="bi bi-exclamation-circle" aria-hidden="true" />
+          <span>{error}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function EmployerCompanyOnboarding({ user }) {
+  const { showToast } = useToast();
+  const pending = readPendingEmployerOnboarding(user?.email);
+  const initialSize = normalizeCompanySizeForApi(pending?.size);
+
+  const [name, setName] = useState(pending?.companyName || "");
+  const [taxCode, setTaxCode] = useState("");
+  const [industry, setIndustry] = useState("Công nghệ thông tin");
+  const [size, setSize] = useState(initialSize);
+  const [location, setLocation] = useState("TP. Hồ Chí Minh");
+  const [address, setAddress] = useState(pending?.address || "");
+  const [email, setEmail] = useState(user?.email || "");
+  const [phone, setPhone] = useState(pending?.phone || "");
+  const [website, setWebsite] = useState(pending?.website || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  const clearFieldError = (key) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setError("");
+
+    const errors = {};
+    const nameErr = validateCompanyName(name);
+    if (nameErr) {
+      errors.name = nameErr;
+    } else if (name.trim().length < 3) {
+      errors.name = "Tên doanh nghiệp tối thiểu 3 ký tự.";
+    }
+
+    const trimmedTax = taxCode.trim();
+    if (trimmedTax && !/^\d{10}(-\d{3})?$/.test(trimmedTax) && !/^\d{13}$/.test(trimmedTax)) {
+      errors.taxCode = "Mã số thuế gồm 10 hoặc 13 chữ số (VD: 0101234567).";
+    }
+
+    const normalizedApiSize = normalizeCompanySizeForApi(size);
+    if (!normalizedApiSize) {
+      errors.size = "Vui lòng chọn quy mô nhân sự.";
+    }
+
+    const websiteErr = validateOptionalWebsite(website);
+    if (websiteErr) errors.website = websiteErr;
+
+    if (email.trim()) {
+      const emailErr = validateEmail(email);
+      if (emailErr) errors.email = emailErr;
+    }
+
+    if (phone.trim()) {
+      const phoneErr = validateVietnamesePhone(phone);
+      if (phoneErr) errors.phone = phoneErr;
+    }
+
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const cleanedPhone = phone.trim() ? normalizePhone(phone) : "";
+      await companyService.createCompany({
+        name: name.trim(),
+        shortName: name.trim().split(/\s+/)[0],
+        taxCode: trimmedTax,
+        industry: industry.trim(),
+        size: normalizedApiSize,
+        location: location.trim(),
+        address: address.trim(),
+        email: email.trim(),
+        phone: cleanedPhone,
+        ...(website.trim() ? { website: website.trim() } : {})
+      });
+      if (pending?.fullName || cleanedPhone || pending?.phone) {
+        try {
+          await httpClient.patch("/v1/users/me", {
+            ...(pending?.fullName ? { fullName: pending.fullName } : {}),
+            ...((cleanedPhone || pending?.phone) ? { phone: cleanedPhone || pending.phone } : {})
+          });
+        } catch {
+          // Không chặn luồng chính nếu đồng bộ tên/SĐT HR gặp lỗi phụ
+        }
+      }
+      try {
+        sessionStorage.removeItem("matchajob_pending_employer_onboarding");
+      } catch {
+        // Bỏ qua
+      }
+      showToast("Đã tạo hồ sơ doanh nghiệp thành công!");
+      window.dispatchEvent(new Event(AUTH_EVENTS.AUTH_CHANGED));
+    } catch (err) {
+      const msg = formatAuthHttpError(err) || "Không thể tạo hồ sơ doanh nghiệp.";
+      setError(msg);
+      showToast(msg, "danger");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const previewMonogram = getCompanyInitials(name.trim() || "MatchaJob");
+  const previewSizeLabel = getCompanySizeLabel(size);
+
+  return (
+    <Container className="emp-setup-page py-4 py-lg-5">
+      <header className="emp-setup-page-header">
+        <span className="emp-setup-eyebrow">
+          <i className="bi bi-building-add" aria-hidden="true" />
+          <span>Cổng Nhà tuyển dụng · Thiết lập lần đầu</span>
+        </span>
+        <h1 className="emp-setup-heading">Thiết lập hồ sơ Doanh nghiệp</h1>
+        <p className="emp-setup-desc">
+          Tài khoản nhà tuyển dụng của bạn chưa liên kết với doanh nghiệp nào. Hãy tạo hồ sơ doanh nghiệp một lần để bắt đầu đăng tin tuyển dụng và quản lý ứng viên.
+        </p>
+      </header>
+
+      <Row className="g-4 align-items-start">
+        <Col lg={8}>
+          <div className="emp-setup-card">
+            {error && (
+              <div className="emp-setup-alert" role="alert">
+                <i className="bi bi-exclamation-circle" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} noValidate>
+              <div className="emp-setup-section">
+                <div className="emp-setup-section-head">
+                  <span className="emp-setup-section-icon" aria-hidden="true">
+                    <i className="bi bi-building" />
+                  </span>
+                  <h2 className="emp-setup-section-title">Thông tin doanh nghiệp</h2>
+                </div>
+
+                <div className="emp-setup-grid">
+                  <SetupField
+                    id="onboarding-company-name"
+                    className="emp-setup-full"
+                    label="Tên doanh nghiệp"
+                    icon="bi-building"
+                    placeholder="VD: Công ty Cổ phần Công nghệ Matcha"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      clearFieldError("name");
+                      if (error) setError("");
+                    }}
+                    error={fieldErrors.name}
+                    required
+                    disabled={busy}
+                  />
+
+                  <SetupField
+                    id="onboarding-tax-code"
+                    label="Mã số thuế"
+                    icon="bi-upc-scan"
+                    placeholder="10 hoặc 13 chữ số"
+                    value={taxCode}
+                    onChange={(e) => {
+                      setTaxCode(e.target.value);
+                      clearFieldError("taxCode");
+                    }}
+                    error={fieldErrors.taxCode}
+                    disabled={busy}
+                  />
+
+                  <MatchaSelect
+                    id="onboarding-company-size"
+                    label="Quy mô nhân sự"
+                    icon="bi-people"
+                    size="sm"
+                    placeholder="Chọn quy mô nhân sự"
+                    options={COMPANY_SIZE_API_OPTIONS}
+                    value={size}
+                    onChange={(nextSize) => {
+                      setSize(nextSize);
+                      clearFieldError("size");
+                      if (error) setError("");
+                    }}
+                    error={fieldErrors.size}
+                    required
+                    showRequiredMark
+                    disabled={busy}
+                  />
+
+                  <SetupField
+                    id="onboarding-industry"
+                    label="Lĩnh vực hoạt động"
+                    icon="bi-briefcase"
+                    placeholder="VD: Công nghệ thông tin"
+                    value={industry}
+                    onChange={(e) => setIndustry(e.target.value)}
+                    disabled={busy}
+                  />
+
+                  <SetupField
+                    id="onboarding-website"
+                    type="url"
+                    label="Website doanh nghiệp"
+                    icon="bi-globe2"
+                    placeholder="https://doanhnghiep.vn"
+                    value={website}
+                    onChange={(e) => {
+                      setWebsite(e.target.value);
+                      clearFieldError("website");
+                    }}
+                    error={fieldErrors.website}
+                    disabled={busy}
+                  />
+                </div>
+              </div>
+
+              <div className="emp-setup-section">
+                <div className="emp-setup-section-head">
+                  <span className="emp-setup-section-icon" aria-hidden="true">
+                    <i className="bi bi-geo-alt" />
+                  </span>
+                  <h2 className="emp-setup-section-title">Địa điểm &amp; Liên hệ tuyển dụng</h2>
+                </div>
+
+                <div className="emp-setup-grid">
+                  <SetupField
+                    id="onboarding-location"
+                    label="Tỉnh / Thành phố"
+                    icon="bi-geo-alt"
+                    placeholder="VD: TP. Hồ Chí Minh"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    disabled={busy}
+                  />
+
+                  <SetupField
+                    id="onboarding-phone"
+                    type="tel"
+                    label="Số điện thoại liên hệ"
+                    icon="bi-telephone"
+                    placeholder="028 1234 5678 hoặc 0912 345 678"
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      clearFieldError("phone");
+                    }}
+                    error={fieldErrors.phone}
+                    disabled={busy}
+                  />
+
+                  <SetupField
+                    id="onboarding-address"
+                    className="emp-setup-full"
+                    label="Địa chỉ trụ sở"
+                    icon="bi-pin-map"
+                    placeholder="Số nhà, đường, phường/xã, quận/huyện..."
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    disabled={busy}
+                  />
+
+                  <SetupField
+                    id="onboarding-email"
+                    className="emp-setup-full"
+                    type="email"
+                    label="Email tuyển dụng"
+                    icon="bi-envelope"
+                    placeholder="tuyendung@doanhnghiep.vn"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError("email");
+                    }}
+                    error={fieldErrors.email}
+                    disabled={busy}
+                  />
+                </div>
+              </div>
+
+              <div className="emp-setup-footer">
+                <p className="emp-setup-footnote">
+                  Bạn có thể bổ sung ảnh bìa, logo và phúc lợi chi tiết trong mục <strong>Hồ sơ công ty</strong> sau khi vào cổng.
+                </p>
+
+                <button type="submit" className="emp-setup-submit" disabled={busy}>
+                  {busy ? (
+                    <>
+                      <span className="emp-setup-spinner" aria-hidden="true" />
+                      <span>Đang tạo hồ sơ doanh nghiệp…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Hoàn tất &amp; Vào cổng Nhà tuyển dụng</span>
+                      <i className="bi bi-arrow-right" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </Col>
+
+        <Col lg={4}>
+          <aside className="emp-setup-sidebar" aria-label="Xem trước thẻ doanh nghiệp">
+            <div className="emp-setup-preview-card">
+              <div className="emp-setup-preview-cover">
+                <span className="emp-setup-preview-label">Xem trước hiển thị</span>
+              </div>
+              <div className="emp-setup-preview-body">
+                <span className="emp-setup-monogram" aria-hidden="true">
+                  {previewMonogram}
+                </span>
+                <h3 className="emp-setup-preview-name">
+                  {name.trim() || "Tên doanh nghiệp của bạn"}
+                </h3>
+                <p className="emp-setup-preview-industry">
+                  {industry.trim() || "Lĩnh vực hoạt động"}
+                </p>
+
+                <ul className="emp-setup-preview-meta">
+                  <li>
+                    <i className="bi bi-people" aria-hidden="true" />
+                    <span>{previewSizeLabel || "Chưa chọn quy mô nhân sự"}</span>
+                  </li>
+                  <li>
+                    <i className="bi bi-geo-alt" aria-hidden="true" />
+                    <span>{location.trim() || "Chưa cập nhật thành phố"}</span>
+                  </li>
+                  {taxCode.trim() && (
+                    <li>
+                      <i className="bi bi-shield-check" aria-hidden="true" />
+                      <span>MST: {taxCode.trim()}</span>
+                    </li>
+                  )}
+                  {website.trim() && (
+                    <li>
+                      <i className="bi bi-globe2" aria-hidden="true" />
+                      <span>{website.trim()}</span>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            </div>
+
+            <div className="emp-setup-tips-card">
+              <h3 className="emp-setup-tips-title">Sau khi hoàn tất, bạn có thể</h3>
+              <ul className="emp-setup-tips-list">
+                <li>
+                  <i className="bi bi-check2-circle" aria-hidden="true" />
+                  <span>Đăng tin tuyển dụng ngay và quản lý trạng thái từng vị trí</span>
+                </li>
+                <li>
+                  <i className="bi bi-check2-circle" aria-hidden="true" />
+                  <span>Chấm điểm &amp; xếp hạng độ phù hợp CV–JD bằng AI Matching</span>
+                </li>
+                <li>
+                  <i className="bi bi-check2-circle" aria-hidden="true" />
+                  <span>Theo dõi pipeline ứng viên và lên lịch phỏng vấn tập trung</span>
+                </li>
+              </ul>
+            </div>
+          </aside>
+        </Col>
+      </Row>
+    </Container>
+  );
+}
+
 export default function EmployerPortal() {
   const { user } = useAuth();
   let companyId = user?.companyId || "";
@@ -89,10 +537,13 @@ export default function EmployerPortal() {
     try { companyId = mockStore.getHRCompanyId(); }
     catch (err) { error = err.message; }
   }
+  if (IS_API && user && ["employer", "Nhà tuyển dụng"].includes(user.role) && !companyId) {
+    return <EmployerCompanyOnboarding user={user} />;
+  }
   if (!user || !["employer", "Nhà tuyển dụng"].includes(user.role) || !companyId || error) {
     return <Container className="py-5">
       <div className="alert alert-warning">{error || "Tài khoản HR chưa liên kết với doanh nghiệp hợp lệ."}</div>
-      <Link to="/login?role=employer">Đến trang đăng nhập</Link>
+      <Link to="/login">Đến trang đăng nhập</Link>
     </Container>;
   }
   return <EmployerWorkspace key={`${user.id || user.email}:${companyId}`} companyId={companyId} />;
@@ -176,7 +627,11 @@ function EmployerWorkspace({ companyId }) {
         }
       } else {
         if (index === 2) setCandidates([]);
-        errors.push(`Không tải được ${labels[index]}: ${result.status === "rejected" ? result.reason?.message || "Lỗi tải dữ liệu" : "Dữ liệu không hợp lệ"}`);
+        const reason =
+          result.status === "rejected"
+            ? formatAuthHttpError(result.reason)
+            : "Dữ liệu không hợp lệ";
+        errors.push(`Không tải được ${labels[index]}: ${reason}`);
       }
     });
     setPlans(mockStore.getPlans());
@@ -223,9 +678,34 @@ function EmployerWorkspace({ companyId }) {
     setShowComposer(true);
   };
 
-  const handleOpenEditJob = (job) => {
+  const handleOpenEditJob = async (job) => {
+    if (!job?.id) return;
+    let jobDetail = job;
+    if (IS_API) {
+      try {
+        const fetched = await jobService.getJobById(job.id);
+        jobDetail = {
+          ...job,
+          ...fetched,
+          companyName:
+            !fetched.companyName || fetched.companyName === "MatchaJob Enterprise"
+              ? (company?.name || job.companyName || fetched.companyName)
+              : fetched.companyName,
+          companyLogo:
+            !fetched.companyLogo || fetched.companyLogo === "MJ"
+              ? (company?.shortName || job.companyLogo || fetched.companyLogo)
+              : fetched.companyLogo
+        };
+      } catch (err) {
+        showToast(
+          formatAuthHttpError(err) || "Không thể tải chi tiết tin tuyển dụng để chỉnh sửa.",
+          "danger"
+        );
+        return;
+      }
+    }
     setComposerMode("edit");
-    setComposerJobToEdit(job);
+    setComposerJobToEdit(jobDetail);
     setShowComposer(true);
   };
 
@@ -265,7 +745,7 @@ function EmployerWorkspace({ companyId }) {
         ? { ...current, stage: "Từ chối", rejectReason: reason } : current);
       showToast("Đã lưu lý do từ chối ứng viên.");
     } catch (err) {
-      showToast(err?.message || "Không thể từ chối hồ sơ.", "danger");
+      showToast(formatAuthHttpError(err) || "Không thể từ chối hồ sơ.", "danger");
       throw err;
     }
   };
@@ -448,12 +928,13 @@ function EmployerWorkspace({ companyId }) {
 
       {activeTab === "billing" && (
         <BillingView
-          plans={plans}
+          company={company}
           activeJobsCount={activeJobsCount}
+          monthlyApplicationsCount={candidates.length}
         />
       )}
 
-      {activeTab === "profile" && <ProfileView />}
+      {activeTab === "profile" && <ProfileView company={company} />}
 
       <JobComposerModal
         show={showComposer}
@@ -477,7 +958,15 @@ function EmployerWorkspace({ companyId }) {
       <CandidateDetailModal
         onMatchingCompleted={result => {
           const patch = item => String(item.applicationId || item.id) === result.applicationId
-            ? { ...item, match: result.overallScore, matchScore: result.overallScore, skillsScore: result.skillsScore, experienceScore: result.experienceScore, matchRationale: result.explanation }
+            ? {
+                ...item,
+                cvVersionId: result.cvVersionId || item.cvVersionId,
+                match: result.overallScore,
+                matchScore: result.overallScore,
+                skillsScore: result.skillsScore,
+                experienceScore: result.experienceScore,
+                matchRationale: result.explanation
+              }
             : item;
           setCandidates(items => items.map(patch));
           setSelectedCandidate(item => item ? patch(item) : item);

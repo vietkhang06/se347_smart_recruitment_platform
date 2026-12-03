@@ -260,9 +260,8 @@ public class MatchingService {
 
         } catch (RuntimeException exception) {
 
-            boolean retryable =
-                    isRetryableMatchingError(exception)
-                            && hasAttemptsRemaining(lease);
+            boolean temporaryFailure = isRetryableMatchingError(exception);
+            boolean retryable = temporaryFailure && hasAttemptsRemaining(lease);
 
             // One owner, one state transition:
             // MatchingService persists failure once.
@@ -293,7 +292,7 @@ public class MatchingService {
 
                 throw new MatchingException(
                         org.springframework.http.HttpStatus.BAD_GATEWAY,
-                        retryable
+                        temporaryFailure
                                 ? "MATCHING_WORKER_UNAVAILABLE"
                                 : "MATCHING_WORKER_REJECTED",
                         "Matching Worker could not complete this request. Reload status before retrying.",

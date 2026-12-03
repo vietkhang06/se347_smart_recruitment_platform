@@ -38,6 +38,9 @@ class InterviewServiceTest {
     @Mock
     private JdbcClient jdbcClient;
 
+    @Mock
+    private ApplicationService applicationService;
+
     private InterviewService interviewService;
 
     @BeforeEach
@@ -46,7 +49,8 @@ class InterviewServiceTest {
                 interviewRepository,
                 applicationRepository,
                 resourceOwnershipService,
-                jdbcClient
+                jdbcClient,
+                applicationService
         );
     }
 

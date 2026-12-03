@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Container, Row, Col, Card, Form, Button, Alert } from "react-bootstrap";
 import { candidateProfileService } from "../../services/profileService";
 import ApiCvManager from "./ApiCvManager";
+import ChangePasswordModal from "../common/ChangePasswordModal";
 const fields = [
   ["headline", "Chức danh mong muốn", 255], ["location", "Địa điểm", 255],
   ["education", "Học vấn", 500], ["address", "Địa chỉ", 1000], ["bio", "Giới thiệu bản thân", 5000]
@@ -13,6 +14,13 @@ export default function ApiProfileEditor({ user }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [retry, setRetry] = useState(0);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [passwordModalMode, setPasswordModalMode] = useState("change");
+
+  const openPasswordModal = (mode = "change") => {
+    setPasswordModalMode(mode);
+    setShowChangePassword(true);
+  };
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
@@ -55,9 +63,44 @@ export default function ApiProfileEditor({ user }) {
         </Row>
       </fieldset></Form>
     </Card></Col>
-    <Col lg={4}><Card className="matcha-card p-4 border-0 shadow-sm"><h2 className="h5">CV hiện tại</h2>
-      <ApiCvManager candidateId={profile.id} />
-      {profile.ai_cv_score != null && <p className="mt-3">Điểm CV: {profile.ai_cv_score}/100</p>}
-    </Card></Col></Row>
+    <Col lg={4}>
+      <Card className="matcha-card p-4 border-0 shadow-sm mb-4"><h2 className="h5">CV hiện tại</h2>
+        <ApiCvManager candidateId={profile.id} />
+        {profile.ai_cv_score != null && <p className="mt-3">Điểm CV: {profile.ai_cv_score}/100</p>}
+      </Card>
+      <Card className="matcha-card p-4 border-0 shadow-sm">
+        <h2 className="h6 fw-bold mb-1">Bảo mật tài khoản</h2>
+        <p className="text-muted small mb-3">
+          Thay đổi mật khẩu định kỳ hoặc khôi phục trực tiếp qua email tài khoản mà không rời khỏi trang.
+        </p>
+        <div className="d-flex flex-column gap-2">
+          <button
+            type="button"
+            className="mj-sec-btn mj-sec-btn--secondary w-100"
+            onClick={() => openPasswordModal("change")}
+          >
+            <i className="bi bi-key text-success" aria-hidden="true" />
+            <span>Đổi mật khẩu</span>
+          </button>
+          <button
+            type="button"
+            className="mj-text-action-btn justify-content-center py-1"
+            onClick={() => openPasswordModal("recover")}
+          >
+            <i className="bi bi-envelope-check" aria-hidden="true" />
+            <span>Quên mật khẩu? Khôi phục qua email</span>
+          </button>
+        </div>
+      </Card>
+    </Col></Row>
+    <ChangePasswordModal
+      show={showChangePassword}
+      initialMode={passwordModalMode}
+      onHide={() => setShowChangePassword(false)}
+      onSuccess={(msg) => {
+        setError("");
+        setNotice(msg || "Đổi mật khẩu thành công.");
+      }}
+    />
   </Container>;
 }

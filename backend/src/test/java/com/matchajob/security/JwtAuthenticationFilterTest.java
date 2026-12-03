@@ -253,6 +253,24 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    @DisplayName("6b. Transaction acquisition failure must remain a service error, not escape into 401")
+    void doFilter_transactionAcquisitionFailure_returns500() throws ServletException, IOException {
+        UUID userId = UUID.randomUUID();
+        String token = jwtTokenProvider.generateToken(userId, "fixture@example.test", "candidate");
+        when(userRepository.findById(userId)).thenThrow(
+                new org.springframework.transaction.CannotCreateTransactionException("Synthetic DB outage"));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilterInternal(request, response, filterChain);
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentType()).contains("application/problem+json");
+        verify(filterChain, never()).doFilter(any(), any());
+    }
+
+    @Test
     @DisplayName("7. Request without Bearer token proceeds filter chain unauthenticated")
     void doFilter_noBearerToken_proceeds() throws ServletException, IOException {
         MockHttpServletRequest request = new MockHttpServletRequest();

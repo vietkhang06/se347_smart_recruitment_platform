@@ -7,7 +7,9 @@ import { mockStore } from "../../../services/mockStore";
 import { applicationService } from "../../../services";
 import { httpClient } from "../../../services/httpClient";
 import { IS_API } from "../../../services/dataMode";
+import { formatAuthHttpError } from "../../../services/authPolicy";
 import MatchingResultPanel from "../../../components/matching/MatchingResultPanel";
+import MatchaSelect from "../../../components/common/MatchaSelect";
 
 const isBrowserAccessibleUrl = (url) => /^(https?:|blob:|data:)/i.test(String(url || "").trim());
 
@@ -26,6 +28,7 @@ export default function CandidateDetailModal({
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState([]);
+  const [resolvedCvVersionId, setResolvedCvVersionId] = useState("");
   const suppliedApplicationId = supplied?.applicationId
     || (supplied?.candidateId && supplied?.id ? supplied.id : null);
   const suppliedCandidateId = supplied?.candidateId || supplied?.id;
@@ -49,7 +52,7 @@ export default function CandidateDetailModal({
     || mockApplication?.id
     || candidate?.applicationId;
   useEffect(() => {
-    setRejecting(false); setReason(""); setError(""); setHistory([]);
+    setRejecting(false); setReason(""); setError(""); setHistory([]); setResolvedCvVersionId("");
     if (!show || !matchingApplicationId) return;
     let active = true;
     applicationService.getApplicationHistory(matchingApplicationId)
@@ -78,6 +81,8 @@ export default function CandidateDetailModal({
     );
 
   const app = suppliedApplicationId ? supplied : (mockApplication || (supplied?.cvId ? supplied : null));
+  const effectiveCvVersionId = candidate.cvVersionId || app?.cvVersionId || resolvedCvVersionId || "";
+  const effectiveCandidateId = candidate.candidateId || candidate.id || "";
 
   const displayName = candidate.name || candidate.candidateName || "Ứng viên";
   const displayRole = candidate.appliedJobTitle || candidate.role || candidate.candidateRole || "Chưa cập nhật";
@@ -93,7 +98,7 @@ export default function CandidateDetailModal({
       const updatedHistory = await applicationService.getApplicationHistory(matchingApplicationId);
       if (Array.isArray(updatedHistory)) setHistory(updatedHistory);
     } catch (err) {
-      setError(err?.message || "Không thể chuyển giai đoạn.");
+      setError(formatAuthHttpError(err) || "Không thể chuyển giai đoạn.");
     } finally {
       setSaving(false);
     }
@@ -112,7 +117,7 @@ export default function CandidateDetailModal({
       const updatedHistory = await applicationService.getApplicationHistory(matchingApplicationId);
       if (Array.isArray(updatedHistory)) setHistory(updatedHistory);
     } catch (err) {
-      setError(err?.message || "Không thể từ chối hồ sơ.");
+      setError(formatAuthHttpError(err) || "Không thể từ chối hồ sơ.");
     } finally {
       setSaving(false);
     }
@@ -155,25 +160,37 @@ export default function CandidateDetailModal({
         )}
 
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 border rounded p-3 mb-3 bg-surface-2">
-          <div className="d-flex align-items-center gap-2">
-            <span className="text-muted small">Giai đoạn:</span>
-            <Form.Select
-              style={{ width: "auto" }}
-              aria-label="Giai đoạn hồ sơ"
+          <div className="d-flex align-items-center gap-2 flex-wrap">
+            <span className="text-muted small fw-semibold">Giai đoạn:</span>
+            <MatchaSelect
+              id="candidate-detail-stage"
+              ariaLabel="Giai đoạn hồ sơ"
+              icon="bi-diagram-3"
+              size="sm"
+              inline
+              style={{ minWidth: "200px" }}
               disabled={closed || saving || busy || !matchingApplicationId}
               value={candidate.stage || "Mới"}
-              onChange={event => changeStage(event.target.value)}
-            >
-              {STAGES_PIPELINE.map(stage => (
-                <option key={stage} value={stage}>{stage}</option>
-              ))}
-              <option value="Đã tuyển dụng">Đã tuyển dụng</option>
-              <option value="Từ chối">Từ chối</option>
-            </Form.Select>
+              onChange={(nextStage) => changeStage(nextStage)}
+              options={[
+                ...STAGES_PIPELINE,
+                "Đã tuyển dụng",
+                "Từ chối"
+              ]}
+            />
           </div>
         </div>
 
-        <MatchingResultPanel applicationId={matchingApplicationId} active={show} onCompleted={onMatchingCompleted} />
+        <MatchingResultPanel
+          applicationId={matchingApplicationId}
+          active={show}
+          onResultLoaded={result => {
+            if (result?.cvVersionId) {
+              setResolvedCvVersionId(result.cvVersionId);
+            }
+          }}
+          onCompleted={onMatchingCompleted}
+        />
 
         <div className="alert alert-success small d-flex justify-content-between align-items-center flex-wrap gap-2">
           <div>
@@ -325,7 +342,7 @@ export default function CandidateDetailModal({
             saving ||
             Boolean(candidate.withdrawnAt) ||
             (!isBrowserAccessibleUrl(candidate.cvSnapshotUrl) &&
-              !(IS_API && (candidate.cvVersionId || app?.cvVersionId) && (candidate.candidateId || candidate.id)) &&
+              !(IS_API && effectiveCvVersionId && effectiveCandidateId) &&
               !(!IS_API && app?.cvId))
           }
           onClick={async () => {
@@ -333,10 +350,8 @@ export default function CandidateDetailModal({
               window.open(candidate.cvSnapshotUrl, "_blank", "noopener,noreferrer");
               return;
             }
-            const cvVerId = candidate.cvVersionId || app?.cvVersionId;
-            const candId = candidate.candidateId || candidate.id;
             if (IS_API) {
-              if (!cvVerId || !candId) {
+              if (!effectiveCvVersionId || !effectiveCandidateId) {
                 setError("Hồ sơ API hiện chưa cung cấp mã phiên bản CV để tải xuống.");
                 return;
               }
@@ -344,14 +359,14 @@ export default function CandidateDetailModal({
               setError("");
               try {
                 const blob = await httpClient.get(
-                  `/v1/candidates/${encodeURIComponent(candId)}/cv/${encodeURIComponent(cvVerId)}/download?disposition=inline`,
+                  `/v1/candidates/${encodeURIComponent(effectiveCandidateId)}/cv/${encodeURIComponent(effectiveCvVersionId)}/download?disposition=inline`,
                   { responseType: "blob" }
                 );
                 const objectUrl = URL.createObjectURL(blob);
                 window.open(objectUrl, "_blank", "noopener,noreferrer");
                 setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
               } catch (err) {
-                setError(err?.message || "Không thể tải tệp CV từ máy chủ.");
+                setError(formatAuthHttpError(err) || "Không thể tải tệp CV từ máy chủ.");
               } finally {
                 setBusy(false);
               }
@@ -360,7 +375,7 @@ export default function CandidateDetailModal({
             setBusy(true);
             setError("");
             try {
-              await mockStore.downloadSubmittedCV(candId);
+              await mockStore.downloadSubmittedCV(effectiveCandidateId);
             } catch (err) {
               setError(err.message);
             } finally {
@@ -370,7 +385,7 @@ export default function CandidateDetailModal({
         >
           {busy
             ? "Đang tải…"
-            : isBrowserAccessibleUrl(candidate.cvSnapshotUrl) || (IS_API && (candidate.cvVersionId || app?.cvVersionId))
+            : isBrowserAccessibleUrl(candidate.cvSnapshotUrl) || (IS_API && effectiveCvVersionId)
             ? "Xem tệp CV"
             : candidate.cvSnapshotUrl
             ? `CV: ${String(candidate.cvSnapshotUrl).split("/").pop()}`

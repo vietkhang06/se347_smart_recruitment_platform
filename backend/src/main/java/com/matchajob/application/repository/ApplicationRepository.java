@@ -74,4 +74,11 @@ public interface ApplicationRepository extends JpaRepository<com.matchajob.appli
      */
     org.springframework.data.domain.Page<com.matchajob.application.model.ApplicationEntity> findByJobIdAndStage(
             UUID jobId, String stage, org.springframework.data.domain.Pageable pageable);
+
+    @Query(value = "SELECT COUNT(*) FROM applications a JOIN jobs j ON a.job_id = j.id " +
+            "WHERE j.company_id = :companyId AND j.deleted_at IS NULL AND a.applied_at >= :since",
+            nativeQuery = true)
+    long countMonthlyApplicationsByCompanyId(
+            @org.springframework.data.repository.query.Param("companyId") UUID companyId,
+            @org.springframework.data.repository.query.Param("since") java.time.Instant since);
 }
