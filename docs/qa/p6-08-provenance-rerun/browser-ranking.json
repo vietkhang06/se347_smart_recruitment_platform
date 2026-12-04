@@ -1,0 +1,106 @@
+{
+  "jobId": "3fb373bc-306c-463e-9a13-fe7a0ccf8ec8",
+  "badges": [
+    {
+      "text": "Smart Matching v2",
+      "classes": "bg-opacity-10 text-success border badge bg-success"
+    },
+    {
+      "text": "#1 Top Match",
+      "classes": "badge bg-warning text-dark border border-warning px-2 py-1"
+    },
+    {
+      "text": "Mới",
+      "classes": "badge bg-secondary bg-opacity-10 text-body"
+    },
+    {
+      "text": "Chấm điểm: Rule-based dự phòng",
+      "classes": "badge text-dark bg-warning"
+    },
+    {
+      "text": "Nguồn embedding: Không xác định",
+      "classes": "badge bg-secondary"
+    },
+    {
+      "text": "#2 Á quân",
+      "classes": "badge bg-secondary bg-opacity-25 text-body border px-2 py-1"
+    },
+    {
+      "text": "Mới",
+      "classes": "badge bg-secondary bg-opacity-10 text-body"
+    },
+    {
+      "text": "Chấm điểm: deterministic_rule_engine",
+      "classes": "badge text-dark bg-info"
+    },
+    {
+      "text": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)",
+      "classes": "badge text-dark bg-warning"
+    },
+    {
+      "text": "#3 Top 3",
+      "classes": "badge bg-danger bg-opacity-10 text-danger border border-danger-subtle px-2 py-1"
+    },
+    {
+      "text": "Mới",
+      "classes": "badge bg-secondary bg-opacity-10 text-body"
+    },
+    {
+      "text": "Chấm điểm: deterministic_rule_engine",
+      "classes": "badge text-dark bg-info"
+    },
+    {
+      "text": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)",
+      "classes": "badge text-dark bg-warning"
+    },
+    {
+      "text": "Mới",
+      "classes": "badge bg-secondary bg-opacity-25 text-body small"
+    },
+    {
+      "text": "Chấm điểm: Rule-based dự phòng",
+      "classes": "badge text-dark bg-warning"
+    },
+    {
+      "text": "Nguồn embedding: Không xác định",
+      "classes": "badge bg-secondary"
+    },
+    {
+      "text": "Mới",
+      "classes": "badge bg-secondary bg-opacity-25 text-body small"
+    },
+    {
+      "text": "Chấm điểm: deterministic_rule_engine",
+      "classes": "badge text-dark bg-info"
+    },
+    {
+      "text": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)",
+      "classes": "badge text-dark bg-warning"
+    },
+    {
+      "text": "Mới",
+      "classes": "badge bg-secondary bg-opacity-25 text-body small"
+    },
+    {
+      "text": "Chấm điểm: deterministic_rule_engine",
+      "classes": "badge text-dark bg-info"
+    },
+    {
+      "text": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)",
+      "classes": "badge text-dark bg-warning"
+    },
+    {
+      "text": "Mới",
+      "classes": "badge bg-secondary bg-opacity-25 text-body small"
+    },
+    {
+      "text": "Chấm điểm: deterministic_rule_engine",
+      "classes": "badge text-dark bg-info"
+    },
+    {
+      "text": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)",
+      "classes": "badge text-dark bg-warning"
+    }
+  ],
+  "consoleErrors": []
+}
