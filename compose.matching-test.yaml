@@ -2,8 +2,8 @@
 services:
   backend:
     environment:
-      - MATCHAJOB_CV_PROCESSING_ENABLED=false
-      - MATCHAJOB_MATCHING_PROCESSING_ENABLED=false
+      - MATCHAJOB_CV_PROCESSING_ENABLED=true
+      - MATCHAJOB_MATCHING_PROCESSING_ENABLED=true
       - REQUIRE_EMAIL_VERIFICATION=false
 
   backend-matching-failure:

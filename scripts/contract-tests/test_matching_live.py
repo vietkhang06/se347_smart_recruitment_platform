@@ -67,53 +67,62 @@ def main():
                 return call("POST", "/v1/applications", candidate, {"jobId": job_id, "cvVersionId": cv_version, "coverLetter": "Matching integration acceptance"}, 201).json()["applicationId"]
             application = apply(job("Matching happy path")); resource_ids["applicationId"] = application
             path = f"/v1/applications/{application}/match"
-            pending = call("GET", path, employer).json(); save_result("pending", pending)
-            assert pending["status"] == "PENDING" and pending["overallScore"] is None and pending["retryable"] is True
-            check("TC-L03", "Queued/PENDING result keeps null scores; actual Frontend validator accepts it")
-            completed = call("POST", path, employer).json(); save_result("completed", completed)
-            assert completed["status"] == "COMPLETED" and completed["cvVersionId"] == cv_id
+            initial = call("GET", path, employer).json(); save_result("initial-get", initial)
+            assert initial["status"] in ("PENDING", "PROCESSING", "COMPLETED")
+            if initial["status"] != "COMPLETED":
+                assert initial["overallScore"] is None
+            check("TC-L03", f"Initial GET returns valid schema ({initial['status']}) without invented scores")
+            post_ack = call("POST", path, employer, expected=202).json(); save_result("post-ack", post_ack)
+            deadline = time.monotonic() + 45.0
+            completed = post_ack
+            while completed["status"] in ("PENDING", "PROCESSING") and time.monotonic() < deadline:
+                time.sleep(1.5)
+                completed = call("GET", path, employer).json()
+            save_result("completed", completed)
+            assert completed["status"] == "COMPLETED" and completed["cvVersionId"] == cv_id, f"Expected COMPLETED, got {completed['status']}"
             assert completed["matchedSkills"], "Expected matching skills for the controlled CV/JD"
-            check("TC-L04", "Backend called Worker and returned persisted completed result with skills/breakdown/explanation")
+            check("TC-L04", "Async scheduler + Worker persisted COMPLETED result with skills/breakdown/explanation")
             reread = call("GET", path, candidate).json()
-            assert reread == completed, "POST/GET differ at " + ", ".join(key for key in completed if completed[key] != reread.get(key))
-            repeated = call("POST", path, employer).json()
+            assert reread == completed, "GET after COMPLETED differs at " + ", ".join(key for key in completed if completed[key] != reread.get(key))
+            repeated = call("POST", path, employer, expected=202).json()
             assert repeated == completed, "Repeated POST differs from the persisted result"
-            check("TC-L05", "GET and repeated POST return the same persisted result/timestamp")
+            check("TC-L05", "GET (candidate) and repeated POST (202) return the same persisted result/timestamp")
             listing = call("GET", "/v1/employer/applications?jobId=" + completed["jobId"], employer).json()
             assert any(item["applicationId"] == application for item in listing)
-            check("TC-L06", "Employer application list includes the real application ID")
+            ranking = call("GET", f"/v1/jobs/{completed['jobId']}/applications/ranking", employer).json()
+            rank_items = ranking if isinstance(ranking, list) else ranking.get("items", [])
+            matched_rank = next((item for item in rank_items if item.get("applicationId") == application), None)
+            assert matched_rank is not None and matched_rank.get("overallScore") == completed["overallScore"]
+            check("TC-L06", "Employer application list and ranking match the real application ID and score")
             for case, token, expected in [("TC-L07", None, 401), ("TC-L08", outsider, 403)]:
-                error = call("GET", path, token, expected=expected)
-                assert error.headers["content-type"].startswith("application/problem+json")
-                check(case, f"HTTP {expected} returned as Problem Details")
+                for method in ("GET", "POST"):
+                    error = call(method, path, token, expected=expected)
+                    assert error.headers["content-type"].startswith("application/problem+json")
+                check(case, f"HTTP {expected} returned as Problem Details on GET and POST")
             call("GET", f"/v1/applications/{uuid.uuid4()}/match", employer, expected=404)
-            check("TC-L09", "Unknown application returns 404")
+            call("POST", f"/v1/applications/{uuid.uuid4()}/match", employer, expected=404)
+            check("TC-L09", "Unknown application returns 404 on GET and POST")
             if args.expect_cv_queued:
                 queued_cv = call("POST", f"/v1/candidates/{profile}/cv", candidate, files={"file": ("queued.docx", content, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")}, expected=202).json()["cv_version_id"]
                 not_ready = apply(job("Matching CV not ready"), queued_cv)
-                error = call("POST", f"/v1/applications/{not_ready}/match", employer, expected=409)
-                assert error.json()["code"] == "MATCHING_NOT_READY"
-                check("TC-L10", "Unprocessed CV returns 409 MATCHING_NOT_READY without a score")
+                ack = call("POST", f"/v1/applications/{not_ready}/match", employer, expected=202).json()
+                save_result("cv-not-ready-ack", ack)
+                assert ack["status"] in ("PENDING", "PROCESSING", "FAILED") and ack["overallScore"] is None
+                check("TC-L10", "Unprocessed CV remains without score on async enqueue")
             else:
                 outcomes.append({"case": "TC-L10", "status": "NOT_RUN", "detail": "Use --expect-cv-queued with the CV scheduler disabled"})
             if args.failure_base:
                 failure_app = apply(job("Matching Worker transport failure")); resource_ids["failureApplicationId"] = failure_app
                 failure_path = f"/v1/applications/{failure_app}/match"
-                for attempt in range(1, 4):
-                    error = call("POST", failure_path, employer, expected=502, base=args.failure_base)
-                    problem = error.json()
-                    assert problem["code"] == "MATCHING_WORKER_UNAVAILABLE", f"Attempt {attempt}: unexpected code {problem['code']}"
-                    assert problem["retryable"] is (attempt < 3), f"Attempt {attempt}: invalid retryability"
-                    state = call("GET", failure_path, employer, base=args.failure_base).json(); save_result(f"failure-attempt-{attempt}", state)
-                    assert state["attemptCount"] == attempt
-                    if attempt < 3:
-                        assert state["status"] == "PENDING" and state["retryable"] is True
-                        conflict = call("POST", failure_path, employer, expected=409, base=args.failure_base)
-                        assert conflict.json()["code"] == "MATCHING_BACKOFF"
-                        time.sleep((2 ** attempt) * 2 + 0.3)
-                    else:
-                        assert state["status"] == "FAILED" and state["retryable"] is False
-                check("TC-L11", "Real Worker connection failure yields 502, persisted backoff, and FAILED after 3 attempts")
+                call("POST", failure_path, employer, expected=202, base=args.failure_base)
+                fail_deadline = time.monotonic() + 45.0
+                state = call("GET", failure_path, employer, base=args.failure_base).json()
+                while state["status"] != "FAILED" and time.monotonic() < fail_deadline:
+                    time.sleep(2.0)
+                    state = call("GET", failure_path, employer, base=args.failure_base).json()
+                save_result("failure-final", state)
+                assert state["status"] == "FAILED" and state["retryable"] is False and state["attemptCount"] == 3
+                check("TC-L11", "Real Worker connection failure reaches FAILED after 3 attempts with persisted metadata")
             else:
                 outcomes.append({"case": "TC-L11", "status": "NOT_RUN", "detail": "Supply --failure-base for real transport failure/backoff verification"})
         except Exception as error:
