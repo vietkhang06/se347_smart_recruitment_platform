@@ -36,8 +36,7 @@ export const apiApplicationService = {
     return validateMatchingResult(await httpClient.get(`/v1/applications/${path(applicationId)}/match`, options), applicationId);
   },
   async triggerMatchingEvaluation(applicationId, options = {}) {
-    // Worker processing timeout is 60s; the browser allows transport overhead as well.
-    return validateMatchingResult(await httpClient.post(`/v1/applications/${path(applicationId)}/match`, undefined, { timeout: 75000, ...options }), applicationId);
+    return validateMatchingResult(await httpClient.post(`/v1/applications/${path(applicationId)}/match`, undefined, options), applicationId);
   },
   async getApplicationMatchScore(applicationId) {
     const result = await this.getMatchingResult(applicationId);

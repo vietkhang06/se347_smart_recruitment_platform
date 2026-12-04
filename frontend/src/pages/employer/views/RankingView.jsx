@@ -206,14 +206,20 @@ export default function RankingView({
   const handleInviteCandidateAction = (rankingItem) => {
     if (!onInviteCandidate) return;
     const fullCandidate = findMatchingCandidate(rankingItem);
+    if (!rankingItem.applicationId && !fullCandidate) {
+      showToast("Không xác định được đúng hồ sơ ứng tuyển cho vị trí này.", "danger");
+      return;
+    }
     onInviteCandidate(
       fullCandidate || {
-        id: rankingItem.applicationId || rankingItem.candidateId,
-        applicationId: rankingItem.applicationId || "",
+        id: rankingItem.applicationId,
+        applicationId: rankingItem.applicationId,
         candidateId: rankingItem.candidateId || "",
         candidateName: rankingItem.candidateName,
         name: rankingItem.candidateName,
         stage: rankingItem.stage,
+        appliedJobId: selectedJobId,
+        jobId: selectedJobId,
         appliedJobTitle: currentJob?.title || "Vị trí tuyển dụng",
         email: ""
       }
@@ -284,7 +290,7 @@ export default function RankingView({
               placeholder="Không có tin tuyển dụng nào"
               value={selectedJobId}
               onChange={setSelectedJobId}
-              disabled={loading || jobs.length === 0}
+              disabled={jobs.length === 0}
               options={jobs.map((job) => ({
                 value: String(job.id),
                 label: `${job.title} (${job.department || "Toàn công ty"})`

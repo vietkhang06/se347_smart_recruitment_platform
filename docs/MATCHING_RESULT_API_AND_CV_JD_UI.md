@@ -8,8 +8,8 @@ Cập nhật 30/11/2026 cho P6-02 (Việt Khang), tại dòng 8 của sheet “T
 2. Mở chi tiết dùng Application ID thật; MatchingResultPanel gọi `GET /api/v1/applications/{applicationId}/match`.
 3. `MatchingScheduler` tự nhận tác vụ chờ. `POST` cùng URL thực hiện enqueue idempotent theo khóa `app_match_<applicationId>` và trả `202 Accepted` với cùng cấu trúc `MatchingResultResponse` đầy đủ như `GET` (qua `MatchingService.getMatchResultStatus`). Khi job đã `COMPLETED`, lặp `POST` vẫn trả result đã lưu; khi đang `PENDING`/`PROCESSING`/`FAILED`, giữ nguyên job và `attemptCount` hiện tại. Backend dùng Worker `/api/v1/match/score` và lấy đầu vào từ hồ sơ đã lưu.
 4. Backend lấy Job và CV snapshot bất biến từ DB. Worker request/response dùng snake_case; API cho FE dùng camelCase.
-5. Transaction ngắn claim job dưới khóa application; HTTP Worker nằm ngoài transaction. Transaction khác lưu result + trạng thái job + application.match_score cùng lúc. Lease 120 giây, Worker timeout mặc định 60 giây, FE POST timeout 75 giây.
-6. GET đọc lại dữ liệu DB. Completed POST là idempotent: trả kết quả đã lưu, không tự chấm lại.
+5. Transaction ngắn claim job dưới khóa application; HTTP Worker nằm ngoài transaction. Transaction khác lưu result + trạng thái job + application.match_score cùng lúc. Lease 120 giây, Worker timeout mặc định 60 giây (chạy nền qua scheduler), FE POST dùng timeout mặc định của HTTP client (15 giây) vì endpoint chỉ enqueue và trả 202.
+6. GET đọc lại dữ liệu DB. Completed POST là idempotent: trả kết quả đã lưu, không tự chấm lại. Khi hết số lần thử (`FAILED`, `retryable=false`), lặp POST giữ nguyên `processingJobId` và `attemptCount`, không tạo job mới.
 
 Giao diện tự đọc trạng thái mỗi 3 giây ở cả PENDING và PROCESSING, tối đa 40 lượt cho mỗi lần mở hoặc tải lại thủ công. GET chỉ đọc kết quả. Giao diện dừng tự cập nhật khi có kết quả cuối, khi tải lỗi hoặc khi đóng hồ sơ.
 

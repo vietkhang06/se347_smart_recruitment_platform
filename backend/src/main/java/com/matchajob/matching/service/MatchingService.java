@@ -483,7 +483,7 @@ public class MatchingService {
                     "Matching is currently being processed.";
 
             case "FAILED" ->
-                    "Matching has no saved result. Check processing status and retry when available.";
+                    "Matching failed after exhausting available attempts. No saved result is available.";
 
             default ->
                     "No matching result is available for this application yet.";
