@@ -80,8 +80,8 @@ async def generate_embeddings(request: EmbeddingsRequest):
 
     provider = get_ai_provider()
     try:
-        embeddings, active_model = await run_in_threadpool(
-            provider.generate_embeddings_with_model,
+        response = await run_in_threadpool(
+            provider.generate_embeddings_with_provenance,
             request.texts,
         )
     except RuntimeError as e:
@@ -90,11 +90,7 @@ async def generate_embeddings(request: EmbeddingsRequest):
             detail=str(e),
         ) from e
 
-    return EmbeddingsResponse(
-        embeddings=embeddings,
-        dimension=len(embeddings[0]) if embeddings else 1536,
-        model=active_model,
-    )
+    return response
 
 
 @router.post(

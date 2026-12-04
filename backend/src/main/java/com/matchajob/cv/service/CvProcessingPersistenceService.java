@@ -53,7 +53,7 @@ public class CvProcessingPersistenceService {
             throw new NoSuchElementException("CV version was not found during processing.");
         }
         embeddingRepository.saveEmbedding(UUID.randomUUID(), "cv_version", cvId, 0,
-                extraction.getRawText(), embeddings.getEmbeddings().get(0));
+                extraction.getRawText(), embeddings.getEmbeddings().get(0), embeddings.provenance());
         jobService.markJobCompleted(lease.getId());
     }
 

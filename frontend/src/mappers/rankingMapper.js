@@ -49,7 +49,17 @@ export function toRankingViewModel(item) {
     scoringMode: item.scoringMode ?? null,
     provider: item.provider ?? null,
     fallbackUsed: typeof item.fallbackUsed === "boolean" ? item.fallbackUsed : null,
-    semanticSource: item.semanticSource ?? null
+    semanticSource: item.semanticSource ?? null,
+    scoringSource: item.scoringSource ?? item.scoring_source ?? null,
+    embeddingSource: item.embeddingSource ?? item.embedding_source ?? null,
+    embeddingModel: item.embeddingModel ?? item.embedding_model ?? null,
+    embeddingProvider: item.embeddingProvider ?? null,
+    embeddingCompatible: item.embeddingCompatible ?? null,
+    cvEmbedding: item.cvEmbedding ?? null,
+    jobEmbedding: item.jobEmbedding ?? null,
+    embeddingFallbackUsed: typeof (item.embeddingFallbackUsed ?? item.embedding_fallback_used) === "boolean"
+      ? (item.embeddingFallbackUsed ?? item.embedding_fallback_used) : null,
+    algorithmVersion: item.algorithmVersion ?? item.algorithm_version ?? null
   };
 }
 

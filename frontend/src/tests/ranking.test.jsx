@@ -10,6 +10,35 @@ vi.mock("../context/ToastContext", () => ({
 }));
 
 describe("Ranking Mapper & ViewModel", () => {
+  it.each([
+    { embeddingSource: "external_embedding_provider", embeddingModel: "model-a", embeddingFallbackUsed: false, scoringSource: "rules", algorithmVersion: "v1" },
+    { embedding_source: "external_embedding_provider", embedding_model: "model-a", embedding_fallback_used: false, scoring_source: "rules", algorithm_version: "v1" }
+  ])("preserves independent embedding provenance through ranking normalization: %j", metadata => {
+    expect(toRankingListViewModel([{ scoringMode: "hybrid", fallbackUsed: true, ...metadata }])[0]).toMatchObject({
+      scoringMode: "hybrid", fallbackUsed: true, embeddingSource: "external_embedding_provider",
+      embeddingModel: "model-a", embeddingFallbackUsed: false, scoringSource: "rules", algorithmVersion: "v1"
+    });
+  });
+
+  it("defaults absent embedding metadata to null, not external or fallback", () => {
+    for (const raw of [null, {}]) {
+      expect(toRankingViewModel(raw)).toMatchObject({ embeddingSource: null, embeddingModel: null, embeddingFallbackUsed: null });
+    }
+  });
+
+  it.each([false, null])("preserves detailed embedding provenance and compatibility %j", compatible => {
+    const metadata = { embeddingProvider: "provider-a", embeddingCompatible: compatible,
+      cvEmbedding: { source: "external_embedding_provider", model: "cv-model", fallback_used: false },
+      jobEmbedding: { source: "unknown", model: null, fallback_used: null } };
+    expect(toRankingViewModel(metadata)).toMatchObject(metadata);
+  });
+
+  it("defaults detailed embedding provenance to null", () => {
+    for (const raw of [null, {}]) {
+      expect(toRankingViewModel(raw)).toMatchObject({ embeddingProvider: null, embeddingCompatible: null, cvEmbedding: null, jobEmbedding: null });
+    }
+  });
+
   it("determineScoreLevel phân loại chính xác các ngưỡng điểm", () => {
     expect(determineScoreLevel(90).level).toBe("excellent");
     expect(determineScoreLevel(85).level).toBe("excellent");
@@ -177,7 +206,17 @@ describe("RankingView Component", () => {
     render(<RankingView jobs={mockJobs} />);
 
     expect((await screen.findAllByText("Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)")).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText("Dự phòng: Thuật toán rule-based (không có vector)")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Chấm điểm: Rule-based dự phòng")).length).toBeGreaterThan(0);
+  });
+
+  it.each(["hybrid", "rule_based_fallback"])("renders unknown embeddings neutrally in podium and list for %s", async scoringMode => {
+    vi.spyOn(applicationService, "getJobRanking").mockResolvedValue(mockRankingItems.map(item => toRankingViewModel({ ...item, scoringMode, semanticSource: "unknown", provider: "openai", fallbackUsed: true })));
+    render(<RankingView jobs={mockJobs} />);
+    const badges = await screen.findAllByText("Nguồn embedding: Không xác định");
+    expect(badges).toHaveLength(4);
+    badges.forEach(badge => expect(badge.classList.contains("bg-secondary")).toBe(true));
+    expect(screen.getAllByText("Chấm điểm: Rule-based dự phòng")).toHaveLength(4);
+    expect(screen.queryByText(/không có vector/)).toBeNull();
   });
 
   it("hạ cấp trung tính không hiển thị badge Dự phòng cho item legacy thiếu metadata nguồn", async () => {

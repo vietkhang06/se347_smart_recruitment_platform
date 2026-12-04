@@ -136,10 +136,11 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
           {(provenance?.sourceLabel || provenance?.provider || provenance?.algorithmVersion) && (
             <div className="d-flex flex-wrap align-items-center gap-2 mb-3" data-testid="matching-provenance">
               {provenance.sourceLabel && (
-                <Badge bg={provenance.isFallback ? "warning" : "info"} text="dark" className="text-wrap text-start">
+                <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} className="text-wrap text-start">
                   {provenance.sourceLabel}
                 </Badge>
               )}
+              {provenance.scoringLabel && <Badge bg={provenance.scoringBadgeVariant} text="dark">{provenance.scoringLabel}</Badge>}
               {provenance.provider && <Badge bg="secondary">Provider: {provenance.provider}</Badge>}
               {provenance.algorithmVersion && <Badge bg="light" text="dark" className="border">{provenance.algorithmVersion}</Badge>}
             </div>

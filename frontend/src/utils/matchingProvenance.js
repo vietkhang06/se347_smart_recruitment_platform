@@ -3,9 +3,7 @@
  * or ranking item without masking deterministic/synthetic fallbacks as live LLM/semantic calls.
  */
 export function getMatchingProvenance(source = {}) {
-  if (!source || typeof source !== "object") {
-    return { isFallback: false, sourceLabel: null, provider: null, algorithmVersion: null };
-  }
+  if (!source || typeof source !== "object") source = {};
 
   const scoringMode = source.scoring_mode ?? source.scoringMode ?? null;
   const provider = source.provider ?? null;
@@ -17,35 +15,30 @@ export function getMatchingProvenance(source = {}) {
   const embeddingFallbackUsed = source.embedding_fallback_used ?? source.embeddingFallbackUsed ?? null;
   const algorithmVersion = source.algorithm_version ?? source.algorithmVersion ?? null;
 
-  const isSyntheticSemantic =
+  const isExternal = semanticSource === "external_embedding_provider" ||
+    ["external_embedding_provider", "external_model", "openai"].includes(embeddingSource);
+  const isJavaStub = semanticSource === "java_stub_synthetic" || embeddingSource === "java_stub";
+  const isSyntheticSemantic = !isExternal && (
     semanticSource === "deterministic_sha256_synthetic" ||
     embeddingSource === "deterministic_sha256_synthetic" ||
-    (typeof embeddingModel === "string" && embeddingModel.startsWith("deterministic-sha256-"));
+    embeddingSource === "deterministic_sha256" || embeddingSource === "deterministic" ||
+    (typeof embeddingModel === "string" && embeddingModel.startsWith("deterministic-sha256-")));
 
-  let isFallback = false;
-  let sourceLabel = null;
+  const embeddingState = isSyntheticSemantic || isJavaStub || embeddingFallbackUsed === true ? "FALLBACK" : (isExternal ? "EXTERNAL" : "UNKNOWN");
+  const isFallback = embeddingState === "FALLBACK";
+  const hybrid = scoringMode === "hybrid";
+  const sourceLabel = isJavaStub ? "Nguồn embedding: Vector Java stub giả lập" : isSyntheticSemantic
+    ? (hybrid ? "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)" : "Nguồn embedding: Vector SHA-256 giả lập")
+    : isFallback
+      ? (hybrid ? "Dự phòng: Hybrid (Rule + Embedding dự phòng)" : "Nguồn embedding: Dự phòng")
+      : isExternal
+        ? (hybrid ? "Nguồn: Hybrid (Rule + Semantic)" : "Nguồn embedding: External")
+        : (scoringMode || semanticSource || embeddingSource ? "Nguồn embedding: Không xác định" : null);
+  const scoringFallback = scoringMode === "rule_based_fallback" || fallbackUsed === true;
+  const scoringLabel = scoringFallback ? "Chấm điểm: Rule-based dự phòng" : (scoringSource ? `Chấm điểm: ${scoringSource}` : null);
 
-  if (scoringMode === "rule_based_fallback") {
-    isFallback = true;
-    sourceLabel = "Dự phòng: Thuật toán rule-based (không có vector)";
-  } else if (scoringMode === "hybrid" && isSyntheticSemantic) {
-    isFallback = true;
-    sourceLabel = "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)";
-  } else if (scoringMode === "hybrid") {
-    isFallback = embeddingFallbackUsed === true || semanticSource === "unknown" || !semanticSource;
-    sourceLabel = semanticSource === "unknown" || !semanticSource
-      ? "Nguồn embedding: Không xác định"
-      : (isFallback ? "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)" : "Nguồn: Hybrid (Rule + Semantic)");
-  } else if (fallbackUsed === true) {
-    isFallback = true;
-    sourceLabel = "Dự phòng: Thuật toán rule-based";
-  } else if (provider === "deterministic") {
-    isFallback = true;
-    sourceLabel = "Dự phòng: Deterministic Rule Engine (không dùng LLM ngoài)";
-  } else if (scoringSource || provider) {
-    isFallback = false;
-    sourceLabel = `Nguồn: ${scoringSource || provider}`;
-  }
-
-  return { isFallback, sourceLabel, provider, algorithmVersion };
+  return { embeddingState, isFallback, sourceLabel, provider, algorithmVersion,
+    fallbackUsed, embeddingFallbackUsed, scoringFallback, scoringLabel,
+    scoringBadgeVariant: scoringFallback ? "warning" : "info",
+    badgeVariant: isFallback ? "warning" : (isExternal ? "info" : "secondary") };
 }

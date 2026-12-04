@@ -9,6 +9,7 @@ import com.matchajob.cv.repository.ApplicationCvSnapshotRepository;
 import com.matchajob.cv.repository.CvVersionRepository;
 import com.matchajob.matching.model.MatchResult;
 import com.matchajob.matching.repository.EmbeddingRepository;
+import com.matchajob.matching.repository.EmbeddingProvenance;
 import com.matchajob.matching.repository.MatchResultRepository;
 import com.matchajob.processing.repository.ProcessingJobRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,8 @@ class HybridMatchingScoreTest {
         embeddingRepository = mock(EmbeddingRepository.class);
         jobEmbeddingService = mock(JobEmbeddingService.class);
         jobRepository = mock(JobRepository.class);
+        when(embeddingRepository.findProvenance(anyString(), any()))
+                .thenReturn(Optional.of(externalProvenance()));
 
         ObjectMapper objectMapper = new ObjectMapper();
         matchingService = new MatchingService(
@@ -62,8 +65,8 @@ class HybridMatchingScoreTest {
 
         // Cosine distance = 0.40 -> normalized similarity score = (1 - 0.40 / 2) * 100 = 80.0
         when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
-        when(embeddingRepository.calculateCosineDistance("cv_version", cvId, "job", jobId))
-                .thenReturn(Optional.of(0.40));
+        when(embeddingRepository.findCompatibleSimilarity("cv_version", cvId, "job", jobId))
+                .thenReturn(Optional.of(similarity(0.40, externalProvenance())));
 
         // Base rule-based score = 70 (e.g. skills + experience)
         MatchScoreResponse baseResponse = MatchScoreResponse.builder()
@@ -80,6 +83,12 @@ class HybridMatchingScoreTest {
         // Expected hybrid score: round(0.60 * 70 + 0.40 * 80.0) = round(42 + 32) = 74
         assertThat(hybrid.getOverallScore()).isEqualTo(74);
         assertThat(hybrid.getBreakdown()).containsEntry("scoring_mode", "hybrid");
+        assertThat(hybrid.getBreakdown()).containsEntry("semantic_source", "external_embedding_provider");
+        assertThat(hybrid.getBreakdown()).containsEntry("embedding_source", "external_model");
+        assertThat(hybrid.getBreakdown()).containsEntry("embedding_provider", "openai");
+        assertThat(hybrid.getBreakdown()).containsEntry("embedding_model", "text-embedding-3-small");
+        assertThat(hybrid.getBreakdown()).containsEntry("embedding_compatible", true);
+        assertThat(hybrid.getBreakdown()).containsEntry("embedding_fallback_used", false);
         assertThat(hybrid.getBreakdown()).containsEntry("rule_score", 70);
         assertThat(hybrid.getBreakdown()).containsEntry("semantic_score", 80);
         assertThat(hybrid.getBreakdown()).containsEntry("semantic_similarity", 80.0);
@@ -93,8 +102,8 @@ class HybridMatchingScoreTest {
         UUID cvId = UUID.randomUUID();
 
         when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
-        when(embeddingRepository.calculateCosineDistance("cv_version", cvId, "job", jobId))
-                .thenReturn(Optional.of(0.0));
+        when(embeddingRepository.findCompatibleSimilarity("cv_version", cvId, "job", jobId))
+                .thenReturn(Optional.of(similarity(0.0, externalProvenance())));
 
         MatchScoreResponse baseResponse = MatchScoreResponse.builder()
                 .overallScore(100)
@@ -115,7 +124,7 @@ class HybridMatchingScoreTest {
         UUID cvId = UUID.randomUUID();
 
         when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(false);
-        when(embeddingRepository.calculateCosineDistance("cv_version", cvId, "job", jobId))
+        when(embeddingRepository.findCompatibleSimilarity("cv_version", cvId, "job", jobId))
                 .thenReturn(Optional.empty());
 
         MatchScoreResponse baseResponse = MatchScoreResponse.builder()
@@ -191,8 +200,8 @@ class HybridMatchingScoreTest {
 
         // Cosine distance = 1.0 -> normalized similarity score = 50.0
         when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
-        when(embeddingRepository.calculateCosineDistance("cv_version", cvId, "job", jobId))
-                .thenReturn(Optional.of(1.0));
+        when(embeddingRepository.findCompatibleSimilarity("cv_version", cvId, "job", jobId))
+                .thenReturn(Optional.of(similarity(1.0, externalProvenance())));
 
         MatchScoreResponse baseResponse = MatchScoreResponse.builder()
                 .overallScore(80)
@@ -246,8 +255,8 @@ class HybridMatchingScoreTest {
         );
 
         when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
-        when(embeddingRepository.calculateCosineDistance("cv_version", cvId, "job", jobId))
-                .thenReturn(Optional.of(1.8)); // low semantic score (10.0), ignored due to 0.0 weight
+        when(embeddingRepository.findCompatibleSimilarity("cv_version", cvId, "job", jobId))
+                .thenReturn(Optional.of(similarity(1.8, externalProvenance()))); // ignored due to 0.0 weight
 
         MatchScoreResponse baseResponse = MatchScoreResponse.builder()
                 .overallScore(76)
@@ -294,6 +303,7 @@ class HybridMatchingScoreTest {
     void integrateSemanticSimilarity_keepsLegacyEmbeddingProvenanceUnknown() {
         UUID jobId = UUID.randomUUID();
         UUID cvId = UUID.randomUUID();
+        when(embeddingRepository.findProvenance(anyString(), any())).thenReturn(Optional.empty());
 
         when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
         when(embeddingRepository.calculateCosineDistance("cv_version", cvId, "job", jobId))
@@ -309,9 +319,145 @@ class HybridMatchingScoreTest {
         MatchScoreResponse hybrid = matchingService.integrateSemanticSimilarity(jobId, cvId, baseResponse);
 
         assertThat(hybrid.getBreakdown())
-                .containsEntry("scoring_mode", "hybrid")
+                .containsEntry("scoring_mode", "rule_based_fallback")
                 .containsEntry("semantic_source", "unknown")
                 .containsEntry("embedding_source", "unknown")
+                .containsEntry("semantic_score", null)
+                .containsEntry("embedding_fallback_used", null)
                 .containsEntry("fallback_used", false);
+        assertThat(hybrid.getOverallScore()).isEqualTo(80);
+        verify(embeddingRepository, never()).calculateCosineDistance(anyString(), any(), anyString(), any());
+        verify(embeddingRepository, never()).findCompatibleSimilarity(anyString(), any(), anyString(), any());
+    }
+
+    @Test
+    void compatibleDeterministicEmbeddingsUseHybridWithoutChangingScoringFallback() {
+        when(embeddingRepository.findProvenance(anyString(), any()))
+                .thenReturn(Optional.of(syntheticProvenance(false)));
+        UUID jobId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
+        when(embeddingRepository.findCompatibleSimilarity("cv_version", cvId, "job", jobId))
+                .thenReturn(Optional.of(similarity(0.4, syntheticProvenance(false))));
+        MatchScoreResponse result = matchingService.integrateSemanticSimilarity(jobId, cvId,
+                MatchScoreResponse.builder().overallScore(70)
+                        .breakdown(Map.of("provider", "deterministic", "fallback_used", false)).build());
+        assertThat(result.getOverallScore()).isEqualTo(74);
+        assertThat(result.getBreakdown()).containsEntry("scoring_mode", "hybrid")
+                .containsEntry("semantic_source", "deterministic_sha256_synthetic")
+                .containsEntry("embedding_compatible", true)
+                .containsEntry("embedding_source", "deterministic_sha256")
+                .containsEntry("embedding_fallback_used", false).containsEntry("fallback_used", false);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("incompatibleEmbeddings")
+    void incompatibleEmbeddingsNeverQueryCosine(EmbeddingProvenance cv, EmbeddingProvenance job) {
+        UUID jobId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
+        when(embeddingRepository.findProvenance("cv_version", cvId)).thenReturn(Optional.of(cv));
+        when(embeddingRepository.findProvenance("job", jobId)).thenReturn(Optional.of(job));
+        MatchScoreResponse result = matchingService.integrateSemanticSimilarity(jobId, cvId,
+                MatchScoreResponse.builder().overallScore(73).skillsScore(80).experienceScore(60)
+                        .breakdown(Map.of("provider", "openai", "fallback_used", true,
+                                "semantic_source", "external_embedding_provider", "cosine_distance", 0.2)).build());
+        assertThat(result.getOverallScore()).isEqualTo(73);
+        assertThat(result.getSkillsScore()).isEqualTo(80);
+        assertThat(result.getExperienceScore()).isEqualTo(60);
+        assertThat(result.getBreakdown()).containsEntry("scoring_mode", "rule_based_fallback")
+                .containsEntry("semantic_source", "unknown")
+                .containsEntry("embedding_compatible", false).containsEntry("semantic_score", null)
+                .containsEntry("semantic_similarity", null).containsEntry("cosine_distance", null)
+                .containsEntry("fallback_used", true);
+        verify(embeddingRepository, never()).calculateCosineDistance(anyString(), any(), anyString(), any());
+        verify(embeddingRepository, never()).findCompatibleSimilarity(anyString(), any(), anyString(), any());
+    }
+
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> incompatibleEmbeddings() {
+        EmbeddingProvenance external = externalProvenance();
+        EmbeddingProvenance fallback = syntheticProvenance(true);
+        EmbeddingProvenance partialNull = new EmbeddingProvenance("text-embedding-3-small", null, "openai", null, 1536, null);
+        return java.util.stream.Stream.of(
+                org.junit.jupiter.params.provider.Arguments.of(external, fallback),
+                org.junit.jupiter.params.provider.Arguments.of(fallback, external),
+                org.junit.jupiter.params.provider.Arguments.of(EmbeddingProvenance.unknown(), external),
+                org.junit.jupiter.params.provider.Arguments.of(external, EmbeddingProvenance.unknown()),
+                org.junit.jupiter.params.provider.Arguments.of(partialNull, external),
+                org.junit.jupiter.params.provider.Arguments.of(external, partialNull),
+                org.junit.jupiter.params.provider.Arguments.of(external, new EmbeddingProvenance(
+                        "text-embedding-3-large", external.source(), "openai", false, 1536, "openai:text-embedding-3-large")),
+                org.junit.jupiter.params.provider.Arguments.of(external, new EmbeddingProvenance(
+                        external.model(), external.source(), "openai", false, 768, external.vectorSpace())),
+                org.junit.jupiter.params.provider.Arguments.of(external, new EmbeddingProvenance(
+                        external.model(), external.source(), "openai", false, 1536, "other-vector-space")));
+    }
+
+    @Test
+    void scoringFallbackDoesNotMarkSuccessfulExternalEmbeddingsAsFallback() {
+        UUID jobId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
+        when(embeddingRepository.findCompatibleSimilarity("cv_version", cvId, "job", jobId))
+                .thenReturn(Optional.of(similarity(0.4, externalProvenance())));
+        MatchScoreResponse result = matchingService.integrateSemanticSimilarity(jobId, cvId,
+                MatchScoreResponse.builder().overallScore(70)
+                        .breakdown(Map.of("provider", "openai", "fallback_used", true)).build());
+        assertThat(result.getBreakdown()).containsEntry("scoring_mode", "hybrid")
+                .containsEntry("semantic_source", "external_embedding_provider")
+                .containsEntry("embedding_source", "external_model")
+                .containsEntry("fallback_used", true).containsEntry("embedding_fallback_used", false)
+                .containsEntry("embedding_model", "text-embedding-3-small");
+    }
+
+    @Test
+    void failedJobEmbeddingGenerationKeepsRuleScoreAndNeverQueriesCosine() {
+        UUID jobId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        com.matchajob.api.recruitment.model.Job job = mock(com.matchajob.api.recruitment.model.Job.class);
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(jobEmbeddingService.generateAndSaveJobEmbedding(job)).thenReturn(false);
+        when(embeddingRepository.findProvenance("job", jobId)).thenReturn(Optional.empty());
+        MatchScoreResponse result = matchingService.integrateSemanticSimilarity(jobId, cvId,
+                MatchScoreResponse.builder().overallScore(71).build());
+        assertThat(result.getOverallScore()).isEqualTo(71);
+        assertThat(result.getBreakdown()).containsEntry("scoring_mode", "rule_based_fallback")
+                .containsEntry("semantic_score", null);
+        verify(jobEmbeddingService).generateAndSaveJobEmbedding(job);
+        verify(embeddingRepository, never()).calculateCosineDistance(anyString(), any(), anyString(), any());
+        verify(embeddingRepository, never()).findCompatibleSimilarity(anyString(), any(), anyString(), any());
+    }
+
+    @Test
+    void usesExactScoredPairProvenanceAfterConcurrentReembedding() {
+        UUID jobId = UUID.randomUUID();
+        UUID cvId = UUID.randomUUID();
+        when(embeddingRepository.hasEmbedding("job", jobId)).thenReturn(true);
+        when(embeddingRepository.findCompatibleSimilarity("cv_version", cvId, "job", jobId))
+                .thenReturn(Optional.of(new EmbeddingRepository.CompatibleSimilarity(0.4,
+                        syntheticProvenance(false), syntheticProvenance(true))));
+        MatchScoreResponse result = matchingService.integrateSemanticSimilarity(jobId, cvId,
+                MatchScoreResponse.builder().overallScore(70)
+                        .breakdown(Map.of("fallback_used", false)).build());
+        assertThat(result.getOverallScore()).isEqualTo(74);
+        assertThat(result.getBreakdown()).containsEntry("embedding_fallback_used", true)
+                .containsEntry("semantic_source", "deterministic_sha256_synthetic")
+                .containsEntry("fallback_used", false);
+        assertThat(((Map<?, ?>) result.getBreakdown().get("job_embedding")).get("model"))
+                .isEqualTo("deterministic-sha256-1536d-v1-fallback");
+    }
+
+    private static EmbeddingRepository.CompatibleSimilarity similarity(double distance, EmbeddingProvenance p) {
+        return new EmbeddingRepository.CompatibleSimilarity(distance, p, p);
+    }
+
+    private static EmbeddingProvenance externalProvenance() {
+        return new EmbeddingProvenance("text-embedding-3-small", "external_model", "openai",
+                false, 1536, "openai:text-embedding-3-small:1536");
+    }
+
+    private static EmbeddingProvenance syntheticProvenance(boolean fallback) {
+        return new EmbeddingProvenance("deterministic-sha256-1536d-v1" + (fallback ? "-fallback" : ""),
+                "deterministic_sha256", "deterministic", fallback, 1536, "deterministic-sha256-1536d-v1");
     }
 }

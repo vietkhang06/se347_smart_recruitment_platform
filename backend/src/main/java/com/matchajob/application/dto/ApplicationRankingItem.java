@@ -26,7 +26,16 @@ public class ApplicationRankingItem {
     private String rationale;
     private Instant appliedAt;
     private String scoringMode;
+    private String scoringSource;
     private String provider;
     private Boolean fallbackUsed;
+    private String algorithmVersion;
     private String semanticSource;
+    private String embeddingSource;
+    private String embeddingModel;
+    private String embeddingProvider;
+    private Boolean embeddingFallbackUsed;
+    private Boolean embeddingCompatible;
+    private java.util.Map<String, Object> cvEmbedding;
+    private java.util.Map<String, Object> jobEmbedding;
 }

@@ -418,8 +418,9 @@ export default function RankingView({
                             <span className="badge bg-secondary bg-opacity-10 text-body" style={{ fontSize: "11px" }}>
                               {item.stage}
                             </span>
+                            {podiumProvenance.scoringLabel && <Badge bg={podiumProvenance.scoringBadgeVariant} text="dark" style={{ fontSize: "10px" }}>{podiumProvenance.scoringLabel}</Badge>}
                             {podiumProvenance.sourceLabel && (
-                              <Badge bg={podiumProvenance.isFallback ? "warning" : "info"} text="dark" style={{ fontSize: "10px" }}>
+                              <Badge bg={podiumProvenance.badgeVariant} text={podiumProvenance.badgeVariant === "secondary" ? undefined : "dark"} style={{ fontSize: "10px" }}>
                                 {podiumProvenance.sourceLabel}
                               </Badge>
                             )}
@@ -484,8 +485,9 @@ export default function RankingView({
                           <h6 className="fw-bold mb-0 text-truncate">{item.candidateName}</h6>
                           <div className="d-flex flex-wrap gap-1 mt-1">
                             <span className="badge bg-secondary bg-opacity-25 text-body small">{item.stage}</span>
+                            {provenance.scoringLabel && <Badge bg={provenance.scoringBadgeVariant} text="dark" style={{ fontSize: "10px" }}>{provenance.scoringLabel}</Badge>}
                             {provenance.sourceLabel && (
-                              <Badge bg={provenance.isFallback ? "warning" : "info"} text="dark" style={{ fontSize: "10px" }}>
+                              <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} style={{ fontSize: "10px" }}>
                                 {provenance.sourceLabel}
                               </Badge>
                             )}

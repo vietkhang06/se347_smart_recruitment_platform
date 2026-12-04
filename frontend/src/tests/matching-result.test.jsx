@@ -115,6 +115,15 @@ it("preserves an API score of zero and leaves an absent criterion unreported", a
   expect(screen.queryByRole("progressbar", { name: "Kinh nghiệm" })).toBeNull();
 });
 
+it.each(["hybrid", "rule_based_fallback"])("renders unknown embedding provenance with a neutral badge for %s", async scoringMode => {
+  api.getMatchingResult.mockResolvedValue({ ...completed, breakdown: { scoring_mode: scoringMode, semantic_source: "unknown", provider: "deterministic", fallback_used: true } });
+  render(<MatchingResultPanel applicationId={id} />);
+  const badge = await screen.findByText("Nguồn embedding: Không xác định");
+  expect(badge.classList.contains("bg-secondary")).toBe(true);
+  expect(screen.queryByText(/Dự phòng:/)).toBeNull();
+  expect(screen.getByText("Chấm điểm: Rule-based dự phòng").classList.contains("bg-warning")).toBe(true);
+});
+
 it("shows explicit fallback and hybrid provenance badges when reported in breakdown", async () => {
   api.getMatchingResult.mockResolvedValue({
     ...completed,
@@ -127,7 +136,8 @@ it("shows explicit fallback and hybrid provenance badges when reported in breakd
     }
   });
   const view = render(<MatchingResultPanel applicationId={id} />);
-  await screen.findByText("Dự phòng: Thuật toán rule-based (không có vector)");
+  await screen.findByText("Chấm điểm: Rule-based dự phòng");
+  expect(screen.queryByText(/không có vector/)).toBeNull();
   expect(screen.getByText("Provider: openai")).toBeTruthy();
   expect(screen.getByText("baseline-rule-v1.0.0")).toBeTruthy();
 

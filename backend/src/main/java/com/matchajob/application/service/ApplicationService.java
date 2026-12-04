@@ -336,9 +336,11 @@ public class ApplicationService {
             java.sql.Timestamp appliedTs = rs.getTimestamp("applied_at");
             Map<String, Object> breakdownMap = parseRankingBreakdown(rs);
             String scoringMode = stringOrNull(breakdownMap.get("scoring_mode"));
+            String scoringSource = stringOrNull(breakdownMap.get("scoring_source"));
             String provider = stringOrNull(breakdownMap.get("provider"));
             String semanticSource = stringOrNull(breakdownMap.get("semantic_source"));
             Boolean fallbackUsed = breakdownMap.get("fallback_used") instanceof Boolean b ? b : null;
+            String algorithmVersion = stringOrNull(breakdownMap.get("algorithm_version"));
 
             return ApplicationRankingItem.builder()
                     .ranking(rank.getAndIncrement())
@@ -352,9 +354,18 @@ public class ApplicationService {
                     .rationale(rs.getString("rationale"))
                     .appliedAt(appliedTs != null ? appliedTs.toInstant() : null)
                     .scoringMode(scoringMode)
+                    .scoringSource(scoringSource)
                     .provider(provider)
                     .fallbackUsed(fallbackUsed)
+                    .algorithmVersion(algorithmVersion)
                     .semanticSource(semanticSource)
+                    .embeddingSource(stringOrNull(breakdownMap.get("embedding_source")))
+                    .embeddingModel(stringOrNull(breakdownMap.get("embedding_model")))
+                    .embeddingProvider(stringOrNull(breakdownMap.get("embedding_provider")))
+                    .embeddingFallbackUsed(breakdownMap.get("embedding_fallback_used") instanceof Boolean b ? b : null)
+                    .embeddingCompatible(breakdownMap.get("embedding_compatible") instanceof Boolean b ? b : null)
+                    .cvEmbedding(embeddingMetadata(breakdownMap.get("cv_embedding")))
+                    .jobEmbedding(embeddingMetadata(breakdownMap.get("job_embedding")))
                     .build();
         }).list();
 
@@ -380,6 +391,15 @@ public class ApplicationService {
         } catch (Exception ignored) {
             return Map.of();
         }
+    }
+
+    private Map<String, Object> embeddingMetadata(Object value) {
+        if (!(value instanceof Map<?, ?> map)) return null;
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        map.forEach((key, entry) -> {
+            if (key instanceof String text) metadata.put(text, entry);
+        });
+        return metadata;
     }
 
     private String stringOrNull(Object value) {

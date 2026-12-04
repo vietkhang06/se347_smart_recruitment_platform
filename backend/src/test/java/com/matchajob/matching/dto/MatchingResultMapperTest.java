@@ -119,4 +119,22 @@ class MatchingResultMapperTest {
         assertThat(result.getMatchedSkills()).isEmpty();
         assertThat(result.getMissingSkills()).isEmpty();
     }
+
+    @Test
+    void jsonLiteralNullBreakdownDoesNotCrashFromEntity() {
+        MatchResult entity = MatchResult.builder()
+                .applicationId(UUID.randomUUID())
+                .jobId(UUID.randomUUID())
+                .cvVersionId(UUID.randomUUID())
+                .overallScore((short) 70)
+                .breakdown("null")
+                .createdAt(Instant.parse("2026-10-18T10:00:00Z"))
+                .build();
+
+        MatchingResultResponse result = mapper.fromEntity(entity);
+
+        assertThat(result.getBreakdown()).containsEntry("requiredSkills", List.of());
+        assertThat(result.getMatchedSkills()).isEmpty();
+        assertThat(result.getMissingSkills()).isEmpty();
+    }
 }

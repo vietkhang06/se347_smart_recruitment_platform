@@ -83,7 +83,7 @@
     "benchmark_script": "evaluation/run_final_benchmark.py"
   },
   "frozen_artifact_sha256": {
-    "ai-worker/app/schemas/ai.py": "505e79d067b6ab5b5cd3a3846fdaed5340a990b25ce8cf51dd346d354e19fe4f",
+    "ai-worker/app/schemas/ai.py": "46b7c3d47c0209fa8927c5d8df8b92811ffd57343bdc6931252c4e47dca31bc1",
     "evaluation/datasets/pilot_cv_jd_eval_dataset.json": "a58d24cb9bfb74a20bab4855b75033decc16586136c021cb8d8a974078ae67f9",
     "docs/contracts/schemas/ai-match-score-response.schema.json": "b80182adcad681caaa768055543a755fc0ce3f446dfefa89b45e046a58f140ec",
     "docs/contracts/schemas/matching-result.schema.json": "d429107bd56b876eb6130e2ba424be9e9f187cea8f6bf7965d8f03d40995a9fe",

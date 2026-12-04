@@ -95,7 +95,15 @@ class BatchRankingAndTieBreakTest {
             when(rs1.getInt("overall_score")).thenReturn(95);
             when(rs1.getTimestamp("applied_at")).thenReturn(java.sql.Timestamp.from(now.minusSeconds(100)));
             when(rs1.getString("breakdown")).thenReturn(
-                    "{\"scoring_mode\":\"hybrid\",\"provider\":\"deterministic\",\"fallback_used\":false,\"semantic_source\":\"deterministic_sha256_synthetic\"}"
+                    """
+                    {"scoring_mode":"hybrid","scoring_source":"deterministic_rule_engine","provider":"deterministic","fallback_used":false,"algorithm_version":"baseline-rule-v1.0.0",
+                     "semantic_source":"deterministic_sha256_synthetic",
+                     "embedding_source":"deterministic_sha256_synthetic",
+                     "embedding_model":"deterministic-sha256-1536d-v1","embedding_provider":"deterministic",
+                     "embedding_fallback_used":false,"embedding_compatible":true,
+                     "cv_embedding":{"model":"deterministic-sha256-1536d-v1","dimension":1536},
+                     "job_embedding":{"model":"deterministic-sha256-1536d-v1","dimension":1536}}
+                    """
             );
 
             // Row 2: Null score candidate
@@ -126,9 +134,20 @@ class BatchRankingAndTieBreakTest {
         assertThat(item1.getCandidateName()).isEqualTo("Alice");
         assertThat(item1.getOverallScore()).isEqualTo(95);
         assertThat(item1.getScoringMode()).isEqualTo("hybrid");
+        assertThat(item1.getScoringSource()).isEqualTo("deterministic_rule_engine");
         assertThat(item1.getProvider()).isEqualTo("deterministic");
         assertThat(item1.getFallbackUsed()).isFalse();
+        assertThat(item1.getAlgorithmVersion()).isEqualTo("baseline-rule-v1.0.0");
         assertThat(item1.getSemanticSource()).isEqualTo("deterministic_sha256_synthetic");
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(item1);
+        assertThat(json.path("embeddingSource").asText()).isEqualTo("deterministic_sha256_synthetic");
+        assertThat(json.path("embeddingModel").asText()).isEqualTo("deterministic-sha256-1536d-v1");
+        assertThat(json.path("embeddingProvider").asText()).isEqualTo("deterministic");
+        assertThat(json.path("embeddingFallbackUsed").isBoolean()).isTrue();
+        assertThat(json.path("embeddingFallbackUsed").asBoolean()).isFalse();
+        assertThat(json.path("embeddingCompatible").asBoolean()).isTrue();
+        assertThat(json.path("cvEmbedding").path("dimension").asInt()).isEqualTo(1536);
+        assertThat(json.path("jobEmbedding").path("dimension").asInt()).isEqualTo(1536);
 
         ApplicationRankingItem item2 = response.getItems().get(1);
         assertThat(item2.getRanking()).isEqualTo(2);

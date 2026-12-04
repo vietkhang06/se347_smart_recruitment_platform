@@ -22,10 +22,51 @@ class EmbeddingRepositoryTest {
     private EmbeddingRepository repository;
     private JdbcClient mockJdbcClient;
 
+    @Test
+    void savesProvenanceAndLegacyCallExplicitlyClearsIt() {
+        var statement = org.mockito.Mockito.mock(JdbcClient.StatementSpec.class,
+                org.mockito.Answers.RETURNS_SELF);
+        org.mockito.Mockito.when(mockJdbcClient.sql(org.mockito.ArgumentMatchers.anyString())).thenReturn(statement);
+        var p = new EmbeddingProvenance("m", "external_model", "openai", false, 1536, "space");
+        UUID id = UUID.randomUUID();
+        UUID entity = UUID.randomUUID();
+        var vector = Collections.nCopies(1536, 0.1f);
+        repository.saveEmbedding(id, "job", entity, 0, "text", vector, p);
+        org.mockito.Mockito.verify(statement).params(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("job"),
+                org.mockito.ArgumentMatchers.eq(entity), org.mockito.ArgumentMatchers.eq(0), org.mockito.ArgumentMatchers.eq("text"),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("m"), org.mockito.ArgumentMatchers.eq("external_model"),
+                org.mockito.ArgumentMatchers.eq("openai"), org.mockito.ArgumentMatchers.eq(false), org.mockito.ArgumentMatchers.eq(1536), org.mockito.ArgumentMatchers.eq("space"));
+        repository.saveEmbedding(id, "job", entity, 0, "text", vector);
+        org.mockito.Mockito.verify(statement).params(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("job"),
+                org.mockito.ArgumentMatchers.eq(entity), org.mockito.ArgumentMatchers.eq(0), org.mockito.ArgumentMatchers.eq("text"),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull());
+        org.mockito.Mockito.verify(mockJdbcClient, org.mockito.Mockito.times(2)).sql(org.mockito.ArgumentMatchers.contains("embedding_model = EXCLUDED.embedding_model"));
+    }
+
     @BeforeEach
     void setUp() {
         mockJdbcClient = mock(JdbcClient.class);
         repository = new EmbeddingRepository(mockJdbcClient);
+    }
+
+    @Test
+    void cosineQueryChecksProvenanceAtomically() {
+        var statement = mock(JdbcClient.StatementSpec.class, org.mockito.Answers.RETURNS_SELF);
+        var query = mock(JdbcClient.MappedQuerySpec.class);
+        org.mockito.Mockito.when(mockJdbcClient.sql(org.mockito.ArgumentMatchers.anyString())).thenReturn(statement);
+        org.mockito.Mockito.when(statement.query(org.mockito.ArgumentMatchers.any(org.springframework.jdbc.core.RowMapper.class))).thenReturn(query);
+        org.mockito.Mockito.when(query.optional()).thenReturn(java.util.Optional.empty());
+        repository.calculateCosineDistance("cv_version", UUID.randomUUID(), "job", UUID.randomUUID());
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(mockJdbcClient).sql(sql.capture());
+        assertThat(sql.getValue()).contains("e1.embedding_dimension = 1536", "vector_dims(e1.embedding)",
+                "vector_dims(e2.embedding)", "e1.embedding_source = e2.embedding_source",
+                "e1.embedding_provider = e2.embedding_provider", "e1.embedding_vector_space = e2.embedding_vector_space",
+                "e1.embedding_model = e2.embedding_model", "e1.embedding_fallback_used IS NOT NULL",
+                "deterministic-sha256-1536d-v1-fallback", "e1.embedding_model AS cv_model",
+                "e2.embedding_fallback_used AS job_fallback_used", "java-stub-sha256-sine-1536d-v1",
+                "e1.embedding_fallback_used = FALSE");
     }
 
     @Test

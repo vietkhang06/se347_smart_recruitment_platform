@@ -71,6 +71,10 @@ class EmbeddingsResponse(BaseModel):
     embeddings: List[List[float]]
     dimension: int = 1536
     model: str
+    source: Optional[str] = None
+    provider: Optional[str] = None
+    fallback_used: Optional[bool] = None
+    vector_space: Optional[str] = None
 
 
 class MatchScoreRequest(BaseModel):

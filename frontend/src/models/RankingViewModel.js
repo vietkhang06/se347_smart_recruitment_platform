@@ -22,6 +22,15 @@ export function createDefaultRankingItem() {
     scoringMode: null,
     provider: null,
     fallbackUsed: null,
-    semanticSource: null
+    semanticSource: null,
+    scoringSource: null,
+    embeddingSource: null,
+    embeddingModel: null,
+    embeddingProvider: null,
+    embeddingCompatible: null,
+    cvEmbedding: null,
+    jobEmbedding: null,
+    embeddingFallbackUsed: null,
+    algorithmVersion: null
   };
 }
