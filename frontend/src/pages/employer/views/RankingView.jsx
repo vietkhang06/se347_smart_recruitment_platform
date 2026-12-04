@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Card from "react-bootstrap/Card";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
@@ -102,6 +102,7 @@ export default function RankingView({
   const [stageFilter, setStageFilter] = useState("all");
   const [minScoreFilter, setMinScoreFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const rankingSeqRef = useRef(0);
 
   // Sync selectedJobId khi danh sách jobs thay đổi
   useEffect(() => {
@@ -111,20 +112,24 @@ export default function RankingView({
   }, [jobs, selectedJobId]);
 
   const loadRanking = useCallback(async (jobId) => {
+    const seq = ++rankingSeqRef.current;
     if (!jobId) {
       setRankingList([]);
+      setLoading(false);
       return;
     }
     setLoading(true);
     setError(null);
     try {
       const data = await applicationService.getJobRanking(jobId);
+      if (seq !== rankingSeqRef.current) return;
       setRankingList(Array.isArray(data) ? data : []);
     } catch (err) {
+      if (seq !== rankingSeqRef.current) return;
       setError(formatAuthHttpError(err) || "Không thể tải bảng xếp hạng AI cho vị trí này.");
       setRankingList([]);
     } finally {
-      setLoading(false);
+      if (seq === rankingSeqRef.current) setLoading(false);
     }
   }, []);
 
@@ -154,22 +159,40 @@ export default function RankingView({
     return matchName && matchStage && matchMinScore;
   });
 
+  const findMatchingCandidate = (rankingItem) => {
+    if (rankingItem.applicationId) {
+      return candidates.find(
+        (c) =>
+          String(c.applicationId) === String(rankingItem.applicationId) ||
+          String(c.id) === String(rankingItem.applicationId)
+      );
+    }
+    if (!rankingItem.candidateId || !selectedJobId) return undefined;
+    const matches = candidates.filter(
+      (c) =>
+        String(c.candidateId) === String(rankingItem.candidateId) &&
+        String(c.jobId || c.appliedJobId || "") === String(selectedJobId)
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+  };
+
   const handleOpenCandidateModal = (rankingItem) => {
     if (!onOpenCandidate) return;
-    const fullCandidate = candidates.find(
-      (c) =>
-        String(c.applicationId) === String(rankingItem.applicationId) ||
-        String(c.id) === String(rankingItem.applicationId) ||
-        String(c.candidateId) === String(rankingItem.candidateId)
-    );
+    const fullCandidate = findMatchingCandidate(rankingItem);
+    if (!rankingItem.applicationId && !fullCandidate) {
+      showToast("Không xác định được đúng hồ sơ ứng tuyển cho vị trí này.", "danger");
+      return;
+    }
     onOpenCandidate(
       fullCandidate || {
-        id: rankingItem.applicationId || rankingItem.candidateId,
-        applicationId: rankingItem.applicationId || "",
+        id: rankingItem.applicationId,
+        applicationId: rankingItem.applicationId,
         candidateId: rankingItem.candidateId || "",
         candidateName: rankingItem.candidateName,
         name: rankingItem.candidateName,
         stage: rankingItem.stage,
+        appliedJobId: selectedJobId,
+        jobId: selectedJobId,
         appliedJobTitle: currentJob?.title || "Vị trí tuyển dụng",
         matchScore: rankingItem.overallScore,
         match: rankingItem.overallScore,
@@ -183,12 +206,7 @@ export default function RankingView({
 
   const handleInviteCandidateAction = (rankingItem) => {
     if (!onInviteCandidate) return;
-    const fullCandidate = candidates.find(
-      (c) =>
-        String(c.applicationId) === String(rankingItem.applicationId) ||
-        String(c.id) === String(rankingItem.applicationId) ||
-        String(c.candidateId) === String(rankingItem.candidateId)
-    );
+    const fullCandidate = findMatchingCandidate(rankingItem);
     onInviteCandidate(
       fullCandidate || {
         id: rankingItem.applicationId || rankingItem.candidateId,
@@ -402,7 +420,7 @@ export default function RankingView({
                           <i className={`bi ${medal.icon} me-1`} />
                           {medal.label}
                         </span>
-                        <div className="fs-4 fw-bold text-success">{formatPercent(item.overallScore)}</div>
+                        <div className="fs-4 fw-bold text-success">{formatPercent(item.overallScore, 1, "—")}</div>
                       </div>
 
                       <div className="d-flex align-items-center gap-2 mb-2">
@@ -434,7 +452,7 @@ export default function RankingView({
 
                       <div className="d-flex justify-content-between align-items-center pt-2 border-top mt-auto">
                         <span className="small text-muted" style={{ fontSize: "11px" }}>
-                          Kỹ năng: <strong>{formatPercent(item.skillsScore)}</strong>
+                          Kỹ năng: <strong>{formatPercent(item.skillsScore, 1, "—")}</strong>
                         </span>
                         <Button
                           variant="link"
@@ -464,7 +482,13 @@ export default function RankingView({
             <div className="d-flex flex-column gap-3">
               {filteredRankings.map((item) => {
                 const medal = getMedalBadge(item.ranking);
-                const scoreVariant = item.overallScore >= 85 ? "success" : item.overallScore >= 70 ? "info" : "warning";
+                const scoreVariant = item.overallScore == null
+                  ? "secondary"
+                  : item.overallScore >= 85
+                  ? "success"
+                  : item.overallScore >= 70
+                  ? "info"
+                  : "warning";
                 const provenance = getMatchingProvenance(item);
 
                 return (
@@ -499,17 +523,17 @@ export default function RankingView({
                       <Col xs={12} sm={5} md={4}>
                         <div className="d-flex justify-content-between align-items-center mb-1">
                           <span className="small text-muted">Độ phù hợp tổng thể:</span>
-                          <span className="small fw-bold text-success">{formatPercent(item.overallScore)}</span>
+                          <span className="small fw-bold text-success">{formatPercent(item.overallScore, 1, "—")}</span>
                         </div>
                         <ProgressBar
-                          now={item.overallScore}
+                          now={item.overallScore ?? 0}
                           variant={scoreVariant}
                           style={{ height: "6px" }}
                           className="mb-2"
                         />
                         <div className="d-flex justify-content-between text-muted" style={{ fontSize: "11px" }}>
-                          <span>Kỹ năng: <strong className="text-body">{formatPercent(item.skillsScore)}</strong></span>
-                          <span>Kinh nghiệm: <strong className="text-body">{formatPercent(item.experienceScore)}</strong></span>
+                          <span>Kỹ năng: <strong className="text-body">{formatPercent(item.skillsScore, 1, "—")}</strong></span>
+                          <span>Kinh nghiệm: <strong className="text-body">{formatPercent(item.experienceScore, 1, "—")}</strong></span>
                         </div>
                       </Col>
 
