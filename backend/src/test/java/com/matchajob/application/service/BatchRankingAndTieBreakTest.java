@@ -181,17 +181,27 @@ class BatchRankingAndTieBreakTest {
             when(rsMalformed.getInt("overall_score")).thenReturn(50);
             when(rsMalformed.getString("breakdown")).thenReturn("{bad-json");
 
+            java.sql.ResultSet rsLiteralNull = mock(java.sql.ResultSet.class);
+            when(rsLiteralNull.getObject("application_id", UUID.class)).thenReturn(UUID.randomUUID());
+            when(rsLiteralNull.getObject("candidate_id", UUID.class)).thenReturn(UUID.randomUUID());
+            when(rsLiteralNull.getString("candidate_name")).thenReturn("LiteralNull");
+            when(rsLiteralNull.getString("stage")).thenReturn("new");
+            when(rsLiteralNull.getObject("overall_score")).thenReturn(40);
+            when(rsLiteralNull.getInt("overall_score")).thenReturn(40);
+            when(rsLiteralNull.getString("breakdown")).thenReturn("null");
+
             ApplicationRankingItem itemLegacy = mapper.mapRow(rsLegacy, 0);
             ApplicationRankingItem itemNull = mapper.mapRow(rsNull, 1);
             ApplicationRankingItem itemMalformed = mapper.mapRow(rsMalformed, 2);
+            ApplicationRankingItem itemLiteralNull = mapper.mapRow(rsLiteralNull, 3);
 
             JdbcClient.MappedQuerySpec<ApplicationRankingItem> querySpec = mock(JdbcClient.MappedQuerySpec.class);
-            when(querySpec.list()).thenReturn(List.of(itemLegacy, itemNull, itemMalformed));
+            when(querySpec.list()).thenReturn(List.of(itemLegacy, itemNull, itemMalformed, itemLiteralNull));
             return querySpec;
         });
 
         var response = applicationService.getJobRankings(jobId, null, null);
-        assertThat(response.getItems()).hasSize(3);
+        assertThat(response.getItems()).hasSize(4);
         for (ApplicationRankingItem item : response.getItems()) {
             assertThat(item.getScoringMode()).isNull();
             assertThat(item.getProvider()).isNull();

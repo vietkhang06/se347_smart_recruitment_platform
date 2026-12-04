@@ -12,12 +12,15 @@ export function getMatchingProvenance(source = {}) {
   const fallbackUsed = source.fallback_used ?? source.fallbackUsed ?? null;
   const semanticSource = source.semantic_source ?? source.semanticSource ?? null;
   const scoringSource = source.scoring_source ?? source.scoringSource ?? null;
+  const embeddingSource = source.embedding_source ?? source.embeddingSource ?? null;
+  const embeddingModel = source.embedding_model ?? source.embeddingModel ?? null;
+  const embeddingFallbackUsed = source.embedding_fallback_used ?? source.embeddingFallbackUsed ?? null;
   const algorithmVersion = source.algorithm_version ?? source.algorithmVersion ?? null;
 
   const isSyntheticSemantic =
-    provider === "deterministic" ||
     semanticSource === "deterministic_sha256_synthetic" ||
-    fallbackUsed === true;
+    embeddingSource === "deterministic_sha256_synthetic" ||
+    (typeof embeddingModel === "string" && embeddingModel.startsWith("deterministic-sha256-"));
 
   let isFallback = false;
   let sourceLabel = null;
@@ -29,8 +32,10 @@ export function getMatchingProvenance(source = {}) {
     isFallback = true;
     sourceLabel = "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)";
   } else if (scoringMode === "hybrid") {
-    isFallback = false;
-    sourceLabel = "Nguồn: Hybrid (Rule + Semantic)";
+    isFallback = embeddingFallbackUsed === true || semanticSource === "unknown" || !semanticSource;
+    sourceLabel = semanticSource === "unknown" || !semanticSource
+      ? "Nguồn embedding: Không xác định"
+      : (isFallback ? "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)" : "Nguồn: Hybrid (Rule + Semantic)");
   } else if (fallbackUsed === true) {
     isFallback = true;
     sourceLabel = "Dự phòng: Thuật toán rule-based";

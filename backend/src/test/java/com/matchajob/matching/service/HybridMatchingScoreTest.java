@@ -290,8 +290,8 @@ class HybridMatchingScoreTest {
     }
 
     @Test
-    @DisplayName("integrateSemanticSimilarity marks deterministic SHA-256 vectors via semantic_source while preserving worker fallback_used=false")
-    void integrateSemanticSimilarity_marksDeterministicVectorsWithoutOverwritingFallbackUsed() {
+    @DisplayName("integrateSemanticSimilarity does not infer embedding provenance from scoring provider")
+    void integrateSemanticSimilarity_keepsLegacyEmbeddingProvenanceUnknown() {
         UUID jobId = UUID.randomUUID();
         UUID cvId = UUID.randomUUID();
 
@@ -310,7 +310,8 @@ class HybridMatchingScoreTest {
 
         assertThat(hybrid.getBreakdown())
                 .containsEntry("scoring_mode", "hybrid")
-                .containsEntry("semantic_source", "deterministic_sha256_synthetic")
+                .containsEntry("semantic_source", "unknown")
+                .containsEntry("embedding_source", "unknown")
                 .containsEntry("fallback_used", false);
     }
 }

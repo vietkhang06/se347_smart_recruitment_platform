@@ -375,7 +375,8 @@ public class ApplicationService {
             if (raw == null || raw.isBlank()) {
                 return Map.of();
             }
-            return BREAKDOWN_MAPPER.readValue(raw, BREAKDOWN_MAP_TYPE);
+            Map<String, Object> parsed = BREAKDOWN_MAPPER.readValue(raw, BREAKDOWN_MAP_TYPE);
+            return parsed != null ? parsed : Map.of();
         } catch (Exception ignored) {
             return Map.of();
         }
