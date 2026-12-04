@@ -59,8 +59,8 @@ public class AiWorkerStub {
 
     /**
      * Simulates embedding generation. Returns deterministic vectors
-     * using SHA-256 seeded coordinate generation (same approach as
-     * the Python AI Worker's test provider).
+     * using Java-specific SHA-256 seeded sine coordinates. This algorithm differs
+     * from the Python provider and must use its own versioned vector space.
      */
     public EmbeddingsResponse generateEmbeddings(List<String> texts) {
         log.info("[AI Stub] Generating embeddings for {} text chunk(s)", texts.size());
@@ -73,7 +73,11 @@ public class AiWorkerStub {
         return EmbeddingsResponse.builder()
                 .embeddings(embeddings)
                 .dimension(1536)
-                .model("stub-deterministic")
+                .model("java-stub-sha256-sine-1536d-v1")
+                .source("java_stub")
+                .provider("java_stub")
+                .fallbackUsed(false)
+                .vectorSpace("java-stub-sha256-sine-1536d-v1")
                 .build();
     }
 

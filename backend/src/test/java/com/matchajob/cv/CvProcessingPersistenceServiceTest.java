@@ -78,10 +78,26 @@ class CvProcessingPersistenceServiceTest {
         verify(cvs).updateProcessingResult(eq(cv.getId()), eq("Synthetic CV"),
                 eq("{\"skills\":[\"Java\"]}"), any(Instant.class));
         verify(embeddings).saveEmbedding(any(UUID.class), eq("cv_version"), eq(cv.getId()),
-                eq(0), eq("Synthetic CV"), eq(vector));
+                eq(0), eq("Synthetic CV"), eq(vector), eq(com.matchajob.matching.repository.EmbeddingProvenance.unknown()));
         verify(jobService).markJobCompleted(lease.getId());
         verify(cvs, never()).findById(any());
         verify(cvs, never()).save(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"external", "deterministic", "fallback"})
+    void persistsActualWorkerProvenance(String mode) {
+        boolean external = "external".equals(mode);
+        boolean fallback = "fallback".equals(mode);
+        var response = EmbeddingsResponse.builder().embeddings(List.of(Collections.nCopies(1536, 0.1f)))
+                .dimension(1536).model(external ? "text-embedding-3-small" : "deterministic-sha256-1536d-v1" + (fallback ? "-fallback" : ""))
+                .source(external ? "external_model" : "deterministic_sha256")
+                .provider(external ? "openai" : "deterministic").fallbackUsed(fallback)
+                .vectorSpace(external ? "openai:text-embedding-3-small:1536" : "deterministic-sha256-1536d-v1").build();
+        when(cvs.updateProcessingResult(eq(cv.getId()), anyString(), anyString(), any())).thenReturn(1);
+        service.complete(cv.getId(), CVExtractResponse.builder().rawText("CV").parsedData(Map.of()).build(), response, lease);
+        verify(embeddings).saveEmbedding(any(), eq("cv_version"), eq(cv.getId()), eq(0), eq("CV"),
+                eq(response.getEmbeddings().get(0)), eq(response.provenance()));
     }
 
     @Test

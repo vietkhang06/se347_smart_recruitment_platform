@@ -4,14 +4,14 @@ import abc
 import hashlib
 import logging
 import math
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, cast
 
 import httpx
 
 logger = logging.getLogger(__name__)
 
 from app.core.config import get_settings
-from app.schemas.ai import MatchScoreRequest, MatchScoreResponse
+from app.schemas.ai import EmbeddingsResponse, MatchScoreRequest, MatchScoreResponse
 from app.services.normalizer import (
     canonicalize_skill,
     normalize_cv,
@@ -37,6 +37,11 @@ class AIProvider(abc.ABC):
     def generate_embeddings_with_model(self, texts: List[str]) -> Tuple[List[List[float]], str]:
         """Generate embeddings and return (vectors, active_model_identifier)."""
         return self.generate_embeddings(texts), DETERMINISTIC_EMBEDDING_MODEL
+
+    def generate_embeddings_with_provenance(self, texts: List[str]) -> EmbeddingsResponse:
+        vectors, model = self.generate_embeddings_with_model(texts)
+        return EmbeddingsResponse(embeddings=vectors, model=model,
+                                  dimension=len(vectors[0]) if vectors else 1536)
 
     @abc.abstractmethod
     def extract_entities(self, raw_text: str) -> Dict[str, Any]:
@@ -79,6 +84,12 @@ class DeterministicTestProvider(AIProvider):
 
     def generate_embeddings_with_model(self, texts: List[str]) -> Tuple[List[List[float]], str]:
         return self.generate_embeddings(texts), DETERMINISTIC_EMBEDDING_MODEL
+
+    def generate_embeddings_with_provenance(self, texts: List[str]) -> EmbeddingsResponse:
+        return EmbeddingsResponse(embeddings=self.generate_embeddings(texts),
+                                  dimension=self.dimension, model=DETERMINISTIC_EMBEDDING_MODEL,
+                                  source="deterministic_sha256", provider="deterministic",
+                                  fallback_used=False, vector_space=DETERMINISTIC_EMBEDDING_MODEL)
 
     def extract_entities(self, raw_text: str) -> Dict[str, Any]:
         """
@@ -181,6 +192,9 @@ class DeterministicTestProvider(AIProvider):
         # 6. Build consistent breakdown and explanation
         breakdown: Dict[str, Any] = {
             "algorithm_version": RULE_ALGORITHM_VERSION,
+            "provider": "deterministic",
+            "scoring_source": "deterministic_rule_engine",
+            "fallback_used": False,
             "required_skills": required_skills,
             "required_skills_matched": required_matched,
             "missing_skills": missing_skills,
@@ -284,6 +298,9 @@ class DeterministicTestProvider(AIProvider):
 class OpenAIProvider(AIProvider):
     """Production OpenAI provider with configurable fallback to deterministic provider on failure or when unconfigured."""
 
+    def generate_embeddings_with_provenance(self, texts: List[str]) -> EmbeddingsResponse:
+        return self._generate_embeddings_response(texts)
+
     def __init__(
         self,
         api_key: str,
@@ -313,12 +330,18 @@ class OpenAIProvider(AIProvider):
         return True
 
     def generate_embeddings_with_model(self, texts: List[str]) -> Tuple[List[List[float]], str]:
+        response = self._generate_embeddings_response(texts)
+        return response.embeddings, response.model
+
+    def _generate_embeddings_response(self, texts: List[str]) -> EmbeddingsResponse:
         if texts is None:
             raise ValueError("texts must not be None")
         if not texts:
-            return [], (self.embedding_model if self.api_key else DETERMINISTIC_EMBEDDING_MODEL)
+            if not self.api_key:
+                return self.fallback.generate_embeddings_with_provenance(texts)
+            return self._external_embeddings_response([], self.embedding_model)
         if not self.api_key:
-            return self.fallback.generate_embeddings(texts), DETERMINISTIC_EMBEDDING_MODEL
+            return self.fallback.generate_embeddings_with_provenance(texts)
 
         try:
             resp = httpx.post(
@@ -339,7 +362,10 @@ class OpenAIProvider(AIProvider):
                 data_items = result.get("data", []) if isinstance(result, dict) else []
                 embeddings = [item.get("embedding") for item in data_items if isinstance(item, dict)]
                 if self._is_valid_embeddings_batch(embeddings, len(texts)):
-                    return embeddings, self.embedding_model
+                    actual_model = result.get("model")
+                    if not isinstance(actual_model, str) or not actual_model.strip():
+                        actual_model = self.embedding_model
+                    return self._external_embeddings_response(cast(List[List[float]], embeddings), actual_model)
                 logger.warning(
                     "OpenAI embeddings returned invalid shape/values: count=%d, expected=%d",
                     len(embeddings), len(texts),
@@ -352,11 +378,18 @@ class OpenAIProvider(AIProvider):
 
         if self.allow_fallback:
             logger.warning("Falling back to deterministic SHA-256 embeddings (%s).", DETERMINISTIC_EMBEDDING_FALLBACK_MODEL)
-            return self.fallback.generate_embeddings(texts), DETERMINISTIC_EMBEDDING_FALLBACK_MODEL
+            return self.fallback.generate_embeddings_with_provenance(texts).model_copy(update={
+                "model": DETERMINISTIC_EMBEDDING_FALLBACK_MODEL, "fallback_used": True,
+            })
 
         raise RuntimeError(
             "Upstream OpenAI embeddings unavailable and fallback is disabled to prevent vector-space mixing."
         )
+
+    def _external_embeddings_response(self, vectors: List[List[float]], model: str) -> EmbeddingsResponse:
+        return EmbeddingsResponse(embeddings=vectors, dimension=self.dimension, model=model,
+                                  source="external_model", provider="openai", fallback_used=False,
+                                  vector_space=f"openai:{model}:{self.dimension}")
 
     def generate_embeddings(self, texts: List[str]) -> List[List[float]]:
         vectors, _ = self.generate_embeddings_with_model(texts)
@@ -366,7 +399,28 @@ class OpenAIProvider(AIProvider):
         return self.fallback.extract_entities(raw_text)
 
     def calculate_match(self, request: MatchScoreRequest) -> MatchScoreResponse:
-        return self.fallback.calculate_match(request)
+        result = self.fallback.calculate_match(request)
+        fallback_reason = (
+            "missing_api_key_using_frozen_rule_engine"
+            if not self.api_key
+            else "external_llm_scoring_not_enabled_using_frozen_rule_engine"
+        )
+        logger.warning(
+            "OpenAIProvider calculate_match falling back to frozen deterministic rule engine (%s).",
+            fallback_reason,
+        )
+        breakdown = dict(result.breakdown or {})
+        breakdown["provider"] = "openai"
+        breakdown["scoring_source"] = "deterministic_rule_fallback"
+        breakdown["fallback_used"] = True
+        breakdown["fallback_reason"] = fallback_reason
+        return MatchScoreResponse(
+            overall_score=result.overall_score,
+            skills_score=result.skills_score,
+            experience_score=result.experience_score,
+            breakdown=breakdown,
+            rationale=result.rationale,
+        )
 
 
 def get_ai_provider() -> AIProvider:

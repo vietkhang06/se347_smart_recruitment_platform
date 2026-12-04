@@ -1,0 +1,54 @@
+{
+  "badges": [
+    {
+      "text": "Hoàn tất",
+      "classes": "badge bg-success"
+    },
+    {
+      "text": "Nguồn embedding: Không xác định",
+      "classes": "text-wrap text-start badge bg-secondary"
+    },
+    {
+      "text": "Chấm điểm: Rule-based dự phòng",
+      "classes": "badge text-dark bg-warning"
+    },
+    {
+      "text": "Provider: deterministic",
+      "classes": "badge bg-secondary"
+    },
+    {
+      "text": "baseline-rule-v1.0.0",
+      "classes": "border badge text-dark bg-light"
+    },
+    {
+      "text": "AWS",
+      "classes": "text-wrap text-break text-start badge bg-success"
+    },
+    {
+      "text": "Docker",
+      "classes": "text-wrap text-break text-start badge bg-success"
+    },
+    {
+      "text": "Java",
+      "classes": "text-wrap text-break text-start badge bg-success"
+    },
+    {
+      "text": "Kubernetes",
+      "classes": "text-wrap text-break text-start badge bg-success"
+    },
+    {
+      "text": "PostgreSQL",
+      "classes": "text-wrap text-break text-start badge bg-success"
+    },
+    {
+      "text": "Spring Boot",
+      "classes": "text-wrap text-break text-start badge bg-success"
+    },
+    {
+      "text": "6de915db-1b3b-42e1-a585-6a8dcf36e257.pdf",
+      "classes": "badge bg-white text-success border"
+    }
+  ],
+  "text": "P6\np608-legacy-101a9f7e\nSenior Java Backend Developer d2d11742 · Chưa cập nhật\nGiai đoạn:\nMới\nMức độ phù hợp CV với tin tuyển dụng\nHoàn tất\nNguồn embedding: Không xác định\nChấm điểm: Rule-based dự phòng\nProvider: deterministic\nbaseline-rule-v1.0.0\nĐiểm tổng\n100/100\nĐiểm theo tiêu chí\nKỹ năng\n100/100\nKinh nghiệm\n100/100\nKỹ năng đạt (6)\nAWS\nDocker\nJava\nKubernetes\nPostgreSQL\nSpring Boot\nKỹ năng còn thiếu (0)\nKhông có mục được báo cáo.\nGiải thích kết quả\n\nCandidate matches all 6 required skill(s) with 4 of 4 required year(s) of experience.\n\nXem dữ liệu chi tiết từ API\nĐánh giá lúc 19:12:18 4/12/2026\nTải lại trạng thái\nSenior Java Backend Developer d2d11742 · Ngày nộp: 04/12/2026\n6de915db-1b3b-42e1-a585-6a8dcf36e257.pdf\nEmail\np608-legacy-101a9f7e@example.test\nĐiện thoại\nChưa cập nhật\nĐịa điểm\nTP. Hồ Chí Minh\nHọc vấn\nCử nhân\nKỹ năng chuyên môn\nChưa cập nhật\nLỊCH SỬ TRẠNG THÁI ỨNG TUYỂN\nMới → new(Application submitted)\n4/12/2026\nXem tệp CV\nTừ chối\nMời phỏng vấn\nĐóng",
+  "consoleErrors": []
+}

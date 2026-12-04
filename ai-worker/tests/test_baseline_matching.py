@@ -309,3 +309,16 @@ def test_scenario_7_normal_case_both_criteria_evaluable_60_40(provider):
     assert res.breakdown["candidate_experience_years"] == 2
     assert res.breakdown["required_experience_years"] == 4
     assert "Candidate matches 2 of 4 required skill(s) with 2 of 4 required year(s) of experience" in res.rationale
+
+
+def test_deterministic_provider_exposes_scoring_provenance(provider):
+    """DeterministicTestProvider must explicitly report its provider and non-fallback source."""
+    request = MatchScoreRequest(
+        job_title="Backend Developer",
+        job_requirements="Java, Spring Boot",
+        cv_text="Java and Spring Boot engineer.",
+    )
+    res = provider.calculate_match(request)
+    assert res.breakdown["provider"] == "deterministic"
+    assert res.breakdown["scoring_source"] == "deterministic_rule_engine"
+    assert res.breakdown["fallback_used"] is False

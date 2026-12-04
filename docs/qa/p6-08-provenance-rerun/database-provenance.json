@@ -1,0 +1,46 @@
+[
+  {
+    "entity_type": "cv_version",
+    "entity_id": "37c00948-4edd-4be3-8c47-fc2d2cab7eb2",
+    "embedding_model": "deterministic-sha256-1536d-v1",
+    "embedding_source": "deterministic_sha256",
+    "embedding_provider": "deterministic",
+    "embedding_fallback_used": false,
+    "embedding_dimension": 1536,
+    "embedding_vector_space": "deterministic-sha256-1536d-v1",
+    "actual_dimension": 1536
+  },
+  {
+    "entity_type": "cv_version",
+    "entity_id": "9470ac8f-50dd-4b06-917d-6e14e3a4fcda",
+    "embedding_model": "deterministic-sha256-1536d-v1",
+    "embedding_source": "deterministic_sha256",
+    "embedding_provider": "deterministic",
+    "embedding_fallback_used": false,
+    "embedding_dimension": 1536,
+    "embedding_vector_space": "deterministic-sha256-1536d-v1",
+    "actual_dimension": 1536
+  },
+  {
+    "entity_type": "cv_version",
+    "entity_id": "da00507e-f58d-4816-bf68-6a12e78af900",
+    "embedding_model": "deterministic-sha256-1536d-v1",
+    "embedding_source": "deterministic_sha256",
+    "embedding_provider": "deterministic",
+    "embedding_fallback_used": false,
+    "embedding_dimension": 1536,
+    "embedding_vector_space": "deterministic-sha256-1536d-v1",
+    "actual_dimension": 1536
+  },
+  {
+    "entity_type": "job",
+    "entity_id": "3fb373bc-306c-463e-9a13-fe7a0ccf8ec8",
+    "embedding_model": "deterministic-sha256-1536d-v1",
+    "embedding_source": "deterministic_sha256",
+    "embedding_provider": "deterministic",
+    "embedding_fallback_used": false,
+    "embedding_dimension": 1536,
+    "embedding_vector_space": "deterministic-sha256-1536d-v1",
+    "actual_dimension": 1536
+  }
+]

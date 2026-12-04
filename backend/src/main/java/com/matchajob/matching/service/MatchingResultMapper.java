@@ -129,7 +129,8 @@ public class MatchingResultMapper {
     private Map<String, Object> readBreakdown(String json) {
         if (json == null || json.isBlank()) return new LinkedHashMap<>();
         try {
-            return objectMapper.readValue(json, MAP_TYPE);
+            Map<String, Object> parsed = objectMapper.readValue(json, MAP_TYPE);
+            return parsed != null ? parsed : new LinkedHashMap<>();
         } catch (Exception ex) {
             // Preserve a valid public response even if legacy rows contain malformed JSON.
             return new LinkedHashMap<>();

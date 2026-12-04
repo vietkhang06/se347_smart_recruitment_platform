@@ -11,6 +11,7 @@ import ProgressBar from "react-bootstrap/ProgressBar";
 import { applicationService } from "../../../services";
 import { formatAuthHttpError } from "../../../services/authPolicy";
 import { formatNumber, formatPercent } from "../../../utils/formatUtils";
+import { getMatchingProvenance } from "../../../utils/matchingProvenance";
 import { useToast } from "../../../context/ToastContext";
 import MatchaSelect from "../../../components/common/MatchaSelect";
 
@@ -410,6 +411,7 @@ export default function RankingView({
             <Row className="g-3 mb-4">
               {filteredRankings.slice(0, 3).map((item) => {
                 const medal = getMedalBadge(item.ranking);
+                const podiumProvenance = getMatchingProvenance(item);
                 return (
                   <Col md={4} key={item.applicationId || item.candidateId}>
                     <Card className="matcha-card p-3 border-0 shadow-sm h-100 position-relative overflow-hidden">
@@ -430,9 +432,17 @@ export default function RankingView({
                         </div>
                         <div className="overflow-hidden">
                           <strong className="d-block text-truncate small">{item.candidateName}</strong>
-                          <span className="badge bg-secondary bg-opacity-10 text-body" style={{ fontSize: "11px" }}>
-                            {item.stage}
-                          </span>
+                          <div className="d-flex flex-wrap gap-1 mt-1">
+                            <span className="badge bg-secondary bg-opacity-10 text-body" style={{ fontSize: "11px" }}>
+                              {item.stage}
+                            </span>
+                            {podiumProvenance.scoringLabel && <Badge bg={podiumProvenance.scoringBadgeVariant} text="dark" style={{ fontSize: "10px" }}>{podiumProvenance.scoringLabel}</Badge>}
+                            {podiumProvenance.sourceLabel && (
+                              <Badge bg={podiumProvenance.badgeVariant} text={podiumProvenance.badgeVariant === "secondary" ? undefined : "dark"} style={{ fontSize: "10px" }}>
+                                {podiumProvenance.sourceLabel}
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -479,6 +489,7 @@ export default function RankingView({
                   : item.overallScore >= 70
                   ? "info"
                   : "warning";
+                const provenance = getMatchingProvenance(item);
 
                 return (
                   <div
@@ -496,7 +507,15 @@ export default function RankingView({
                         </div>
                         <div className="overflow-hidden">
                           <h6 className="fw-bold mb-0 text-truncate">{item.candidateName}</h6>
-                          <span className="badge bg-secondary bg-opacity-25 text-body small mt-1">{item.stage}</span>
+                          <div className="d-flex flex-wrap gap-1 mt-1">
+                            <span className="badge bg-secondary bg-opacity-25 text-body small">{item.stage}</span>
+                            {provenance.scoringLabel && <Badge bg={provenance.scoringBadgeVariant} text="dark" style={{ fontSize: "10px" }}>{provenance.scoringLabel}</Badge>}
+                            {provenance.sourceLabel && (
+                              <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} style={{ fontSize: "10px" }}>
+                                {provenance.sourceLabel}
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </Col>
 

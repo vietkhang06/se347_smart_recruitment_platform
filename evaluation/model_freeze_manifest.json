@@ -28,7 +28,10 @@
     "max_file_size_bytes": 10485760,
     "max_pdf_pages": 20,
     "max_characters": 500000,
-    "supported_extensions": [".pdf", ".docx"]
+    "supported_extensions": [
+      ".pdf",
+      ".docx"
+    ]
   },
   "normalization_taxonomy": {
     "canonical_skill_entries": 116,
@@ -49,17 +52,17 @@
   },
   "scoring_weights": {
     "rule_internal": {
-      "skills_weight": 0.60,
-      "experience_weight": 0.40,
+      "skills_weight": 0.6,
+      "experience_weight": 0.4,
       "experience_gating_policy": "zero_matched_skills_gates_experience_to_zero"
     },
     "hybrid_demo_default": {
-      "rule_weight": 0.60,
-      "semantic_weight": 0.40
+      "rule_weight": 0.6,
+      "semantic_weight": 0.4
     },
     "rule_only_baseline_fallback": {
-      "rule_weight": 1.00,
-      "semantic_weight": 0.00
+      "rule_weight": 1.0,
+      "semantic_weight": 0.0
     }
   },
   "decision_thresholds": {
@@ -80,15 +83,15 @@
     "benchmark_script": "evaluation/run_final_benchmark.py"
   },
   "frozen_artifact_sha256": {
-    "ai-worker/app/schemas/ai.py": "070102869d201606216e0567255ae2e720c6b1471a1288f6be6f3ea544ec1b33",
+    "ai-worker/app/schemas/ai.py": "46b7c3d47c0209fa8927c5d8df8b92811ffd57343bdc6931252c4e47dca31bc1",
     "evaluation/datasets/pilot_cv_jd_eval_dataset.json": "a58d24cb9bfb74a20bab4855b75033decc16586136c021cb8d8a974078ae67f9",
-    "docs/contracts/schemas/ai-match-score-response.schema.json": "5cf2f8f78a20677c3c256a3532016196c0cbf03f10117cf094375f98c1621696",
-    "docs/contracts/schemas/matching-result.schema.json": "e0c58c44b120b44991bf0b958a3c5bf3dd2390b1be01cf61ad4008e16d015822",
-    "docs/contracts/fixtures/ai-match-score-request.json": "60916e3e865cbaa6c8ca8d7ebc16f47a6b46eb3ad59ebf470cf87dec6fae72b5",
-    "docs/contracts/fixtures/ai-match-score-response.json": "9c43563437044023de64fbba694a5e6aa32e17454d079ae65ba9ab15b4b513f7",
-    "docs/contracts/fixtures/ai-cv-extract-response.json": "af606f378b7be31d2fabe4029b7523b6016cc6febc6ea374e7b619e9175b6b36",
-    "ai-worker/requirements.txt": "768f9d1f6fcc7124363340dc198e3d8d02b88393595d04cc6e99d2945cddd7c1",
-    "evaluation/results/expected_benchmark_snapshot.json": "c8acb0ea9ded3d844aec0ca160dbf3505c7a1997428601dd2083cacc1405faef",
+    "docs/contracts/schemas/ai-match-score-response.schema.json": "b80182adcad681caaa768055543a755fc0ce3f446dfefa89b45e046a58f140ec",
+    "docs/contracts/schemas/matching-result.schema.json": "d429107bd56b876eb6130e2ba424be9e9f187cea8f6bf7965d8f03d40995a9fe",
+    "docs/contracts/fixtures/ai-match-score-request.json": "e8c23786013abb17449f75c0c03834ff99dbb7fc812035cfac5add7d8a1b6ebe",
+    "docs/contracts/fixtures/ai-match-score-response.json": "728c9c17cb0b8b67a5878eaa24c89e14dbad716b5c399cbd5a4a7b4fb9763f6e",
+    "docs/contracts/fixtures/ai-cv-extract-response.json": "fcc90ba4db02e0183a93589afc9b1d7321d1e41fe3e2c1b055dcee992c40d1e1",
+    "ai-worker/requirements.txt": "d2975723d7200b481e7946f3fb9cdf61293f7c31c1dcb392a48d6d9dda9a38b2",
+    "evaluation/results/expected_benchmark_snapshot.json": "a455af2243bdfe8cc06722fbdaca88bdd26bd4d590868c60682ba5b5f34605d9",
     "ai-worker/tests/fixtures/corrupt.docx": "df2c424c141dafba235665a64fb8526ea8d100496dd0b1ce58f984443ff1e77b",
     "ai-worker/tests/fixtures/corrupt.pdf": "4ce5e520e0df64431cef38498f21b6684176eabdb0881f4319043cf3d87282d1",
     "ai-worker/tests/fixtures/cv_en_backend.docx": "4ff0a65c414cde7d00d87a3e81d2721dbc0017109b902bd3bbb05e5f6b3de2cf",
@@ -97,9 +100,9 @@
     "ai-worker/tests/fixtures/cv_minimal.pdf": "e5aae6e6c35859b8365d081a1edd718521bc357d6dc7d8bf18e0402c0b714de8",
     "ai-worker/tests/fixtures/cv_unrelated.docx": "bbc96735e3ec14897cb3e54850c8a352e107bd62ab3754c678c804a016e92a07",
     "ai-worker/tests/fixtures/cv_vi_backend.docx": "ba2c535bb3cf60f17f8cdb83bc35a976a1b4458ab1f0c0cac85770520172d2f0",
-    "ai-worker/tests/fixtures/jd_en_backend.json": "9d27d4855da72dd91cd51f3c8828d2ffa35c978fd0771037b31c6f2b5371e6d8",
+    "ai-worker/tests/fixtures/jd_en_backend.json": "03426ae85a4b395748057b3f709dff2db593ab52a296cc65823a407bc3329798",
     "ai-worker/tests/fixtures/jd_en_freeform.txt": "180fe093b6391d75bf610d8e43273d69ab1bb96394d98892b77a0102c6000d21",
-    "ai-worker/tests/fixtures/jd_vi_backend.json": "ab9fa2a76849e6af0133181f395e1cc1b2eeb52e898d34362836c00436261d8c",
+    "ai-worker/tests/fixtures/jd_vi_backend.json": "087f3f1635f72108b73258f3cdd22dc55104c8abc45d96f34b78706255329170",
     "ai-worker/tests/fixtures/jd_vi_freeform.txt": "de45d96af2db1da5fbec2dde2f19a0e678f7a093f0442541e2ee16a7a9be3871",
     "ai-worker/tests/fixtures/unsupported.txt": "9a3917cff11d457b0fd57a5400f157084daf9b3e01dd547fd715bcfd095e79e7"
   }
