@@ -3,6 +3,10 @@
   "skills_score": 82,
   "experience_score": 72,
   "breakdown": {
+    "algorithm_version": "baseline-rule-v1.0.0",
+    "provider": "deterministic",
+    "scoring_source": "deterministic_rule_engine",
+    "fallback_used": false,
     "required_skills_matched": [
       "Java",
       "Spring Boot"

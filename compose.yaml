@@ -11,7 +11,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/01-init-test-db.sh:/docker-entrypoint-initdb.d/01-init-test-db.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-matchajob_user} -d ${POSTGRES_DB:-matchajob_db}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-matchajob_user} -d ${POSTGRES_DB:-matchajob_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -43,9 +43,9 @@ services:
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 6
-      start_period: 20s
+      start_period: 60s
     deploy:
       resources:
         limits:
@@ -95,11 +95,11 @@ services:
       ai-worker:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/actuator/health/readiness"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${BACKEND_CONTAINER_PORT}/api/actuator/health/readiness"]
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 60s
+      start_period: 180s
     deploy:
       resources:
         limits:

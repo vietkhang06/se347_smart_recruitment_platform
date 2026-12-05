@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Col, Row } from "react-bootstrap";
 import { apiApplicationService } from "../../services/api/apiApplicationService";
 import { IS_API } from "../../services/dataMode";
+import { getMatchingProvenance } from "../../utils/matchingProvenance";
 const POLL_INTERVAL_MS = 3000;
 const MAX_POLLS = 40;
 const statuses = {
@@ -105,6 +106,7 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
   const canRun = result?.retryable && ["PENDING", "NOT_STARTED"].includes(result.status) && !current.refreshRequired && !current.error;
   const status = statuses[result?.status];
   const accessError = accessErrors[current.error?.status];
+  const provenance = result?.status === "COMPLETED" && !current.error ? getMatchingProvenance(result.breakdown || {}) : null;
   const criteria = result?.status === "COMPLETED" ? {
     ...(result.skillsScore !== null ? { skills: result.skillsScore } : {}),
     ...(result.experienceScore !== null ? { experience: result.experienceScore } : {}),
@@ -132,6 +134,18 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
 
       {result?.status === "COMPLETED" && !current.error && (
         <>
+          {(provenance?.sourceLabel || provenance?.provider || provenance?.algorithmVersion) && (
+            <div className="d-flex flex-wrap align-items-center gap-2 mb-3" data-testid="matching-provenance">
+              {provenance.sourceLabel && (
+                <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} className="text-wrap text-start">
+                  {provenance.sourceLabel}
+                </Badge>
+              )}
+              {provenance.scoringLabel && <Badge bg={provenance.scoringBadgeVariant} text="dark">{provenance.scoringLabel}</Badge>}
+              {provenance.provider && <Badge bg="secondary">Provider: {provenance.provider}</Badge>}
+              {provenance.algorithmVersion && <Badge bg="light" text="dark" className="border">{provenance.algorithmVersion}</Badge>}
+            </div>
+          )}
           <div className="p-3 mb-3 rounded bg-surface-2">
             <small>Điểm tổng</small>
             <strong className="d-block fs-3">{scoreText(result.overallScore)}</strong>

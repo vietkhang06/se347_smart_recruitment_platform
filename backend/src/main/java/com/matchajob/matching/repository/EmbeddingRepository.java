@@ -21,6 +21,11 @@ public class EmbeddingRepository {
     }
 
     public void saveEmbedding(UUID id, String entityType, UUID entityId, int chunkIndex, String chunkText, List<Float> embedding) {
+        saveEmbedding(id, entityType, entityId, chunkIndex, chunkText, embedding, EmbeddingProvenance.unknown());
+    }
+
+    public void saveEmbedding(UUID id, String entityType, UUID entityId, int chunkIndex, String chunkText,
+                              List<Float> embedding, EmbeddingProvenance provenance) {
         validateEntityType(entityType);
         if (embedding == null || embedding.size() != VECTOR_DIMENSION) {
             int size = embedding == null ? 0 : embedding.size();
@@ -28,14 +33,40 @@ public class EmbeddingRepository {
         }
         String vectorString = "[" + embedding.stream().map(String::valueOf).collect(Collectors.joining(",")) + "]";
 
+        EmbeddingProvenance p = provenance == null ? EmbeddingProvenance.unknown() : provenance;
+        if (p.dimension() != null && p.dimension() != embedding.size()) {
+            throw new IllegalArgumentException("Provenance dimension does not match embedding dimension");
+        }
         jdbcClient.sql("""
-            INSERT INTO embeddings (id, entity_type, entity_id, chunk_index, chunk_text, embedding, created_at)
-            VALUES (?, ?, ?, ?, ?, ?::vector, now())
+            INSERT INTO embeddings (id, entity_type, entity_id, chunk_index, chunk_text, embedding, created_at,
+                embedding_model, embedding_source, embedding_provider, embedding_fallback_used,
+                embedding_dimension, embedding_vector_space)
+            VALUES (?, ?, ?, ?, ?, ?::vector, now(), ?, ?, ?, ?, ?, ?)
             ON CONFLICT (entity_type, entity_id, chunk_index)
-            DO UPDATE SET chunk_text = EXCLUDED.chunk_text, embedding = EXCLUDED.embedding
+            DO UPDATE SET chunk_text = EXCLUDED.chunk_text, embedding = EXCLUDED.embedding,
+                embedding_model = EXCLUDED.embedding_model, embedding_source = EXCLUDED.embedding_source,
+                embedding_provider = EXCLUDED.embedding_provider, embedding_fallback_used = EXCLUDED.embedding_fallback_used,
+                embedding_dimension = EXCLUDED.embedding_dimension, embedding_vector_space = EXCLUDED.embedding_vector_space
             """)
-            .params(id, entityType, entityId, chunkIndex, chunkText, vectorString)
+            .params(id, entityType, entityId, chunkIndex, chunkText, vectorString,
+                    p.model(), p.source(), p.provider(), p.fallbackUsed(), p.dimension(), p.vectorSpace())
             .update();
+    }
+
+    public Optional<EmbeddingProvenance> findProvenance(String entityType, UUID entityId) {
+        validateEntityType(entityType);
+        return jdbcClient.sql("""
+            SELECT embedding_model, embedding_source, embedding_provider, embedding_fallback_used,
+                   embedding_dimension, embedding_vector_space
+            FROM embeddings WHERE entity_type = ? AND entity_id = ?
+            ORDER BY chunk_index ASC LIMIT 1
+            """)
+            .params(entityType, entityId)
+            .query((rs, rowNum) -> new EmbeddingProvenance(rs.getString("embedding_model"),
+                    rs.getString("embedding_source"), rs.getString("embedding_provider"),
+                    rs.getObject("embedding_fallback_used", Boolean.class),
+                    rs.getObject("embedding_dimension", Integer.class), rs.getString("embedding_vector_space")))
+            .optional();
     }
 
     public boolean hasEmbedding(String entityType, UUID entityId) {
@@ -66,19 +97,62 @@ public class EmbeddingRepository {
     }
 
     public Optional<Double> calculateCosineDistance(String entityType1, UUID entityId1, String entityType2, UUID entityId2) {
+        return findCompatibleSimilarity(entityType1, entityId1, entityType2, entityId2)
+                .map(CompatibleSimilarity::distance);
+    }
+
+    public record CompatibleSimilarity(double distance, EmbeddingProvenance cvProvenance,
+                                       EmbeddingProvenance jobProvenance) {}
+
+    /** Distance and the exact generators of the selected pair come from one database snapshot. */
+    public Optional<CompatibleSimilarity> findCompatibleSimilarity(String entityType1, UUID entityId1,
+                                                                  String entityType2, UUID entityId2) {
         validateEntityType(entityType1);
         validateEntityType(entityType2);
         return jdbcClient.sql("""
-            SELECT (e1.embedding <=> e2.embedding) AS distance
+            SELECT (e1.embedding <=> e2.embedding) AS distance,
+                   e1.embedding_model AS cv_model, e1.embedding_source AS cv_source,
+                   e1.embedding_provider AS cv_provider, e1.embedding_fallback_used AS cv_fallback_used,
+                   e1.embedding_dimension AS cv_dimension, e1.embedding_vector_space AS cv_vector_space,
+                   e2.embedding_model AS job_model, e2.embedding_source AS job_source,
+                   e2.embedding_provider AS job_provider, e2.embedding_fallback_used AS job_fallback_used,
+                   e2.embedding_dimension AS job_dimension, e2.embedding_vector_space AS job_vector_space
             FROM embeddings e1
             CROSS JOIN embeddings e2
             WHERE e1.entity_type = ? AND e1.entity_id = ?
               AND e2.entity_type = ? AND e2.entity_id = ?
+              AND e1.embedding_dimension = 1536 AND e2.embedding_dimension = e1.embedding_dimension
+              AND e1.embedding_dimension = vector_dims(e1.embedding)
+              AND e2.embedding_dimension = vector_dims(e2.embedding)
+              AND e1.embedding_source = e2.embedding_source
+              AND e1.embedding_provider = e2.embedding_provider
+              AND ((e1.embedding_source = 'external_model' AND e1.embedding_provider = 'openai')
+                   OR (e1.embedding_source = 'deterministic_sha256' AND e1.embedding_provider = 'deterministic')
+                   OR (e1.embedding_source = 'java_stub' AND e1.embedding_provider = 'java_stub'
+                       AND e1.embedding_model = 'java-stub-sha256-sine-1536d-v1'
+                       AND e1.embedding_vector_space = 'java-stub-sha256-sine-1536d-v1'
+                       AND e1.embedding_fallback_used = FALSE))
+              AND e1.embedding_fallback_used IS NOT NULL AND e2.embedding_fallback_used IS NOT NULL
+              AND e1.embedding_vector_space = e2.embedding_vector_space
+              AND trim(e1.embedding_vector_space) <> '' AND lower(e1.embedding_vector_space) <> 'unknown'
+              AND trim(e1.embedding_model) <> '' AND lower(e1.embedding_model) <> 'unknown'
+              AND trim(e2.embedding_model) <> '' AND lower(e2.embedding_model) <> 'unknown'
+              AND (e1.embedding_model = e2.embedding_model
+                   OR (e1.embedding_source = 'deterministic_sha256'
+                       AND e1.embedding_vector_space = 'deterministic-sha256-1536d-v1'
+                       AND e1.embedding_model IN ('deterministic-sha256-1536d-v1', 'deterministic-sha256-1536d-v1-fallback')
+                       AND e2.embedding_model IN ('deterministic-sha256-1536d-v1', 'deterministic-sha256-1536d-v1-fallback')))
             ORDER BY e1.chunk_index ASC, e2.chunk_index ASC
             LIMIT 1
             """)
             .params(entityType1, entityId1, entityType2, entityId2)
-            .query(Double.class)
+            .query((rs, rowNum) -> new CompatibleSimilarity(rs.getDouble("distance"),
+                    new EmbeddingProvenance(rs.getString("cv_model"), rs.getString("cv_source"),
+                            rs.getString("cv_provider"), rs.getObject("cv_fallback_used", Boolean.class),
+                            rs.getObject("cv_dimension", Integer.class), rs.getString("cv_vector_space")),
+                    new EmbeddingProvenance(rs.getString("job_model"), rs.getString("job_source"),
+                            rs.getString("job_provider"), rs.getObject("job_fallback_used", Boolean.class),
+                            rs.getObject("job_dimension", Integer.class), rs.getString("job_vector_space"))))
             .optional();
     }
 

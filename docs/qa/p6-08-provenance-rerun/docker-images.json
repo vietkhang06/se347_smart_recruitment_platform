@@ -1,0 +1,32 @@
+{
+  "project": "p608-review",
+  "runId": "d2d11742",
+  "jobId": "3fb373bc-306c-463e-9a13-fe7a0ccf8ec8",
+  "containers": {
+    "backend": {
+      "container": "p608-review-backend-1",
+      "image": "p608-review-backend",
+      "imageId": "sha256:ce9fa55658fc845da0e134c77e2aeb24c8e63e18108bb353541d2cae2672bcf9",
+      "health": "healthy"
+    },
+    "aiWorker": {
+      "container": "p608-review-ai-worker-1",
+      "image": "p608-review-ai-worker",
+      "imageId": "sha256:44a7b8984b00469ab13b6855abbe8d3042ecb3e4c1d37fe52357775267501fa2",
+      "health": "healthy"
+    },
+    "frontend": {
+      "container": "p608-review-frontend-1",
+      "image": "p608-review-frontend",
+      "imageId": "sha256:1afe638c8a3f983b844dfab1d86561a90d3283fcd6ad56196e4011c646c8868b",
+      "health": "running"
+    },
+    "database": {
+      "container": "p608-review-database-1",
+      "image": "pgvector/pgvector:pg16",
+      "imageId": "sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a",
+      "health": "healthy"
+    }
+  },
+  "collectedAt": "2026-12-04T19:12:26+07:00"
+}

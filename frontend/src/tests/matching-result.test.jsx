@@ -140,3 +140,61 @@ it("resets polling budget after a valid POST returns PENDING", async () => {
   expect(api.getMatchingResult).toHaveBeenCalledTimes(42);
   expect(screen.getByText(`${completed.overallScore}/100`)).toBeTruthy();
 });
+
+it.each(["hybrid", "rule_based_fallback"])("renders unknown embedding provenance with a neutral badge for %s", async scoringMode => {
+  api.getMatchingResult.mockResolvedValue({ ...completed, breakdown: { scoring_mode: scoringMode, semantic_source: "unknown", provider: "deterministic", fallback_used: true } });
+  render(<MatchingResultPanel applicationId={id} />);
+  const badge = await screen.findByText("Nguồn embedding: Không xác định");
+  expect(badge.classList.contains("bg-secondary")).toBe(true);
+  expect(screen.queryByText(/Dự phòng:/)).toBeNull();
+  expect(screen.getByText("Chấm điểm: Rule-based dự phòng").classList.contains("bg-warning")).toBe(true);
+});
+
+it("shows explicit fallback and hybrid provenance badges when reported in breakdown", async () => {
+  api.getMatchingResult.mockResolvedValue({
+    ...completed,
+    breakdown: {
+      ...completed.breakdown,
+      scoring_mode: "rule_based_fallback",
+      provider: "openai",
+      fallback_used: true,
+      algorithm_version: "baseline-rule-v1.0.0"
+    }
+  });
+  const view = render(<MatchingResultPanel applicationId={id} />);
+  await screen.findByText("Chấm điểm: Rule-based dự phòng");
+  expect(screen.queryByText(/không có vector/)).toBeNull();
+  expect(screen.getByText("Provider: openai")).toBeTruthy();
+  expect(screen.getByText("baseline-rule-v1.0.0")).toBeTruthy();
+
+  api.getMatchingResult.mockResolvedValue({
+    ...completed,
+    breakdown: {
+      ...completed.breakdown,
+      scoring_mode: "hybrid",
+      provider: "deterministic",
+      semantic_source: "deterministic_sha256_synthetic",
+      fallback_used: false,
+      algorithm_version: "baseline-rule-v1.0.0"
+    }
+  });
+  view.rerender(<MatchingResultPanel applicationId="synthetic-id" />);
+  await screen.findByText("Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)");
+  expect(screen.queryByText("Nguồn: Hybrid (Rule + Semantic)")).toBeNull();
+  expect(screen.getByText("Provider: deterministic")).toBeTruthy();
+
+  api.getMatchingResult.mockResolvedValue({
+    ...completed,
+    breakdown: {
+      ...completed.breakdown,
+      scoring_mode: "hybrid",
+      provider: "openai",
+      semantic_source: "external_embedding_provider",
+      fallback_used: false,
+      algorithm_version: "baseline-rule-v1.0.0"
+    }
+  });
+  view.rerender(<MatchingResultPanel applicationId="external-id" />);
+  await screen.findByText("Nguồn: Hybrid (Rule + Semantic)");
+  expect(screen.getByText("Provider: openai")).toBeTruthy();
+});

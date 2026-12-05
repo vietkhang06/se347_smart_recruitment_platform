@@ -1,0 +1,35 @@
+{
+  "verifiedCommit": "a29f3c51f6eb1f8c1a087569324022f6edb67676",
+  "baseCommit": "9a6c2d58a12842b6b449b2aa2edd6937778ed7a2",
+  "workingTree": false,
+  "runId": "d2d11742",
+  "jobId": "3fb373bc-306c-463e-9a13-fe7a0ccf8ec8",
+  "status": "PASS",
+  "results": [
+    {
+      "fixture": "cv_en_backend.pdf",
+      "applicationId": "09a2d3e2-e2ed-4047-b9b0-e388ed438dc9",
+      "cvId": "37c00948-4edd-4be3-8c47-fc2d2cab7eb2",
+      "overallScore": 80,
+      "semanticSource": "deterministic_sha256_synthetic",
+      "embeddingSource": "deterministic_sha256"
+    },
+    {
+      "fixture": "cv_vi_backend.docx",
+      "applicationId": "06a32a15-263f-44c8-aa81-ebef081dd034",
+      "cvId": "da00507e-f58d-4816-bf68-6a12e78af900",
+      "overallScore": 68,
+      "semanticSource": "deterministic_sha256_synthetic",
+      "embeddingSource": "deterministic_sha256"
+    },
+    {
+      "fixture": "cv_unrelated.docx",
+      "applicationId": "04293a21-a34b-4c33-81fb-d2dd5d76b0b9",
+      "cvId": "9470ac8f-50dd-4b06-917d-6e14e3a4fcda",
+      "overallScore": 20,
+      "semanticSource": "deterministic_sha256_synthetic",
+      "embeddingSource": "deterministic_sha256"
+    }
+  ],
+  "notes": "Fresh isolated Docker stack; real account/job/CV/application/match/ranking HTTP. No score seeding. Browser checks recorded separately. Zero code diff against Commit A (a29f3c51f6eb1f8c1a087569324022f6edb67676)."
+}

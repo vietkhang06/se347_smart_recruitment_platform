@@ -24,6 +24,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.matchajob.security.ResourceOwnershipService;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -39,6 +41,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class ApplicationService {
 
     private static final Logger log = LoggerFactory.getLogger(ApplicationService.class);
+    private static final ObjectMapper BREAKDOWN_MAPPER = new ObjectMapper();
+    private static final TypeReference<Map<String, Object>> BREAKDOWN_MAP_TYPE = new TypeReference<>() {};
 
     private final ApplicationRepository applicationRepository;
     private final ApplicationStatusHistoryRepository historyRepository;
@@ -295,7 +299,8 @@ public class ApplicationService {
                     mr.overall_score,
                     mr.skills_score,
                     mr.experience_score,
-                    mr.rationale
+                    mr.rationale,
+                    mr.breakdown
                 FROM applications a
                 JOIN candidate_profiles cp ON a.candidate_id = cp.id
                 JOIN users u ON cp.user_id = u.id
@@ -329,6 +334,13 @@ public class ApplicationService {
             Integer skillsScore = rs.getObject("skills_score") != null ? rs.getInt("skills_score") : null;
             Integer expScore = rs.getObject("experience_score") != null ? rs.getInt("experience_score") : null;
             java.sql.Timestamp appliedTs = rs.getTimestamp("applied_at");
+            Map<String, Object> breakdownMap = parseRankingBreakdown(rs);
+            String scoringMode = stringOrNull(breakdownMap.get("scoring_mode"));
+            String scoringSource = stringOrNull(breakdownMap.get("scoring_source"));
+            String provider = stringOrNull(breakdownMap.get("provider"));
+            String semanticSource = stringOrNull(breakdownMap.get("semantic_source"));
+            Boolean fallbackUsed = breakdownMap.get("fallback_used") instanceof Boolean b ? b : null;
+            String algorithmVersion = stringOrNull(breakdownMap.get("algorithm_version"));
 
             return ApplicationRankingItem.builder()
                     .ranking(rank.getAndIncrement())
@@ -341,6 +353,19 @@ public class ApplicationService {
                     .experienceScore(expScore)
                     .rationale(rs.getString("rationale"))
                     .appliedAt(appliedTs != null ? appliedTs.toInstant() : null)
+                    .scoringMode(scoringMode)
+                    .scoringSource(scoringSource)
+                    .provider(provider)
+                    .fallbackUsed(fallbackUsed)
+                    .algorithmVersion(algorithmVersion)
+                    .semanticSource(semanticSource)
+                    .embeddingSource(stringOrNull(breakdownMap.get("embedding_source")))
+                    .embeddingModel(stringOrNull(breakdownMap.get("embedding_model")))
+                    .embeddingProvider(stringOrNull(breakdownMap.get("embedding_provider")))
+                    .embeddingFallbackUsed(breakdownMap.get("embedding_fallback_used") instanceof Boolean b ? b : null)
+                    .embeddingCompatible(breakdownMap.get("embedding_compatible") instanceof Boolean b ? b : null)
+                    .cvEmbedding(embeddingMetadata(breakdownMap.get("cv_embedding")))
+                    .jobEmbedding(embeddingMetadata(breakdownMap.get("job_embedding")))
                     .build();
         }).list();
 
@@ -353,6 +378,34 @@ public class ApplicationService {
 
     public ApplicationRankingResponse getJobRankings(UUID jobId, String stageFilter, Integer minScore) {
         return getJobRankings(jobId, null, stageFilter, minScore);
+    }
+
+    private Map<String, Object> parseRankingBreakdown(java.sql.ResultSet rs) {
+        try {
+            String raw = rs.getString("breakdown");
+            if (raw == null || raw.isBlank()) {
+                return Map.of();
+            }
+            Map<String, Object> parsed = BREAKDOWN_MAPPER.readValue(raw, BREAKDOWN_MAP_TYPE);
+            return parsed != null ? parsed : Map.of();
+        } catch (Exception ignored) {
+            return Map.of();
+        }
+    }
+
+    private Map<String, Object> embeddingMetadata(Object value) {
+        if (!(value instanceof Map<?, ?> map)) return null;
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        map.forEach((key, entry) -> {
+            if (key instanceof String text) metadata.put(text, entry);
+        });
+        return metadata;
+    }
+
+    private String stringOrNull(Object value) {
+        if (value == null) return null;
+        String text = value.toString().trim();
+        return text.isEmpty() ? null : text;
     }
 
     // =========================================================================
