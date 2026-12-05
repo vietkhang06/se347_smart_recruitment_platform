@@ -71,23 +71,31 @@ POM đã cấu hình Byte Buddy agent lúc JVM khởi động, tránh phụ thu�
 
 Chỉ chạy trên môi trường dev/test: script sẽ tạo tài khoản, company, job, CV và application test thật. Không xóa dữ liệu cũ. Tài nguyên test được giữ lại để nhóm kiểm tra; script không lưu token/mật khẩu vào evidence.
 
-Overlay tắt hai scheduler CV và matching để script quyết định thời điểm xử lý từng ca. Hai Backend dùng cùng cấu hình DB/JWT. Backend chính gọi Worker thật; Backend lỗi trỏ đến cổng không có Worker.
+Overlay `compose.matching-test.yaml` tắt CV scheduler trên `backend` (`MATCHAJOB_CV_PROCESSING_ENABLED=false`, giữ `MATCHAJOB_MATCHING_PROCESSING_ENABLED=true`) để `TC-L10` tạo CV thật sự chưa trích xuất, đồng thời tách `backend-matching-failure` vào profile `failure` (bỏ `container_name` cố định) để hai scheduler không bao giờ cùng tiêu thụ một queue.
+
+Chạy tự động cả 2 pha (`TC-L01`..`TC-L11`) bằng script chính thức trong repo:
+
+```powershell
+.\scripts\contract-tests\run_matching_live_suite.ps1
+```
+
+Hoặc chạy thủ công từng pha từ gốc repo:
+
+**Pha 1 (`TC-L01`..`TC-L10`, chỉ `backend` khỏe chạy):**
 
 ```powershell
 docker compose -f compose.yaml -f compose.matching-test.yaml up -d --build
-```
-
-Đợi hai Backend sẵn sàng:
-
-```powershell
 Invoke-RestMethod http://localhost:8081/api/actuator/health/readiness
-Invoke-RestMethod http://localhost:18082/api/actuator/health/liveness
+.\.venv-matching\Scripts\python.exe scripts\contract-tests\test_matching_live.py --base http://localhost:8081/api --expect-cv-queued --phase happy --allow-write-test-data --out .matching-evidence
 ```
 
-Sau đó chạy từ gốc:
+**Pha 2 (`TC-L11`, dừng `backend` khỏe trước khi chạy `backend-matching-failure`):**
 
 ```powershell
-.\.venv-matching\Scripts\python.exe scripts\contract-tests\test_matching_live.py --base http://localhost:8081/api --failure-base http://localhost:18082/api --expect-cv-queued --allow-write-test-data --out .matching-evidence
+docker compose -f compose.yaml -f compose.matching-test.yaml stop backend
+docker compose -f compose.yaml -f compose.matching-test.yaml --profile failure up -d --no-deps --build backend-matching-failure
+Invoke-RestMethod http://localhost:18082/api/actuator/health/liveness
+.\.venv-matching\Scripts\python.exe scripts\contract-tests\test_matching_live.py --failure-base http://localhost:18082/api --phase failure --failure-prep .matching-evidence\failure-prep.json --allow-write-test-data --out .matching-evidence
 ```
 
 Mong đợi 11 dòng `PASS TC-L01` đến `PASS TC-L11`, cuối cùng `RESULT: PASS`, exit code 0. Chỉ chạy thiếu một nhóm ca sẽ ghi PARTIAL, exit code 2; lỗi ghi FAIL, exit code 1.
@@ -95,22 +103,22 @@ Mong đợi 11 dòng `PASS TC-L01` đến `PASS TC-L11`, cuối cùng `RESULT: P
 | Ca | Kiểm tra |
 |---|---|
 | L01 | Register/login JWT, company, candidate profile qua API |
-| L02 | Upload DOCX → Worker extraction → DB |
-| L03 | PENDING giữ null score và được validator Frontend chấp nhận |
-| L04 | POST matching → score/breakdown/skills/explanation đúng schema |
-| L05 | GET đọc lại và POST lặp trả cùng kết quả/timestamp |
-| L06 | Employer list chứa Application ID thật |
-| L07/L08 | 401 thiếu token; 403 sai chủ sở hữu |
-| L09 | 404 application không tồn tại |
-| L10 | 409 CV chưa được xử lý |
-| L11 | Worker mất kết nối → 502; backoff; attempt 3 thành FAILED |
+| L02 | Upload DOCX (`?sync=true`) → Worker extraction → DB |
+| L03 | PENDING/PROCESSING giữ null score và được validator Frontend chấp nhận |
+| L04 | Async scheduler + Worker → `COMPLETED` với score/breakdown/skills/explanation đúng schema |
+| L05 | GET đọc lại và POST lặp (`202`) trả cùng kết quả/timestamp |
+| L06 | Employer list và `/applications/ranking` khớp Application ID thật & điểm |
+| L07/L08 | 401 thiếu token; 403 sai chủ sở hữu (trên cả GET và POST) |
+| L09 | 404 application không tồn tại (trên cả GET và POST) |
+| L10 | CV upload không `?sync=true` khi CV scheduler tắt → `status=uploaded`, scheduler thử nhưng `overallScore=null` |
+| L11 | Worker mất kết nối trên `backend-matching-failure` cô lập → backoff `PENDING` (`retryAfter`) → `FAILED` sau 3 attempts (`retryable=false`, `overallScore=null`) |
 
 Ca PROCESSING ở UI được component test kiểm tra. Chưa có bằng chứng tải đồng thời/concurrency trên PostgreSQL 16 trong môi trường bàn giao; phải chạy thêm khi nhóm nghiệm thu concurrency. Không dùng PGlite để kết luận về khóa đa phiên trên PostgreSQL native.
 
 Kết thúc nghiệm thu, khôi phục dịch vụ bình thường để scheduler CV chạy lại:
 
 ```powershell
-docker compose -f compose.yaml -f compose.matching-test.yaml stop backend-matching-failure
+docker compose -f compose.yaml -f compose.matching-test.yaml --profile failure stop backend-matching-failure
 docker compose up -d --force-recreate backend frontend
 ```
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { toRankingViewModel, toRankingListViewModel, determineScoreLevel } from "../mappers/rankingMapper";
 import { applicationService } from "../services";
 import RankingView from "../pages/employer/views/RankingView";
@@ -228,51 +228,10 @@ describe("RankingView Component", () => {
     expect(screen.queryByText(/Nguồn:/i)).toBeNull();
   });
 
-  it("phân biệt điểm 0 thật (0%) với điểm null (—) và không lẫn dữ liệu khi đổi job nhanh", async () => {
-    let resolveJob2;
-    vi.spyOn(applicationService, "getJobRanking")
-      .mockResolvedValueOnce(mockRankingItems)
-      .mockImplementationOnce(() => new Promise(resolve => { resolveJob2 = resolve; }))
-      .mockResolvedValueOnce([
-        {
-          ranking: 1,
-          applicationId: "APP-ZERO",
-          candidateId: "CAND-Z",
-          candidateName: "Ứng viên Điểm 0",
-          candidateInitials: "UZ",
-          stage: "Mới",
-          overallScore: 0,
-          skillsScore: 0,
-          experienceScore: null,
-          rationale: "Không khớp kỹ năng yêu cầu.",
-          appliedDate: "03/11/2026"
-        },
-        {
-          ranking: 2,
-          applicationId: "APP-NULL",
-          candidateId: "CAND-N",
-          candidateName: "Ứng viên Chưa Chấm",
-          candidateInitials: "UN",
-          stage: "Mới",
-          overallScore: null,
-          skillsScore: null,
-          experienceScore: null,
-          rationale: "Chưa có giải thích từ Worker.",
-          appliedDate: "03/11/2026"
-        }
-      ]);
-
-    render(<RankingView jobs={mockJobs} />);
-    await screen.findAllByText("Trần Bảo Long");
-
-    // Đổi sang JOB-2 (chưa resolve), rồi bấm Làm mới để kiểm tra stale response của lần gọi trước không ghi đè
-    const jobSelect = screen.getByRole("combobox", { name: "Vị trí tuyển dụng cần xếp hạng" });
-    fireEvent.click(jobSelect);
-    fireEvent.click(screen.getByRole("option", { name: /Product Manager/i }));
-
-    // Bấm Làm mới không bị chặn? Không, nút disabled khi loading, nhưng nếu đổi job khi enabled thì ok.
-    // Ta resolve JOB-2 với dữ liệu có điểm 0 và null:
-    resolveJob2([
+  it("phân biệt điểm 0 thật (0%) với điểm null (—) và bỏ qua phản hồi JOB-1 về muộn khi đã đổi sang JOB-2", async () => {
+    let resolveJob1;
+    const job1Promise = new Promise(resolve => { resolveJob1 = resolve; });
+    const job2Items = [
       {
         ranking: 1,
         applicationId: "APP-ZERO",
@@ -299,42 +258,98 @@ describe("RankingView Component", () => {
         rationale: "Chưa có giải thích từ Worker.",
         appliedDate: "03/11/2026"
       }
-    ]);
+    ];
+
+    vi.spyOn(applicationService, "getJobRanking")
+      .mockReturnValueOnce(job1Promise)
+      .mockResolvedValueOnce(job2Items);
+
+    render(<RankingView jobs={mockJobs} />);
+
+    // Đổi sang JOB-2 trong khi JOB-1 vẫn đang pending
+    const jobSelect = screen.getByRole("combobox", { name: "Vị trí tuyển dụng cần xếp hạng" });
+    fireEvent.click(jobSelect);
+    fireEvent.click(screen.getByRole("option", { name: /Product Manager/i }));
 
     await screen.findAllByText("Ứng viên Điểm 0");
     expect(screen.getAllByText("0%").length).toBeGreaterThan(0);
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Trần Bảo Long")).toBeNull();
+
+    // Resolve JOB-1 muộn sau khi JOB-2 đã hiển thị và đợi microtask/React flush hoàn tất
+    await act(async () => {
+      resolveJob1(mockRankingItems);
+      await job1Promise;
+    });
+    expect(screen.queryAllByText("Trần Bảo Long")).toHaveLength(0);
+    expect(screen.getAllByText("Ứng viên Điểm 0").length).toBeGreaterThan(0);
   });
 
-  it("mở đúng applicationId khi cùng candidateId ứng tuyển nhiều vị trí", async () => {
+  it("mở và mời đúng applicationId khi cùng candidateId ứng tuyển nhiều vị trí", async () => {
     vi.spyOn(applicationService, "getJobRanking").mockResolvedValue([mockRankingItems[0]]);
     const onOpenCandidate = vi.fn();
+    const onInviteCandidate = vi.fn();
     const candidates = [
       { id: "APP-OTHER-JOB", applicationId: "APP-OTHER-JOB", jobId: "JOB-2", candidateId: "CAND-1", name: "Trần Bảo Long" },
       { id: "APP-1", applicationId: "APP-1", jobId: "JOB-1", candidateId: "CAND-1", name: "Trần Bảo Long" }
     ];
 
-    render(<RankingView jobs={mockJobs} candidates={candidates} onOpenCandidate={onOpenCandidate} />);
+    render(
+      <RankingView
+        jobs={mockJobs}
+        candidates={candidates}
+        onOpenCandidate={onOpenCandidate}
+        onInviteCandidate={onInviteCandidate}
+      />
+    );
     await screen.findAllByText("Trần Bảo Long");
 
     fireEvent.click(screen.getByRole("button", { name: "Hồ sơ" }));
     expect(onOpenCandidate).toHaveBeenCalledWith(expect.objectContaining({ applicationId: "APP-1" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Mời" }));
+    expect(onInviteCandidate).toHaveBeenCalledWith(expect.objectContaining({ applicationId: "APP-1", id: "APP-1" }));
   });
 
-  it("không mở nhầm đơn khi thiếu applicationId và candidateId có nhiều đơn hoặc không khớp selectedJobId", async () => {
+  it("mời phỏng vấn dùng fallback hợp lệ khi thiếu applicationId nhưng khớp duy nhất một đơn thuộc selectedJobId", async () => {
+    vi.spyOn(applicationService, "getJobRanking").mockResolvedValue([
+      { ...mockRankingItems[0], applicationId: "" }
+    ]);
+    const onInviteCandidate = vi.fn();
+    const candidates = [
+      { id: "APP-OTHER", applicationId: "APP-OTHER", jobId: "JOB-2", candidateId: "CAND-1", name: "Trần Bảo Long" },
+      { id: "APP-1", applicationId: "APP-1", jobId: "JOB-1", candidateId: "CAND-1", name: "Trần Bảo Long" }
+    ];
+
+    render(<RankingView jobs={mockJobs} candidates={candidates} onInviteCandidate={onInviteCandidate} />);
+    await screen.findAllByText("Trần Bảo Long");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mời" }));
+    expect(onInviteCandidate).toHaveBeenCalledWith(expect.objectContaining({ applicationId: "APP-1", id: "APP-1", jobId: "JOB-1" }));
+  });
+
+  it("không mở hoặc mời nhầm đơn khi thiếu applicationId và candidateId có nhiều đơn hoặc không khớp selectedJobId", async () => {
     vi.spyOn(applicationService, "getJobRanking").mockResolvedValue([
       { ...mockRankingItems[0], applicationId: "" }
     ]);
     const onOpenCandidate = vi.fn();
+    const onInviteCandidate = vi.fn();
     const candidates = [
       { id: "APP-OTHER", applicationId: "APP-OTHER", jobId: "JOB-2", candidateId: "CAND-1", name: "Trần Bảo Long" }
     ];
 
-    render(<RankingView jobs={mockJobs} candidates={candidates} onOpenCandidate={onOpenCandidate} />);
+    render(
+      <RankingView
+        jobs={mockJobs}
+        candidates={candidates}
+        onOpenCandidate={onOpenCandidate}
+        onInviteCandidate={onInviteCandidate}
+      />
+    );
     await screen.findAllByText("Trần Bảo Long");
 
     fireEvent.click(screen.getByRole("button", { name: "Hồ sơ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mời" }));
     expect(onOpenCandidate).not.toHaveBeenCalled();
+    expect(onInviteCandidate).not.toHaveBeenCalled();
   });
 });

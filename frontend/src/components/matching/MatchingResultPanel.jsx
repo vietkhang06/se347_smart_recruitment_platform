@@ -10,7 +10,7 @@ const statuses = {
   PENDING: { label: "Đang chờ xử lý", tone: "warning", description: "Hồ sơ đang chờ lượt xử lý." },
   PROCESSING: { label: "Đang xử lý", tone: "info", description: "Hệ thống đang đối chiếu CV đã nộp với tin tuyển dụng." },
   COMPLETED: { label: "Hoàn tất", tone: "success" },
-  FAILED: { label: "Xử lý thất bại", tone: "danger", description: "Lần đối sánh đã dừng. Tải lại trạng thái để kiểm tra kết quả mới nhất." }
+  FAILED: { label: "Xử lý thất bại", tone: "danger", description: "Quá trình đối sánh đã thất bại sau khi hết số lần thử cho hồ sơ này." }
 };
 const criterionLabels = { skills: "Kỹ năng", experience: "Kinh nghiệm" };
 const scoreText = value => value === null ? "—" : `${value}/100`;
@@ -43,6 +43,7 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
         ? await apiApplicationService.triggerMatchingEvaluation(applicationId, { signal: controller.signal })
         : await apiApplicationService.getMatchingResult(applicationId, { signal: controller.signal });
       if (sequence !== request.current.sequence || controller.signal.aborted) return;
+      if (trigger) polls.current = 0;
       setState({ id: applicationId, result, error: null, loading: false, refreshRequired: false, pollingStopped: polls.current >= MAX_POLLS });
       loaded.current?.(result);
       const key = `${applicationId}:${result.evaluatedAt}`;

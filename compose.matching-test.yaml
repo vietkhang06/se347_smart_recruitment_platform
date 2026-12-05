@@ -1,16 +1,21 @@
 # Development/test acceptance only. No database volume is deleted by this overlay.
+# Phase 1 (happy path + TC-L10 CV-not-ready): backend runs with CV scheduler disabled
+# and matching scheduler enabled.
+# Phase 2 (TC-L11 Worker failure): stop backend, then start profile "failure" so only
+# backend-matching-failure consumes the matching queue.
 services:
   backend:
     environment:
-      - MATCHAJOB_CV_PROCESSING_ENABLED=true
+      - MATCHAJOB_CV_PROCESSING_ENABLED=false
       - MATCHAJOB_MATCHING_PROCESSING_ENABLED=true
       - REQUIRE_EMAIL_VERIFICATION=false
 
   backend-matching-failure:
+    profiles:
+      - failure
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: matchajob-backend-matching-failure
     restart: "no"
     ports:
       - "${MATCHING_FAILURE_HOST_PORT:-18082}:8080"
@@ -22,7 +27,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       - AI_WORKER_BASE_URL=http://127.0.0.1:9
       - MATCHAJOB_CV_PROCESSING_ENABLED=false
-      - MATCHAJOB_MATCHING_PROCESSING_ENABLED=false
+      - MATCHAJOB_MATCHING_PROCESSING_ENABLED=true
       - MATCHAJOB_UPLOAD_DIR=/data/cv
       - REQUIRE_EMAIL_VERIFICATION=false
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env}

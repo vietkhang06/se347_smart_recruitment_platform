@@ -115,6 +115,32 @@ it("preserves an API score of zero and leaves an absent criterion unreported", a
   expect(screen.queryByRole("progressbar", { name: "Kinh nghiệm" })).toBeNull();
 });
 
+it("resets polling budget after a valid POST returns PENDING", async () => {
+  vi.useFakeTimers();
+  api.getMatchingResult.mockImplementation(() => Promise.resolve({ ...pending, status: "PENDING", retryable: true }));
+  api.triggerMatchingEvaluation.mockImplementation(() => Promise.resolve({ ...pending, status: "PENDING", retryable: true }));
+
+  render(<MatchingResultPanel applicationId={id} />);
+  await act(async () => {});
+
+  for (let i = 0; i < 40; i += 1) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  }
+  expect(api.getMatchingResult).toHaveBeenCalledTimes(41);
+  expect(screen.getByText(/Đã dừng tự cập nhật/)).toBeTruthy();
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(api.getMatchingResult).toHaveBeenCalledTimes(41);
+
+  api.getMatchingResult.mockResolvedValueOnce(completed);
+  fireEvent.click(screen.getByRole("button", { name: "Chạy đối sánh" }));
+  await act(async () => {});
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  expect(api.getMatchingResult).toHaveBeenCalledTimes(42);
+  expect(screen.getByText(`${completed.overallScore}/100`)).toBeTruthy();
+});
+
 it.each(["hybrid", "rule_based_fallback"])("renders unknown embedding provenance with a neutral badge for %s", async scoringMode => {
   api.getMatchingResult.mockResolvedValue({ ...completed, breakdown: { scoring_mode: scoringMode, semantic_source: "unknown", provider: "deterministic", fallback_used: true } });
   render(<MatchingResultPanel applicationId={id} />);
