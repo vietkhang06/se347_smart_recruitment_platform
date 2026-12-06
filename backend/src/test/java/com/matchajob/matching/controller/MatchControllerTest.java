@@ -112,4 +112,55 @@ class MatchControllerTest {
                 "APPLICATION_MATCHING", "application", applicationId, "app_match_" + applicationId);
         verify(matchingService).getMatchResultStatus(applicationId);
     }
+
+    @Test
+    void repeatedTriggerAfterFailedKeepsSameJobAndNonRetryableState() {
+        UUID applicationId = UUID.randomUUID();
+        UUID jobId = UUID.randomUUID();
+        UUID cvVersionId = UUID.randomUUID();
+        UUID processingJobId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        MatchingService matchingService = mock(MatchingService.class);
+        ResourceOwnershipService ownershipService = mock(ResourceOwnershipService.class);
+        ProcessingJobService processingJobService = mock(ProcessingJobService.class);
+
+        when(processingJobService.createJob(
+                "APPLICATION_MATCHING", "application", applicationId, "app_match_" + applicationId))
+                .thenReturn(ProcessingJob.builder().id(processingJobId).status("FAILED").attemptCount(3).maxAttempts(3).build());
+
+        MatchingResultResponse failedSnapshot = MatchingResultResponse.builder()
+                .applicationId(applicationId)
+                .jobId(jobId)
+                .cvVersionId(cvVersionId)
+                .status("FAILED")
+                .criteriaScores(Map.of())
+                .matchedSkills(List.of())
+                .missingSkills(List.of())
+                .breakdown(Map.of())
+                .processingJobId(processingJobId)
+                .message("Matching failed after exhausting available attempts. No saved result is available.")
+                .retryable(false)
+                .attemptCount(3)
+                .maxAttempts(3)
+                .build();
+        when(matchingService.getMatchResultStatus(applicationId)).thenReturn(failedSnapshot);
+
+        MatchController controller = new MatchController(
+                matchingService,
+                new MatchingResultMapper(new ObjectMapper()),
+                ownershipService,
+                processingJobService);
+        Authentication auth = new UsernamePasswordAuthenticationToken(userId, null, List.of());
+
+        var response = controller.triggerMatch(applicationId, auth);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(response.getBody().getStatus()).isEqualTo("FAILED");
+        assertThat(response.getBody().getProcessingJobId()).isEqualTo(processingJobId);
+        assertThat(response.getBody().getAttemptCount()).isEqualTo(3);
+        assertThat(response.getBody().getMaxAttempts()).isEqualTo(3);
+        assertThat(response.getBody().isRetryable()).isFalse();
+        assertThat(response.getBody().getMessage()).doesNotContain("retry when available");
+    }
 }
