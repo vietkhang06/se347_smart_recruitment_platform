@@ -21,16 +21,17 @@
 
 | Lệnh | Môi trường | Kết quả | Exit Code |
 |---|---|---|---|
-| `cd frontend && npm run lint` | Node v24.15.0 / oxlint | `Found 84 warnings and 0 errors` (197 files) | `0` |
+| `cd frontend && npm run lint` | Node v24.15.0 / oxlint | `Found 84 warnings and 0 errors` (197 files; toàn bộ 84 warnings là baseline sẵn có, 0 warning mới) | `0` |
 | `cd frontend && npm test` | Vitest v5.0.5 / jsdom | `Test Files 33 passed (33)`, `Tests 262 passed (262)` | `0` |
 | `cd frontend && npm run build` | Vite v8.3.4 | `✓ 495 modules transformed`, `✓ built in 1.98s` | `0` |
 | `cd backend && ./mvnw.cmd test "-Dtest=MatchScoreContractTest"` | Java 21.0.11 / Maven Wrapper | `Tests run: 2, Failures: 0, Errors: 0` | `0` |
 | `python scripts/contract-tests/test_matching_contract.py --java-artifacts` | Python 3.12.10 / jsonschema 4.26.0 | `PASS TC-C01..TC-C04` | `0` |
-| `docker info` | Windows Docker Desktop | `dockerDesktopLinuxEngine` chưa chạy | `1` |
+| `docker info` / `Get-Service com.docker.service` | Windows Docker Desktop (`desktop-linux`) | `com.docker.service` `Stopped`; lỗi `open //./pipe/dockerDesktopLinuxEngine` | `1` |
 
 ## 3. Blocker môi trường & bước chạy lại khi bật Docker Desktop
 
-- **Nguyên nhân:** Docker Desktop daemon chưa khởi động (`open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`), nên chưa dựng được stack `database` + `ai-worker` + `backend` + `frontend` cho ca Live HTTP và Browser E2E trên commit P7 mới.
-- **Lệnh chạy lại trên máy có Docker Desktop đang bật (dùng env/port cô lập):**
-  1. `.\scripts\contract-tests\run_matching_live_suite.ps1 -BaseUrl "http://127.0.0.1:18081/api" -FailureBaseUrl "http://127.0.0.1:18082/api" -OutDir "docs\qa\p7-viet-khang-matching-fe\live-evidence"`
-  2. Chạy Browser E2E trên `http://localhost:15173` (`VITE_DATA_SOURCE=api`) cho cả Candidate (`ApiApplications` → Chi tiết & lịch sử) và Recruiter (`CandidatesView` + `RankingView`) ở viewport `390`, `768`, `1366` px, kiểm tra PDF/DOCX tiếng Việt & tiếng Anh.
+- **Nguyên nhân:** `com.docker.service` đang `Stopped` và Linux engine (`npipe:////./pipe/dockerDesktopLinuxEngine`) chưa sẵn sàng từ shell không có quyền quản trị, nên chưa dựng được stack Compose test (`database` + `ai-worker` + `backend` + `frontend`) để chạy Live HTTP (`TC-L01`..`TC-L11`) và Browser E2E trên commit P7 mới.
+- **Thao tác cần làm trước khi chạy lại:** Mở **Docker Desktop** trên Windows qua GUI và chờ trạng thái **Engine running** (`docker info` exit code `0`).
+- **Lệnh chạy lại trên máy có Docker Desktop đang bật (dùng project/env/port cô lập):**
+  1. `.\scripts\contract-tests\run_matching_live_suite.ps1 -ProjectName "matchajob-p7-test" -EnvFile ".env" -BaseUrl "http://127.0.0.1:18081/api" -FailureBaseUrl "http://127.0.0.1:18082/api" -OutDir "docs\qa\p7-viet-khang-matching-fe\live-evidence"`
+  2. Sau khi script tự khôi phục `backend`/`frontend` từ `compose.yaml` (bật lại CV scheduler), chạy Browser E2E trên `http://localhost:15173` (`VITE_DATA_SOURCE=api`) cho cả Candidate (`ApiApplications` → Chi tiết & lịch sử) và Recruiter (`CandidatesView` + `RankingView`) ở viewport `390`, `768`, `1366` px với PDF/DOCX tiếng Việt & tiếng Anh.
