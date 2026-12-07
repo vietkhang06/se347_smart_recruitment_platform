@@ -352,4 +352,18 @@ describe("RankingView Component", () => {
     expect(onOpenCandidate).not.toHaveBeenCalled();
     expect(onInviteCandidate).not.toHaveBeenCalled();
   });
+
+  it("tự động tải lại bảng xếp hạng từ API khi refreshTrigger tăng sau khi hoàn tất matching", async () => {
+    const spy = vi.spyOn(applicationService, "getJobRanking")
+      .mockResolvedValueOnce([mockRankingItems[0]])
+      .mockResolvedValueOnce(mockRankingItems);
+
+    const view = render(<RankingView jobs={mockJobs} refreshTrigger={0} />);
+    await screen.findAllByText("Trần Bảo Long");
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    view.rerender(<RankingView jobs={mockJobs} refreshTrigger={1} />);
+    await screen.findAllByText("Lê Minh Thảo");
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
 });

@@ -10,7 +10,7 @@ const statuses = {
   PENDING: { label: "Đang chờ xử lý", tone: "warning", description: "Hồ sơ đang chờ lượt xử lý." },
   PROCESSING: { label: "Đang xử lý", tone: "info", description: "Hệ thống đang đối chiếu CV đã nộp với tin tuyển dụng." },
   COMPLETED: { label: "Hoàn tất", tone: "success" },
-  FAILED: { label: "Xử lý thất bại", tone: "danger", description: "Quá trình đối sánh đã thất bại sau khi hết số lần thử cho hồ sơ này." }
+  FAILED: { label: "Xử lý thất bại", tone: "danger", description: "Quá trình đối sánh đã thất bại." }
 };
 const criterionLabels = { skills: "Kỹ năng", experience: "Kinh nghiệm" };
 const scoreText = value => value === null ? "—" : `${value}/100`;
@@ -107,6 +107,16 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
   const status = statuses[result?.status];
   const accessError = accessErrors[current.error?.status];
   const provenance = result?.status === "COMPLETED" && !current.error ? getMatchingProvenance(result.breakdown || {}) : null;
+  const breakdown = result?.breakdown || {};
+  const breakdownMetrics = [
+    breakdown.rule_score != null ? ["Điểm rule-based", `${breakdown.rule_score}%`] : null,
+    breakdown.semantic_score != null ? ["Điểm semantic", `${breakdown.semantic_score}%`] : null,
+    breakdown.semantic_similarity != null ? ["Độ tương đồng ngữ nghĩa", `${breakdown.semantic_similarity}%`] : null,
+    breakdown.required_experience_years != null ? ["Kinh nghiệm yêu cầu", `${breakdown.required_experience_years} năm`] : null,
+    breakdown.candidate_experience_years != null ? ["Kinh nghiệm trong CV", `${breakdown.candidate_experience_years} năm`] : null,
+    breakdown.shortlist_threshold != null ? ["Ngưỡng shortlist", `${breakdown.shortlist_threshold}/100`] : null,
+    breakdown.review_threshold != null ? ["Ngưỡng review", `${breakdown.review_threshold}/100`] : null
+  ].filter(Boolean);
   const criteria = result?.status === "COMPLETED" ? {
     ...(result.skillsScore !== null ? { skills: result.skillsScore } : {}),
     ...(result.experienceScore !== null ? { experience: result.experienceScore } : {}),
@@ -137,13 +147,13 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
           {(provenance?.sourceLabel || provenance?.provider || provenance?.algorithmVersion) && (
             <div className="d-flex flex-wrap align-items-center gap-2 mb-3" data-testid="matching-provenance">
               {provenance.sourceLabel && (
-                <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} className="text-wrap text-start">
+                <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} className="text-wrap text-break text-start">
                   {provenance.sourceLabel}
                 </Badge>
               )}
-              {provenance.scoringLabel && <Badge bg={provenance.scoringBadgeVariant} text="dark">{provenance.scoringLabel}</Badge>}
-              {provenance.provider && <Badge bg="secondary">Provider: {provenance.provider}</Badge>}
-              {provenance.algorithmVersion && <Badge bg="light" text="dark" className="border">{provenance.algorithmVersion}</Badge>}
+              {provenance.scoringLabel && <Badge bg={provenance.scoringBadgeVariant} text="dark" className="text-wrap text-break text-start">{provenance.scoringLabel}</Badge>}
+              {provenance.provider && <Badge bg="secondary" className="text-wrap text-break text-start">Provider: {provenance.provider}</Badge>}
+              {provenance.algorithmVersion && <Badge bg="light" text="dark" className="border text-wrap text-break text-start">{provenance.algorithmVersion}</Badge>}
             </div>
           )}
           <div className="p-3 mb-3 rounded bg-surface-2">
@@ -182,6 +192,18 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
           </Row>
           <strong className="small">Giải thích kết quả</strong>
           <p className="small text-break" style={{ whiteSpace: "pre-wrap" }}>{result.explanation || "Máy chủ chưa cung cấp giải thích."}</p>
+          {breakdownMetrics.length > 0 && (
+            <Row className="g-2 mb-3" data-testid="matching-breakdown-summary">
+              {breakdownMetrics.map(([label, val]) => (
+                <Col xs={6} sm={4} key={label}>
+                  <div className="p-2 rounded border bg-surface-2 small">
+                    <div className="text-muted" style={{ fontSize: "11px" }}>{label}</div>
+                    <strong className="text-break">{val}</strong>
+                  </div>
+                </Col>
+              ))}
+            </Row>
+          )}
           <details className="mb-2">
             <summary className="small">Xem dữ liệu chi tiết từ API</summary>
             <pre className="small mt-2" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(result.breakdown, null, 2)}</pre>
@@ -192,7 +214,13 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
 
       {result && result.status !== "COMPLETED" && !current.error && (
         <>
-          <p className="small mb-1">{status.description}</p>
+          <p className="small mb-1">
+            {result.status === "FAILED"
+              ? (result.attemptCount != null && result.maxAttempts != null && result.attemptCount >= result.maxAttempts
+                ? "Quá trình đối sánh đã thất bại sau khi hết số lần thử cho hồ sơ này."
+                : (result.message || status.description))
+              : status.description}
+          </p>
           <p className="small text-muted">Điểm tổng: —</p>
           {isInProgress(result.status) && (
             <p className="small text-muted">

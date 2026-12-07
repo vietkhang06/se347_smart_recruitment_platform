@@ -141,6 +141,37 @@ it("resets polling budget after a valid POST returns PENDING", async () => {
   expect(screen.getByText(`${completed.overallScore}/100`)).toBeTruthy();
 });
 
+it("renders human-readable breakdown metrics when provided and keeps FAILED reason accurate", async () => {
+  api.getMatchingResult.mockResolvedValueOnce({
+    ...completed,
+    breakdown: {
+      ...completed.breakdown,
+      rule_score: 75,
+      semantic_score: 88,
+      required_experience_years: 3,
+      candidate_experience_years: 4,
+      shortlist_threshold: 70
+    }
+  });
+  const view = render(<MatchingResultPanel applicationId={id} />);
+  const summary = await screen.findByTestId("matching-breakdown-summary");
+  expect(summary.textContent).toContain("75%");
+  expect(summary.textContent).toContain("88%");
+  expect(summary.textContent).toContain("4 năm");
+  expect(summary.textContent).toContain("70/100");
+
+  api.getMatchingResult.mockResolvedValueOnce({
+    ...pending,
+    status: "FAILED",
+    retryable: false,
+    attemptCount: 1,
+    maxAttempts: 3,
+    message: "Matching Worker rejected the request."
+  });
+  view.rerender(<MatchingResultPanel applicationId="22222222-2222-4222-8222-222222222222" />);
+  expect(await screen.findByText("Matching Worker rejected the request.")).toBeTruthy();
+});
+
 it.each(["hybrid", "rule_based_fallback"])("renders unknown embedding provenance with a neutral badge for %s", async scoringMode => {
   api.getMatchingResult.mockResolvedValue({ ...completed, breakdown: { scoring_mode: scoringMode, semantic_source: "unknown", provider: "deterministic", fallback_used: true } });
   render(<MatchingResultPanel applicationId={id} />);

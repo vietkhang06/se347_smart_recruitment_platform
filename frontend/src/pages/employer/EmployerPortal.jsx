@@ -671,6 +671,7 @@ function EmployerWorkspace({ companyId }) {
   const [showCandidateModal, setShowCandidateModal] = useState(false);
   const [showInterviewModal, setShowInterviewModal] = useState(false);
   const [interviewCandidate, setInterviewCandidate] = useState(null);
+  const [rankingRefreshKey, setRankingRefreshKey] = useState(0);
 
   const handleOpenCreateJob = () => {
     setComposerMode("create");
@@ -874,6 +875,7 @@ function EmployerWorkspace({ companyId }) {
         <RankingView
           jobs={jobs}
           candidates={candidates}
+          refreshTrigger={rankingRefreshKey}
           onOpenCandidate={handleOpenCandidate}
           onInviteCandidate={handleInviteCandidate}
         />
@@ -970,6 +972,12 @@ function EmployerWorkspace({ companyId }) {
             : item;
           setCandidates(items => items.map(patch));
           setSelectedCandidate(item => item ? patch(item) : item);
+          setRankingRefreshKey(k => k + 1);
+          if (IS_API) {
+            void applicationService.getApplications(companyId)
+              .then(items => { if (Array.isArray(items)) setCandidates(items); })
+              .catch(() => {});
+          }
         }}
         candidate={selectedCandidate}
         show={showCandidateModal}
