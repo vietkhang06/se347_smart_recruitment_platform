@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import Container from "react-bootstrap/Container";
 import Row from "react-bootstrap/Row";
@@ -584,6 +584,14 @@ function EmployerWorkspace({ companyId }) {
   const [candidates, setCandidates] = useState(
     () => IS_API ? [] : mockStore.getCandidates()
   );
+  const candidatesRef = useRef(candidates);
+  candidatesRef.current = candidates;
+  const candidatesSyncSeqRef = useRef(0);
+  const matchingSyncControllerRef = useRef(null);
+
+  useEffect(() => () => {
+    matchingSyncControllerRef.current?.abort();
+  }, []);
 
   const [interviews, setInterviews] = useState(
     () => IS_API ? [] : mockStore.getInterviews()
@@ -597,6 +605,8 @@ function EmployerWorkspace({ companyId }) {
   const [loading, setLoading] = useState(true);
   const refreshStoreData = useCallback(async () => {
     setLoadError("");
+    const syncSeq = ++candidatesSyncSeqRef.current;
+    matchingSyncControllerRef.current?.abort();
     const results = await Promise.allSettled([
       companyService.getCompany(companyId),
       jobService.getEmployerJobs(companyId),
@@ -622,11 +632,11 @@ function EmployerWorkspace({ companyId }) {
                 : job.companyLogo
           }));
           setJobs(enrichedJobs);
-        } else {
+        } else if (index !== 2 || syncSeq === candidatesSyncSeqRef.current) {
           setters[index](result.value);
         }
       } else {
-        if (index === 2) setCandidates([]);
+        if (index === 2 && syncSeq === candidatesSyncSeqRef.current) setCandidates([]);
         const reason =
           result.status === "rejected"
             ? formatAuthHttpError(result.reason)
@@ -959,6 +969,22 @@ function EmployerWorkspace({ companyId }) {
 
       <CandidateDetailModal
         onMatchingCompleted={result => {
+          const existing =
+            candidatesRef.current.find(item => String(item.applicationId || item.id) === result.applicationId) ||
+            (selectedCandidate && String(selectedCandidate.applicationId || selectedCandidate.id) === result.applicationId
+              ? selectedCandidate
+              : null);
+          const sameResult = Boolean(
+            existing &&
+            (existing.matchScore ?? existing.match ?? null) === (result.overallScore ?? null) &&
+            (existing.skillsScore ?? null) === (result.skillsScore ?? null) &&
+            (existing.experienceScore ?? null) === (result.experienceScore ?? null) &&
+            (existing.matchRationale ?? "") === (result.explanation ?? "") &&
+            (!result.cvVersionId || !existing.cvVersionId || existing.cvVersionId === result.cvVersionId) &&
+            (!existing.evaluatedAt || existing.evaluatedAt === result.evaluatedAt)
+          );
+          if (sameResult) return;
+
           const patch = item => String(item.applicationId || item.id) === result.applicationId
             ? {
                 ...item,
@@ -967,15 +993,24 @@ function EmployerWorkspace({ companyId }) {
                 matchScore: result.overallScore,
                 skillsScore: result.skillsScore,
                 experienceScore: result.experienceScore,
-                matchRationale: result.explanation
+                matchRationale: result.explanation,
+                evaluatedAt: result.evaluatedAt || item.evaluatedAt
               }
             : item;
           setCandidates(items => items.map(patch));
           setSelectedCandidate(item => item ? patch(item) : item);
           setRankingRefreshKey(k => k + 1);
           if (IS_API) {
-            void applicationService.getApplications(companyId)
-              .then(items => { if (Array.isArray(items)) setCandidates(items); })
+            matchingSyncControllerRef.current?.abort();
+            const controller = new AbortController();
+            matchingSyncControllerRef.current = controller;
+            const syncSeq = ++candidatesSyncSeqRef.current;
+            void applicationService.getApplications(companyId, {}, { signal: controller.signal })
+              .then(items => {
+                if (!controller.signal.aborted && syncSeq === candidatesSyncSeqRef.current && Array.isArray(items)) {
+                  setCandidates(items);
+                }
+              })
               .catch(() => {});
           }
         }}

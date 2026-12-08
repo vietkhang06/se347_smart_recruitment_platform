@@ -36,3 +36,27 @@ it("serializes list filters into query parameters", async () => {
   expect(url.searchParams.get("stage")).toBe("screening");
   expect(url.searchParams.get("search")).toBe("Java & Spring");
 });
+it("forwards AbortSignal options to fetch in getApplications and getJobRanking", async () => {
+  const c1 = new AbortController();
+  let appSignal;
+  fetch.mockImplementationOnce((_url, init) => {
+    appSignal = init.signal;
+    c1.abort();
+    return Promise.resolve(json([]));
+  });
+  await apiApplicationService.getApplications("comp-1", { jobId: "job-1" }, { signal: c1.signal });
+  expect(appSignal).toBeInstanceOf(AbortSignal);
+  expect(appSignal.aborted).toBe(true);
+
+  const c2 = new AbortController();
+  let rankSignal;
+  fetch.mockImplementationOnce((url, init) => {
+    expect(url).toContain("/api/v1/jobs/job-1/applications/ranking");
+    rankSignal = init.signal;
+    c2.abort();
+    return Promise.resolve(json([]));
+  });
+  await apiApplicationService.getJobRanking("job-1", { signal: c2.signal });
+  expect(rankSignal).toBeInstanceOf(AbortSignal);
+  expect(rankSignal.aborted).toBe(true);
+});

@@ -115,7 +115,11 @@ try {
         cleanupErrors = $cleanupErrors
         restored = ($overlayApplied -and $cleanupErrors.Count -eq 0)
     }
-    ($runnerStatus | ConvertTo-Json -Depth 4) | Set-Content -Path $runnerStatusPath -Encoding UTF8
+    [System.IO.File]::WriteAllText(
+        $runnerStatusPath,
+        ($runnerStatus | ConvertTo-Json -Depth 4),
+        [System.Text.UTF8Encoding]::new($false)
+    )
 }
 
 if ($mainError -or $cleanupErrors.Count -gt 0) {

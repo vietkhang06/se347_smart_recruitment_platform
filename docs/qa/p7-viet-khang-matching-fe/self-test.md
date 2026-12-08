@@ -21,14 +21,14 @@
 
 | Lệnh | Loại kiểm chứng | Kết quả | Exit Code |
 |---|---|---|---|
-| `cd frontend && npm run lint` | Automated | `Found 84 warnings and 0 errors` (197 files; 84 warnings là baseline, 0 warning mới) | `0` |
-| `cd frontend && npm test` | Automated | `Test Files 33 passed (33)`, `Tests 263 passed (263)` | `0` |
-| `cd frontend && npm run build` | Automated | `✓ 495 modules transformed`, `✓ built in 1.99s` | `0` |
+| `cd frontend && npm run lint` | Automated | `Found 85 warnings and 0 errors` (198 files; 0 error) | `0` |
+| `cd frontend && npm test` | Automated | `Test Files 34 passed (34)`, `Tests 268 passed (268)` (gồm `employer-portal-matching.test.jsx`, `AbortSignal` ở `matching-http.test.js` & `ranking.test.jsx`, numeric `0`/failed message ở `matching-result.test.jsx`) | `0` |
+| `cd frontend && npm run build` | Automated | `✓ 495 modules transformed`, `✓ built in 1.31s` | `0` |
 | `cd backend && ./mvnw.cmd test "-Dtest=MatchScoreContractTest"` | Automated | `Tests run: 2, Failures: 0, Errors: 0` | `0` |
 | `python scripts/contract-tests/test_matching_contract.py --java-artifacts` | Automated | `PASS TC-C01..TC-C04` | `0` |
-| `.\scripts\contract-tests\test_live_suite_runner.ps1` | Runner-Harness (Orchestration only) | `PASS H1..H4` (Phase 1 readiness fail, Happy fail, Phase 2 fail, Restore fail) | `0` |
-| `.\scripts\contract-tests\run_matching_live_suite.ps1 -ProjectName "matchajob-p7-test" -EnvFile ".env.p7-test.local" -BaseUrl "http://127.0.0.1:18083/api" -FailureBaseUrl "http://127.0.0.1:18084/api" -OutDir "docs\qa\p7-viet-khang-matching-fe\live-evidence"` | Runtime Live HTTP (`0d1325d`) | `TC-L01`..`TC-L11`: **11/11 PASS**; `runner-status.json`: `mainError: null`, `cleanupErrors: []`, `restored: true`; `MATCHAJOB_CV_PROCESSING_ENABLED=true` | `0` |
-| Playwright Browser E2E (`http://localhost:15174`, `VITE_DATA_SOURCE=api`) | Runtime Browser E2E (`0d1325d`) | Candidate (`80` DOCX -> switch app `62`), Recruiter (`#1 80%` -> `#2 51%` PDF), `CandidateDetailModal`, `390`/`768`/`1366` `overflow: false`, `0` console/page errors | `0` |
+| `.\scripts\contract-tests\test_live_suite_runner.ps1` | Runner-Harness (Orchestration only) | `PASS H1..H5` + kiểm tra UTF-8 không BOM (`bytes[0..2] != EF BB BF`) & parse JSON bằng Python/Node | `0` |
+| `.\scripts\contract-tests\run_matching_live_suite.ps1 -ProjectName "matchajob-p7-test" -EnvFile ".env.p7-test.local" -BaseUrl "http://127.0.0.1:18083/api" -FailureBaseUrl "http://127.0.0.1:18084/api" -OutDir "docs\qa\p7-viet-khang-matching-fe\live-evidence"` | Runtime Live HTTP (`0d1325d`; `runner-status.json` đã bỏ BOM) | `TC-L01`..`TC-L11`: **11/11 PASS**; `runner-status.json`: `mainError: null`, `cleanupErrors: []`, `restored: true`; `MATCHAJOB_CV_PROCESSING_ENABLED=true` | `0` |
+| Playwright Browser E2E (`http://localhost:15174`, `VITE_DATA_SOURCE=api`) | Runtime Browser E2E (re-run trên frontend sau sửa review) | Candidate (`80` DOCX -> switch app `62`), Recruiter (`#1 80%` -> `#2 51%` PDF), `CandidateDetailModal` (`redundantRefetchesOnModalOpen: 0`), `390`/`768`/`1366` `overflow: false`, `0` console/page errors | `0` |
 
 ## 3. Chứng cứ Runtime Trace (Worker → DB → API → UI) trên `0d1325d`
 
@@ -40,3 +40,4 @@
   - **Candidate B (PDF VI–EN `cv_vi_en_binh.pdf`, `cvVersionId=ce4c247e-8afa-4fb3-9869-4f6d4ad12a18`):**
     - Job 1: `applicationId=65b1a951-45ab-4e07-babf-39d8bdfe6f32`, `processingJobId=0a6d8c72-18b5-476a-acca-64fac310075b` (`COMPLETED`) → DB `overall_score=51, skills_score=40, experience_score=67` → UI Recruiter (`#2 Á quân`) hiển thị `51%` đứng sau `80%`.
 - **Thư mục bằng chứng:** `docs/qa/p7-viet-khang-matching-fe/live-evidence/` và `docs/qa/p7-viet-khang-matching-fe/browser-evidence/`.
+- **Câu hỏi policy chờ xác nhận (owner: Khải Vạn / `Zelrious`):** Theo `matching-result.schema.json` và `application-matching.md`, `breakdown` công khai hiện chứa `shortlist_threshold`, `review_threshold` và chi tiết raw. Cần Khải Vạn xác nhận Candidate có được phép xem `Ngưỡng shortlist`, `Ngưỡng review` và khối `Xem dữ liệu chi tiết từ API` trên `ApiApplications` hay cần ẩn theo vai trò ở đợt sau (**Chờ xác nhận** — chưa tự thay đổi nghiệp vụ).

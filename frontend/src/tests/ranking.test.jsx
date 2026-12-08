@@ -366,4 +366,81 @@ describe("RankingView Component", () => {
     await screen.findAllByText("Lê Minh Thảo");
     expect(spy).toHaveBeenCalledTimes(2);
   });
+
+  it("truyền AbortSignal trong API mode, hủy request khi đổi job hoặc unmount và không để kết quả cũ ghi đè", async () => {
+    vi.resetModules();
+    const signals = [];
+    let resolveJob1;
+    const job1Promise = new Promise(resolve => { resolveJob1 = resolve; });
+    const getJobRankingMock = vi.fn((jobId, options = {}) => {
+      signals.push({ jobId, signal: options.signal });
+      if (jobId === "JOB-1") return job1Promise;
+      return Promise.resolve([{
+        applicationId: "APP-2",
+        candidateId: "CAND-2",
+        candidateName: "Ứng viên Job 2",
+        matchScore: 91,
+        skillsScore: 90,
+        experienceScore: 92,
+        stage: "Mới",
+        matchedSkills: ["Python"],
+        missingSkills: [],
+        explanation: "Job 2 match"
+      }]);
+    });
+
+    vi.doMock("../services/dataMode", () => ({ IS_API: true }));
+    vi.doMock("../services", () => ({
+      applicationService: { getJobRanking: getJobRankingMock }
+    }));
+    vi.doMock("../context/ToastContext", () => ({
+      useToast: () => ({ showToast: vi.fn() })
+    }));
+
+    try {
+      const { default: ApiRankingView } = await import("../pages/employer/views/RankingView");
+      const view = render(<ApiRankingView jobs={mockJobs} />);
+
+      await waitFor(() => expect(getJobRankingMock).toHaveBeenCalledWith("JOB-1", { signal: expect.any(AbortSignal) }));
+      const firstSignal = signals[0].signal;
+      expect(firstSignal.aborted).toBe(false);
+
+      // Switch to JOB-2 while JOB-1 is still pending
+      fireEvent.click(screen.getByRole("combobox", { name: "Vị trí tuyển dụng cần xếp hạng" }));
+      fireEvent.click(screen.getByRole("option", { name: /Product Manager/i }));
+
+      await screen.findAllByText("Ứng viên Job 2");
+      expect(firstSignal.aborted).toBe(true);
+      expect(signals[1].jobId).toBe("JOB-2");
+      const secondSignal = signals[1].signal;
+
+      // Resolve stale JOB-1 response -> must NOT overwrite JOB-2 list
+      await act(async () => {
+        resolveJob1([{
+          applicationId: "APP-1-STALE",
+          candidateId: "CAND-1",
+          candidateName: "Ứng viên Job 1 Cũ",
+          matchScore: 55,
+          skillsScore: 55,
+          experienceScore: 55,
+          stage: "Mới",
+          matchedSkills: [],
+          missingSkills: [],
+          explanation: "Stale"
+        }]);
+        await Promise.resolve();
+      });
+      expect(screen.queryByText("Ứng viên Job 1 Cũ")).toBeNull();
+      expect(screen.getAllByText("Ứng viên Job 2").length).toBeGreaterThan(0);
+
+      // Unmount aborts active signal (and clean up)
+      view.unmount();
+      expect(secondSignal.aborted).toBe(true);
+    } finally {
+      vi.doUnmock("../services/dataMode");
+      vi.doUnmock("../services");
+      vi.doUnmock("../context/ToastContext");
+      vi.resetModules();
+    }
+  });
 });

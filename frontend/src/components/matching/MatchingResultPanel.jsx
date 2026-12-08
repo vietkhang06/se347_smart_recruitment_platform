@@ -108,14 +108,15 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
   const accessError = accessErrors[current.error?.status];
   const provenance = result?.status === "COMPLETED" && !current.error ? getMatchingProvenance(result.breakdown || {}) : null;
   const breakdown = result?.breakdown || {};
+  const isValidMetric = value => typeof value === "number" && Number.isFinite(value);
   const breakdownMetrics = [
-    breakdown.rule_score != null ? ["Điểm rule-based", `${breakdown.rule_score}%`] : null,
-    breakdown.semantic_score != null ? ["Điểm semantic", `${breakdown.semantic_score}%`] : null,
-    breakdown.semantic_similarity != null ? ["Độ tương đồng ngữ nghĩa", `${breakdown.semantic_similarity}%`] : null,
-    breakdown.required_experience_years != null ? ["Kinh nghiệm yêu cầu", `${breakdown.required_experience_years} năm`] : null,
-    breakdown.candidate_experience_years != null ? ["Kinh nghiệm trong CV", `${breakdown.candidate_experience_years} năm`] : null,
-    breakdown.shortlist_threshold != null ? ["Ngưỡng shortlist", `${breakdown.shortlist_threshold}/100`] : null,
-    breakdown.review_threshold != null ? ["Ngưỡng review", `${breakdown.review_threshold}/100`] : null
+    isValidMetric(breakdown.rule_score) ? ["Điểm rule-based", `${breakdown.rule_score}%`] : null,
+    isValidMetric(breakdown.semantic_score) ? ["Điểm semantic", `${breakdown.semantic_score}%`] : null,
+    isValidMetric(breakdown.semantic_similarity) ? ["Độ tương đồng ngữ nghĩa", `${breakdown.semantic_similarity}%`] : null,
+    isValidMetric(breakdown.required_experience_years) ? ["Kinh nghiệm yêu cầu", `${breakdown.required_experience_years} năm`] : null,
+    isValidMetric(breakdown.candidate_experience_years) ? ["Kinh nghiệm trong CV", `${breakdown.candidate_experience_years} năm`] : null,
+    isValidMetric(breakdown.shortlist_threshold) ? ["Ngưỡng shortlist", `${breakdown.shortlist_threshold}/100`] : null,
+    isValidMetric(breakdown.review_threshold) ? ["Ngưỡng review", `${breakdown.review_threshold}/100`] : null
   ].filter(Boolean);
   const criteria = result?.status === "COMPLETED" ? {
     ...(result.skillsScore !== null ? { skills: result.skillsScore } : {}),
@@ -218,7 +219,7 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
             {result.status === "FAILED"
               ? (result.attemptCount != null && result.maxAttempts != null && result.attemptCount >= result.maxAttempts
                 ? "Quá trình đối sánh đã thất bại sau khi hết số lần thử cho hồ sơ này."
-                : (result.message || status.description))
+                : (result.message ? `Quá trình đối sánh tạm thời thất bại. Chi tiết: ${result.message}` : status.description))
               : status.description}
           </p>
           <p className="small text-muted">Điểm tổng: —</p>

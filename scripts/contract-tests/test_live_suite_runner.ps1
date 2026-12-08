@@ -14,7 +14,8 @@ function Invoke-HarnessCase {
         [int]$ReadinessMode = 200,
         [int]$HappyPyExit = 0,
         [int]$FailurePyExit = 0,
-        [switch]$RestoreFail
+        [switch]$RestoreFail,
+        [switch]$StopFail
     )
     $caseDir = Join-Path $tmpRoot $Name
     $outDir = Join-Path $caseDir "out"
@@ -26,6 +27,8 @@ function Invoke-HarnessCase {
 
     $restoreCheck = if ($RestoreFail) {
         "echo %* | findstr /C:`"--force-recreate`" >nul && exit /b 9"
+    } elseif ($StopFail) {
+        "findstr /C:`"--phase`" `"$logFile`" >nul && (echo %* | findstr /C:`"stop backend-matching-failure`" >nul && exit /b 8)"
     } else {
         "rem ok"
     }
@@ -46,14 +49,6 @@ echo {"status":"PASS","cases":[],"resources":{}}>"$outDir\summary.json"
 exit /b $FailurePyExit
 "@ | Set-Content -Path $mockPy -Encoding ASCII
 
-    $probeCalls = 0
-    $probeFn = {
-        param($url)
-        $script:probeCalls++
-        if ($ReadinessMode -eq 503 -and $url -like "*readiness*") { return 503 }
-        return 200
-    }.GetNewClosure()
-
     Push-Location $repoRoot
     try {
         & powershell -NoProfile -ExecutionPolicy Bypass -Command `
@@ -63,8 +58,16 @@ exit /b $FailurePyExit
         Pop-Location
     }
 
+    $statusPath = Join-Path $outDir "runner-status.json"
+    $rawBytes = [System.IO.File]::ReadAllBytes($statusPath)
+    Assert-True (-not ($rawBytes.Length -ge 3 -and $rawBytes[0] -eq 0xEF -and $rawBytes[1] -eq 0xBB -and $rawBytes[2] -eq 0xBF)) "$Name runner-status.json must not have UTF-8 BOM"
+    python -c "import json, pathlib, sys; json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))" $statusPath
+    Assert-True ($LASTEXITCODE -eq 0) "$Name runner-status.json must parse cleanly in Python UTF-8"
+    node -e "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))" $statusPath
+    Assert-True ($LASTEXITCODE -eq 0) "$Name runner-status.json must parse cleanly in Node UTF-8"
+
     $calls = Get-Content $logFile
-    $status = Get-Content (Join-Path $outDir "runner-status.json") -Raw | ConvertFrom-Json
+    $status = Get-Content $statusPath -Raw | ConvertFrom-Json
     return @{ ExitCode = $ec; Calls = $calls; Status = $status }
 }
 
@@ -103,7 +106,14 @@ try {
     Assert-True ($c4.Status.restored -eq $false) "Case 4 restored must be false"
     Write-Host "PASS H4: Restore failure exits nonzero and records cleanupErrors"
 
-    Write-Host "ALL 4 RUNNER HARNESS CASES PASSED (Orchestration verification only)"
+    # 5. Stop failure backend fail -> nonzero, records cleanupErrors, restored is false
+    $c5 = Invoke-HarnessCase -Name "stop-failure-fail" -StopFail
+    Assert-True ($c5.ExitCode -ne 0) "Case 5 must exit nonzero when stopping failure backend fails"
+    Assert-True ($c5.Status.cleanupErrors.Count -gt 0) "Case 5 must record cleanupErrors"
+    Assert-True ($c5.Status.restored -eq $false) "Case 5 restored must be false"
+    Write-Host "PASS H5: Stop failure backend failure exits nonzero and records cleanupErrors"
+
+    Write-Host "ALL 5 RUNNER HARNESS CASES PASSED (Orchestration verification only)"
     exit 0
 } finally {
     Remove-Item -Recurse -Force $tmpRoot -ErrorAction SilentlyContinue

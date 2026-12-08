@@ -169,7 +169,26 @@ it("renders human-readable breakdown metrics when provided and keeps FAILED reas
     message: "Matching Worker rejected the request."
   });
   view.rerender(<MatchingResultPanel applicationId="22222222-2222-4222-8222-222222222222" />);
-  expect(await screen.findByText("Matching Worker rejected the request.")).toBeTruthy();
+  expect(await screen.findByText(/Quá trình đối sánh tạm thời thất bại.*Matching Worker rejected the request\./)).toBeTruthy();
+});
+
+it("renders numeric 0 breakdown metrics and ignores empty or non-numeric strings", async () => {
+  api.getMatchingResult.mockResolvedValueOnce({
+    ...completed,
+    breakdown: {
+      rule_score: 0,
+      semantic_score: "",
+      semantic_similarity: "N/A",
+      candidate_experience_years: 0,
+      shortlist_threshold: 70
+    }
+  });
+  render(<MatchingResultPanel applicationId={id} />);
+  expect(await screen.findByText("0%")).toBeTruthy();
+  expect(screen.getByText("0 năm")).toBeTruthy();
+  expect(screen.getByText("70/100")).toBeTruthy();
+  expect(screen.queryByText("%")).toBeNull();
+  expect(screen.queryByText("N/A%")).toBeNull();
 });
 
 it("renders scoring-only provenance label without provider, version, or embedding metadata", async () => {

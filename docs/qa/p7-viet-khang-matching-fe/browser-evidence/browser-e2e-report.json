@@ -26,11 +26,6 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/jobs?page=0&size=8",
-      "status": 200
-    },
-    {
-      "method": "GET",
       "url": "http://127.0.0.1:18083/api/v1/users/me",
       "status": 200
     },
@@ -61,12 +56,12 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/applications/dec728a5-a038-40af-9a72-0b4630502aa1/history",
+      "url": "http://127.0.0.1:18083/api/v1/applications/dec728a5-a038-40af-9a72-0b4630502aa1",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/applications/dec728a5-a038-40af-9a72-0b4630502aa1",
+      "url": "http://127.0.0.1:18083/api/v1/applications/dec728a5-a038-40af-9a72-0b4630502aa1/history",
       "status": 200
     },
     {
@@ -91,7 +86,17 @@
     },
     {
       "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/interviews?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
+      "status": 200
+    },
+    {
+      "method": "GET",
       "url": "http://127.0.0.1:18083/api/v1/companies/9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/interviews?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
       "status": 200
     },
     {
@@ -101,7 +106,7 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/interviews?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
+      "url": "http://127.0.0.1:18083/api/v1/companies/9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
       "status": 200
     },
     {
@@ -111,17 +116,7 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/companies/9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
-      "status": 200
-    },
-    {
-      "method": "GET",
       "url": "http://127.0.0.1:18083/api/v1/employer/applications?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/interviews?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
       "status": 200
     },
     {
@@ -141,12 +136,12 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/skills",
+      "url": "http://127.0.0.1:18083/api/v1/categories",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/categories",
+      "url": "http://127.0.0.1:18083/api/v1/skills",
       "status": 200
     },
     {
@@ -167,16 +162,6 @@
     {
       "method": "GET",
       "url": "http://127.0.0.1:18083/api/v1/applications/7e3ae68f-9c0a-4e49-9f5f-f37ad9738551/match",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/employer/applications?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:18083/api/v1/jobs/f5579f1b-eaf4-471f-a0ac-60230f1623db/applications/ranking",
       "status": 200
     }
   ],
@@ -233,7 +218,8 @@
     {
       "check": "recruiter_detail_modal",
       "hasScoreInModal": true,
-      "modalProvenance": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)\nChấm điểm: deterministic_rule_engine\nProvider: deterministic\nbaseline-rule-v1.0.0"
+      "modalProvenance": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)\nChấm điểm: deterministic_rule_engine\nProvider: deterministic\nbaseline-rule-v1.0.0",
+      "redundantRefetchesOnModalOpen": 0
     }
   ],
   "screenshots": [
