@@ -3,6 +3,7 @@ package com.matchajob.api.recruitment.repository;
 import com.matchajob.api.recruitment.dto.JobSearchCriteria;
 import com.matchajob.api.recruitment.model.Job;
 import com.matchajob.api.recruitment.model.JobSkill;
+import com.matchajob.common.time.VietnamDatePolicy;
 import jakarta.persistence.criteria.*;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -13,6 +14,10 @@ import java.util.List;
 public class JobSpecification {
 
     public static Specification<Job> build(JobSearchCriteria criteria) {
+        return build(criteria, VietnamDatePolicy.todayVn());
+    }
+
+    public static Specification<Job> build(JobSearchCriteria criteria, LocalDate todayVn) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
@@ -24,10 +29,11 @@ public class JobSpecification {
                 String targetStatus = criteria.getStatus().toLowerCase().trim();
                 predicates.add(cb.equal(cb.lower(root.get("status")), targetStatus));
                 if ("active".equals(targetStatus)) {
-                    // Tin đang tuyển (active) phải còn hạn nộp hồ sơ
+                    // Tin đang tuyển (active) phải còn hạn nộp hồ sơ theo ngày Việt Nam
+                    LocalDate effectiveToday = todayVn != null ? todayVn : VietnamDatePolicy.todayVn();
                     predicates.add(cb.or(
                             cb.isNull(root.get("deadline")),
-                            cb.greaterThanOrEqualTo(root.get("deadline"), LocalDate.now())
+                            cb.greaterThanOrEqualTo(root.get("deadline"), effectiveToday)
                     ));
                 }
             }

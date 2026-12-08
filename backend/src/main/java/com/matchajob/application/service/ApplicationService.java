@@ -26,10 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.matchajob.common.time.VietnamDatePolicy;
 import com.matchajob.security.ResourceOwnershipService;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -53,6 +56,7 @@ public class ApplicationService {
     private final ApplicationStateMachine stateMachine;
     private final JdbcClient jdbcClient;
     private final ResourceOwnershipService resourceOwnershipService;
+    private final Clock clock;
 
     @org.springframework.beans.factory.annotation.Autowired
     public ApplicationService(
@@ -65,6 +69,22 @@ public class ApplicationService {
             ApplicationStateMachine stateMachine,
             JdbcClient jdbcClient,
             ResourceOwnershipService resourceOwnershipService) {
+        this(applicationRepository, historyRepository, cvVersionRepository, snapshotRepository,
+             matchResultRepository, processingJobService, stateMachine, jdbcClient,
+             resourceOwnershipService, Clock.systemUTC());
+    }
+
+    public ApplicationService(
+            ApplicationRepository applicationRepository,
+            ApplicationStatusHistoryRepository historyRepository,
+            CvVersionRepository cvVersionRepository,
+            ApplicationCvSnapshotRepository snapshotRepository,
+            MatchResultRepository matchResultRepository,
+            ProcessingJobService processingJobService,
+            ApplicationStateMachine stateMachine,
+            JdbcClient jdbcClient,
+            ResourceOwnershipService resourceOwnershipService,
+            Clock clock) {
         this.applicationRepository = applicationRepository;
         this.historyRepository = historyRepository;
         this.cvVersionRepository = cvVersionRepository;
@@ -74,6 +94,7 @@ public class ApplicationService {
         this.stateMachine = stateMachine;
         this.jdbcClient = jdbcClient;
         this.resourceOwnershipService = resourceOwnershipService;
+        this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
     public ApplicationService(
@@ -86,7 +107,7 @@ public class ApplicationService {
             ApplicationStateMachine stateMachine,
             JdbcClient jdbcClient) {
         this(applicationRepository, historyRepository, cvVersionRepository, snapshotRepository,
-             matchResultRepository, processingJobService, stateMachine, jdbcClient, null);
+             matchResultRepository, processingJobService, stateMachine, jdbcClient, null, Clock.systemUTC());
     }
 
     // =========================================================================
@@ -788,7 +809,8 @@ public class ApplicationService {
     // =========================================================================
 
     /**
-     * Validates that the job exists, has status 'active', and deadline has not passed.
+     * Validates that the job exists, has status 'active', and deadline has not passed
+     * according to Vietnam DATE policy (Asia/Ho_Chi_Minh).
      */
     private void validateJobIsOpen(UUID jobId) {
         Optional<Map<String, Object>> jobOpt = jdbcClient.sql("""
@@ -798,7 +820,12 @@ public class ApplicationService {
                 .query((rs, rowNum) -> {
                     Map<String, Object> row = new HashMap<>();
                     row.put("status", rs.getString("status"));
-                    row.put("deadline", rs.getTimestamp("deadline"));
+                    java.sql.Date deadlineDate = rs.getDate("deadline");
+                    if (deadlineDate != null) {
+                        row.put("deadline", deadlineDate.toLocalDate());
+                    } else {
+                        row.put("deadline", rs.getObject("deadline"));
+                    }
                     return row;
                 })
                 .optional();
@@ -809,14 +836,33 @@ public class ApplicationService {
 
         Map<String, Object> job = jobOpt.get();
         String status = (String) job.get("status");
-        if (!"active".equals(status)) {
+        if (status == null || !"active".equalsIgnoreCase(status)) {
             throw new IllegalStateException("Job is not accepting applications (status: " + status + ").");
         }
 
-        java.sql.Timestamp deadline = (java.sql.Timestamp) job.get("deadline");
-        if (deadline != null && deadline.toInstant().isBefore(Instant.now())) {
+        LocalDate deadline = extractLocalDate(job.get("deadline"));
+        if (VietnamDatePolicy.isExpired(deadline, clock)) {
             throw new IllegalStateException("Job application deadline has passed.");
         }
+    }
+
+    private LocalDate extractLocalDate(Object rawDeadline) {
+        if (rawDeadline == null) {
+            return null;
+        }
+        if (rawDeadline instanceof LocalDate localDate) {
+            return localDate;
+        }
+        if (rawDeadline instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        if (rawDeadline instanceof java.sql.Timestamp timestamp) {
+            return timestamp.toInstant().atZone(VietnamDatePolicy.VN_ZONE).toLocalDate();
+        }
+        if (rawDeadline instanceof Instant instant) {
+            return instant.atZone(VietnamDatePolicy.VN_ZONE).toLocalDate();
+        }
+        return LocalDate.parse(rawDeadline.toString());
     }
 
     /**
