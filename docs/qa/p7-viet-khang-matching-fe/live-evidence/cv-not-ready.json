@@ -1,0 +1,21 @@
+{
+  "applicationId": "b4af129f-0de7-42c9-bd2e-1334fbf74366",
+  "jobId": "6d0941e8-f7ff-41f4-a7cd-8241d692633c",
+  "cvVersionId": "a7810b53-29ce-4ef8-9a90-d2651720c0b5",
+  "status": "PENDING",
+  "overallScore": null,
+  "skillsScore": null,
+  "experienceScore": null,
+  "criteriaScores": {},
+  "matchedSkills": [],
+  "missingSkills": [],
+  "breakdown": {},
+  "explanation": null,
+  "processingJobId": "92c5a9e0-773c-493d-9f6d-07826330d41a",
+  "evaluatedAt": null,
+  "message": "Matching has been queued and is waiting to be processed.",
+  "retryable": true,
+  "retryAfter": "2026-12-08T02:40:00.273060Z",
+  "attemptCount": 1,
+  "maxAttempts": 3
+}
