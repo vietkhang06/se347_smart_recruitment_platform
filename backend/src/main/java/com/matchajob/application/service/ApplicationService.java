@@ -312,6 +312,11 @@ public class ApplicationService {
      * Joins applications with match_results and candidate_profiles/users for name.
      */
     public ApplicationRankingResponse getJobRankings(UUID jobId, UUID userId, String stageFilter, Integer minScore) {
+        return getJobRankings(jobId, userId, stageFilter, minScore, null, null);
+    }
+
+    public ApplicationRankingResponse getJobRankings(
+            UUID jobId, UUID userId, String stageFilter, Integer minScore, Integer page, Integer size) {
         if (resourceOwnershipService != null && userId != null) {
             resourceOwnershipService.checkEmployerJobOwnership(userId, jobId);
         }
@@ -355,8 +360,7 @@ public class ApplicationService {
             query.param(param);
         }
 
-        AtomicInteger rank = new AtomicInteger(1);
-        List<ApplicationRankingItem> items = query.query((rs, rowNum) -> {
+        List<ApplicationRankingItem> rawItems = query.query((rs, rowNum) -> {
             Integer overallScore = rs.getObject("overall_score") != null ? rs.getInt("overall_score") : null;
             Integer skillsScore = rs.getObject("skills_score") != null ? rs.getInt("skills_score") : null;
             Integer expScore = rs.getObject("experience_score") != null ? rs.getInt("experience_score") : null;
@@ -369,8 +373,7 @@ public class ApplicationService {
             Boolean fallbackUsed = breakdownMap.get("fallback_used") instanceof Boolean b ? b : null;
             String algorithmVersion = stringOrNull(breakdownMap.get("algorithm_version"));
 
-            return ApplicationRankingItem.builder()
-                    .ranking(rank.getAndIncrement())
+            ApplicationRankingItem item = ApplicationRankingItem.builder()
                     .applicationId(rs.getObject("application_id", UUID.class))
                     .candidateId(rs.getObject("candidate_id", UUID.class))
                     .candidateName(rs.getString("candidate_name"))
@@ -394,12 +397,42 @@ public class ApplicationService {
                     .cvEmbedding(embeddingMetadata(breakdownMap.get("cv_embedding")))
                     .jobEmbedding(embeddingMetadata(breakdownMap.get("job_embedding")))
                     .build();
+            RankingPolicyComparator.enrich(item, breakdownMap);
+            return item;
         }).list();
+
+        List<ApplicationRankingItem> sorted = new ArrayList<>(rawItems);
+        sorted.sort(RankingPolicyComparator.COMPARATOR);
+        for (int i = 0; i < sorted.size(); i++) {
+            sorted.get(i).setRanking(i + 1);
+        }
+
+        int totalCandidates = sorted.size();
+        List<ApplicationRankingItem> pageItems = sorted;
+        Integer validatedPage = null;
+        Integer validatedSize = null;
+        Integer totalPages = null;
+        Boolean last = null;
+
+        if (page != null || size != null) {
+            validatedPage = Math.max(page != null ? page : 0, 0);
+            validatedSize = (size == null || size <= 0 || size > 100) ? 10 : size;
+            totalPages = totalCandidates == 0 ? 0 : (int) Math.ceil((double) totalCandidates / validatedSize);
+            int fromIndex = validatedPage * validatedSize;
+            int toIndex = Math.min(fromIndex + validatedSize, totalCandidates);
+            pageItems = fromIndex >= totalCandidates ? List.of() : sorted.subList(fromIndex, toIndex);
+            last = totalPages == 0 || validatedPage >= totalPages - 1;
+        }
 
         return ApplicationRankingResponse.builder()
                 .jobId(jobId)
-                .totalCandidates(items.size())
-                .items(items)
+                .totalCandidates(totalCandidates)
+                .rankingPolicyVersion(RankingPolicyComparator.POLICY_VERSION)
+                .page(validatedPage)
+                .size(validatedSize)
+                .totalPages(totalPages)
+                .last(last)
+                .items(pageItems)
                 .build();
     }
 
