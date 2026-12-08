@@ -19,6 +19,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     "com.matchajob.processing",
     "com.matchajob.matching",
     "com.matchajob.application",
+    "com.matchajob.savedjob",
     "com.matchajob.user",
     "com.matchajob.api.recruitment.model"
 })
@@ -29,6 +30,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     "com.matchajob.processing",
     "com.matchajob.matching",
     "com.matchajob.application",
+    "com.matchajob.savedjob",
     "com.matchajob.user",
     "com.matchajob.api.recruitment.repository"
 })

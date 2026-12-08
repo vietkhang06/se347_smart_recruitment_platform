@@ -26,10 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.matchajob.common.time.VietnamDatePolicy;
 import com.matchajob.security.ResourceOwnershipService;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -53,6 +56,13 @@ public class ApplicationService {
     private final ApplicationStateMachine stateMachine;
     private final JdbcClient jdbcClient;
     private final ResourceOwnershipService resourceOwnershipService;
+    private final Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ApplicationPipelineMetrics pipelineMetrics;
+
+    void setPipelineMetrics(ApplicationPipelineMetrics pipelineMetrics) {
+        this.pipelineMetrics = pipelineMetrics;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public ApplicationService(
@@ -65,6 +75,22 @@ public class ApplicationService {
             ApplicationStateMachine stateMachine,
             JdbcClient jdbcClient,
             ResourceOwnershipService resourceOwnershipService) {
+        this(applicationRepository, historyRepository, cvVersionRepository, snapshotRepository,
+             matchResultRepository, processingJobService, stateMachine, jdbcClient,
+             resourceOwnershipService, Clock.systemUTC());
+    }
+
+    public ApplicationService(
+            ApplicationRepository applicationRepository,
+            ApplicationStatusHistoryRepository historyRepository,
+            CvVersionRepository cvVersionRepository,
+            ApplicationCvSnapshotRepository snapshotRepository,
+            MatchResultRepository matchResultRepository,
+            ProcessingJobService processingJobService,
+            ApplicationStateMachine stateMachine,
+            JdbcClient jdbcClient,
+            ResourceOwnershipService resourceOwnershipService,
+            Clock clock) {
         this.applicationRepository = applicationRepository;
         this.historyRepository = historyRepository;
         this.cvVersionRepository = cvVersionRepository;
@@ -74,6 +100,7 @@ public class ApplicationService {
         this.stateMachine = stateMachine;
         this.jdbcClient = jdbcClient;
         this.resourceOwnershipService = resourceOwnershipService;
+        this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
     public ApplicationService(
@@ -86,7 +113,7 @@ public class ApplicationService {
             ApplicationStateMachine stateMachine,
             JdbcClient jdbcClient) {
         this(applicationRepository, historyRepository, cvVersionRepository, snapshotRepository,
-             matchResultRepository, processingJobService, stateMachine, jdbcClient, null);
+             matchResultRepository, processingJobService, stateMachine, jdbcClient, null, Clock.systemUTC());
     }
 
     // =========================================================================
@@ -136,7 +163,7 @@ public class ApplicationService {
 
         ApplicationEntity savedApp;
         try {
-            savedApp = applicationRepository.save(application);
+            savedApp = applicationRepository.saveAndFlush(application);
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
             log.warn("Database unique constraint triggered for candidate={} and job={}", candidateId, jobId);
             throw new DuplicateApplicationException(
@@ -197,7 +224,7 @@ public class ApplicationService {
             resourceOwnershipService.checkEmployerApplicationOwnership(userId, applicationId);
         }
 
-        ApplicationEntity application = applicationRepository.findById(applicationId)
+        ApplicationEntity application = applicationRepository.findByIdForUpdate(applicationId)
                 .orElseThrow(() -> new IllegalArgumentException("Application not found: " + applicationId));
 
         ApplicationStage currentStage = application.getStageEnum();
@@ -285,6 +312,11 @@ public class ApplicationService {
      * Joins applications with match_results and candidate_profiles/users for name.
      */
     public ApplicationRankingResponse getJobRankings(UUID jobId, UUID userId, String stageFilter, Integer minScore) {
+        return getJobRankings(jobId, userId, stageFilter, minScore, null, null);
+    }
+
+    public ApplicationRankingResponse getJobRankings(
+            UUID jobId, UUID userId, String stageFilter, Integer minScore, Integer page, Integer size) {
         if (resourceOwnershipService != null && userId != null) {
             resourceOwnershipService.checkEmployerJobOwnership(userId, jobId);
         }
@@ -328,8 +360,7 @@ public class ApplicationService {
             query.param(param);
         }
 
-        AtomicInteger rank = new AtomicInteger(1);
-        List<ApplicationRankingItem> items = query.query((rs, rowNum) -> {
+        List<ApplicationRankingItem> rawItems = query.query((rs, rowNum) -> {
             Integer overallScore = rs.getObject("overall_score") != null ? rs.getInt("overall_score") : null;
             Integer skillsScore = rs.getObject("skills_score") != null ? rs.getInt("skills_score") : null;
             Integer expScore = rs.getObject("experience_score") != null ? rs.getInt("experience_score") : null;
@@ -342,8 +373,7 @@ public class ApplicationService {
             Boolean fallbackUsed = breakdownMap.get("fallback_used") instanceof Boolean b ? b : null;
             String algorithmVersion = stringOrNull(breakdownMap.get("algorithm_version"));
 
-            return ApplicationRankingItem.builder()
-                    .ranking(rank.getAndIncrement())
+            ApplicationRankingItem item = ApplicationRankingItem.builder()
                     .applicationId(rs.getObject("application_id", UUID.class))
                     .candidateId(rs.getObject("candidate_id", UUID.class))
                     .candidateName(rs.getString("candidate_name"))
@@ -367,12 +397,42 @@ public class ApplicationService {
                     .cvEmbedding(embeddingMetadata(breakdownMap.get("cv_embedding")))
                     .jobEmbedding(embeddingMetadata(breakdownMap.get("job_embedding")))
                     .build();
+            RankingPolicyComparator.enrich(item, breakdownMap);
+            return item;
         }).list();
+
+        List<ApplicationRankingItem> sorted = new ArrayList<>(rawItems);
+        sorted.sort(RankingPolicyComparator.COMPARATOR);
+        for (int i = 0; i < sorted.size(); i++) {
+            sorted.get(i).setRanking(i + 1);
+        }
+
+        int totalCandidates = sorted.size();
+        List<ApplicationRankingItem> pageItems = sorted;
+        Integer validatedPage = null;
+        Integer validatedSize = null;
+        Integer totalPages = null;
+        Boolean last = null;
+
+        if (page != null || size != null) {
+            validatedPage = Math.max(page != null ? page : 0, 0);
+            validatedSize = (size == null || size <= 0 || size > 100) ? 10 : size;
+            totalPages = totalCandidates == 0 ? 0 : (int) Math.ceil((double) totalCandidates / validatedSize);
+            int fromIndex = validatedPage * validatedSize;
+            int toIndex = Math.min(fromIndex + validatedSize, totalCandidates);
+            pageItems = fromIndex >= totalCandidates ? List.of() : sorted.subList(fromIndex, toIndex);
+            last = totalPages == 0 || validatedPage >= totalPages - 1;
+        }
 
         return ApplicationRankingResponse.builder()
                 .jobId(jobId)
-                .totalCandidates(items.size())
-                .items(items)
+                .totalCandidates(totalCandidates)
+                .rankingPolicyVersion(RankingPolicyComparator.POLICY_VERSION)
+                .page(validatedPage)
+                .size(validatedSize)
+                .totalPages(totalPages)
+                .last(last)
+                .items(pageItems)
                 .build();
     }
 
@@ -699,9 +759,7 @@ public class ApplicationService {
             appPage = applicationRepository.findByCandidateId(candidateId, pageable);
         }
 
-        List<ApplicationDetailResponse> items = appPage.getContent().stream()
-                .map(this::toDetailResponse)
-                .toList();
+        List<ApplicationDetailResponse> items = toDetailResponses(appPage.getContent());
 
         return ApplicationListResponse.builder()
                 .items(items)
@@ -766,9 +824,7 @@ public class ApplicationService {
             appPage = applicationRepository.findByJobId(jobId, pageable);
         }
 
-        List<ApplicationDetailResponse> items = appPage.getContent().stream()
-                .map(this::toDetailResponse)
-                .toList();
+        List<ApplicationDetailResponse> items = toDetailResponses(appPage.getContent());
 
         return ApplicationListResponse.builder()
                 .items(items)
@@ -788,7 +844,8 @@ public class ApplicationService {
     // =========================================================================
 
     /**
-     * Validates that the job exists, has status 'active', and deadline has not passed.
+     * Validates that the job exists, has status 'active', and deadline has not passed
+     * according to Vietnam DATE policy (Asia/Ho_Chi_Minh).
      */
     private void validateJobIsOpen(UUID jobId) {
         Optional<Map<String, Object>> jobOpt = jdbcClient.sql("""
@@ -798,7 +855,12 @@ public class ApplicationService {
                 .query((rs, rowNum) -> {
                     Map<String, Object> row = new HashMap<>();
                     row.put("status", rs.getString("status"));
-                    row.put("deadline", rs.getTimestamp("deadline"));
+                    java.sql.Date deadlineDate = rs.getDate("deadline");
+                    if (deadlineDate != null) {
+                        row.put("deadline", deadlineDate.toLocalDate());
+                    } else {
+                        row.put("deadline", rs.getObject("deadline"));
+                    }
                     return row;
                 })
                 .optional();
@@ -809,14 +871,33 @@ public class ApplicationService {
 
         Map<String, Object> job = jobOpt.get();
         String status = (String) job.get("status");
-        if (!"active".equals(status)) {
+        if (status == null || !"active".equalsIgnoreCase(status)) {
             throw new IllegalStateException("Job is not accepting applications (status: " + status + ").");
         }
 
-        java.sql.Timestamp deadline = (java.sql.Timestamp) job.get("deadline");
-        if (deadline != null && deadline.toInstant().isBefore(Instant.now())) {
+        LocalDate deadline = extractLocalDate(job.get("deadline"));
+        if (VietnamDatePolicy.isExpired(deadline, clock)) {
             throw new IllegalStateException("Job application deadline has passed.");
         }
+    }
+
+    private LocalDate extractLocalDate(Object rawDeadline) {
+        if (rawDeadline == null) {
+            return null;
+        }
+        if (rawDeadline instanceof LocalDate localDate) {
+            return localDate;
+        }
+        if (rawDeadline instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        if (rawDeadline instanceof java.sql.Timestamp timestamp) {
+            return timestamp.toInstant().atZone(VietnamDatePolicy.VN_ZONE).toLocalDate();
+        }
+        if (rawDeadline instanceof Instant instant) {
+            return instant.atZone(VietnamDatePolicy.VN_ZONE).toLocalDate();
+        }
+        return LocalDate.parse(rawDeadline.toString());
     }
 
     /**
@@ -864,12 +945,103 @@ public class ApplicationService {
     }
 
     /**
+     * Batch-enriches a list of ApplicationEntity items using at most 2 IN-clause queries
+     * (candidate names + job/company info) instead of 2N per-item queries.
+     */
+    private List<ApplicationDetailResponse> toDetailResponses(List<ApplicationEntity> apps) {
+        if (apps == null || apps.isEmpty()) {
+            return List.of();
+        }
+        long startNs = System.nanoTime();
+        Set<UUID> candidateIds = new LinkedHashSet<>();
+        Set<UUID> jobIds = new LinkedHashSet<>();
+        for (ApplicationEntity app : apps) {
+            if (app.getCandidateId() != null) candidateIds.add(app.getCandidateId());
+            if (app.getJobId() != null) jobIds.add(app.getJobId());
+        }
+
+        int queryCount = 0;
+        Map<UUID, String> candidateNames = candidateIds.isEmpty() ? Map.of() : lookupCandidateNames(candidateIds);
+        if (!candidateIds.isEmpty()) queryCount++;
+
+        Map<UUID, JobInfo> jobInfos = jobIds.isEmpty() ? Map.of() : lookupJobInfos(jobIds);
+        if (!jobIds.isEmpty()) queryCount++;
+
+        List<ApplicationDetailResponse> responses = new ArrayList<>(apps.size());
+        for (ApplicationEntity app : apps) {
+            String candidateName = candidateNames.getOrDefault(app.getCandidateId(), "Unknown");
+            JobInfo jobInfo = jobInfos.getOrDefault(app.getJobId(), new JobInfo("Unknown Job", "Unknown Company"));
+            responses.add(buildDetailResponse(app, candidateName, jobInfo));
+        }
+
+        if (pipelineMetrics != null) {
+            long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+            pipelineMetrics.recordEnrichment(durationMs, apps.size(), queryCount);
+        }
+        return responses;
+    }
+
+    private Map<UUID, String> lookupCandidateNames(Set<UUID> candidateIds) {
+        try {
+            String placeholders = String.join(", ", Collections.nCopies(candidateIds.size(), "?"));
+            String sql = "SELECT cp.id, u.full_name FROM users u JOIN candidate_profiles cp ON cp.user_id = u.id WHERE cp.id IN ("
+                    + placeholders + ")";
+            var query = jdbcClient.sql(sql);
+            for (UUID id : candidateIds) {
+                query.param(id);
+            }
+            Map<UUID, String> result = new HashMap<>();
+            query.query((rs, rowNum) -> {
+                UUID id = rs.getObject("id", UUID.class);
+                String name = rs.getString("full_name");
+                if (id != null && name != null) {
+                    result.put(id, name);
+                }
+                return null;
+            }).list();
+            return result;
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    private Map<UUID, JobInfo> lookupJobInfos(Set<UUID> jobIds) {
+        try {
+            String placeholders = String.join(", ", Collections.nCopies(jobIds.size(), "?"));
+            String sql = "SELECT j.id, j.title, c.name AS company_name FROM jobs j JOIN companies c ON c.id = j.company_id WHERE j.id IN ("
+                    + placeholders + ")";
+            var query = jdbcClient.sql(sql);
+            for (UUID id : jobIds) {
+                query.param(id);
+            }
+            Map<UUID, JobInfo> result = new HashMap<>();
+            query.query((rs, rowNum) -> {
+                UUID id = rs.getObject("id", UUID.class);
+                String title = rs.getString("title");
+                String companyName = rs.getString("company_name");
+                if (id != null) {
+                    result.put(id, new JobInfo(
+                            title != null ? title : "Unknown Job",
+                            companyName != null ? companyName : "Unknown Company"));
+                }
+                return null;
+            }).list();
+            return result;
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    /**
      * Enriches an ApplicationEntity into an ApplicationDetailResponse DTO.
      */
     private ApplicationDetailResponse toDetailResponse(ApplicationEntity app) {
         String candidateName = lookupCandidateName(app.getCandidateId());
         JobInfo jobInfo = lookupJobInfo(app.getJobId());
+        return buildDetailResponse(app, candidateName, jobInfo);
+    }
 
+    private ApplicationDetailResponse buildDetailResponse(ApplicationEntity app, String candidateName, JobInfo jobInfo) {
         return ApplicationDetailResponse.builder()
                 .applicationId(app.getId())
                 .candidateId(app.getCandidateId())

@@ -28,7 +28,10 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -101,7 +104,7 @@ class ApplicationServiceTest {
                     .updatedAt(Instant.now().minusSeconds(3600))
                     .build();
 
-            when(applicationRepository.findById(appId)).thenReturn(Optional.of(app));
+            when(applicationRepository.findByIdForUpdate(appId)).thenReturn(Optional.of(app));
             doNothing().when(stateMachine).validateTransition(ApplicationStage.NEW, ApplicationStage.SCREENING);
             when(applicationRepository.save(any(ApplicationEntity.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -144,7 +147,7 @@ class ApplicationServiceTest {
                     .stage("screening")
                     .build();
 
-            when(applicationRepository.findById(appId)).thenReturn(Optional.of(app));
+            when(applicationRepository.findByIdForUpdate(appId)).thenReturn(Optional.of(app));
             doNothing().when(stateMachine).validateTransition(ApplicationStage.SCREENING, ApplicationStage.REJECTED);
             when(applicationRepository.save(any(ApplicationEntity.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -164,7 +167,7 @@ class ApplicationServiceTest {
         @DisplayName("updateStage throws when application not found")
         void updateStage_notFound() {
             UUID appId = UUID.randomUUID();
-            when(applicationRepository.findById(appId)).thenReturn(Optional.empty());
+            when(applicationRepository.findByIdForUpdate(appId)).thenReturn(Optional.empty());
 
             ApplicationStageUpdateRequest request = ApplicationStageUpdateRequest.builder()
                     .toStage("screening")
@@ -174,7 +177,7 @@ class ApplicationServiceTest {
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Application not found");
 
-            verify(applicationRepository, never()).save(any());
+            verify(applicationRepository, never()).saveAndFlush(any());
             verify(historyRepository, never()).save(any());
         }
 
@@ -187,7 +190,7 @@ class ApplicationServiceTest {
                     .stage("rejected")
                     .build();
 
-            when(applicationRepository.findById(appId)).thenReturn(Optional.of(app));
+            when(applicationRepository.findByIdForUpdate(appId)).thenReturn(Optional.of(app));
             doThrow(new IllegalStateException("Cannot transition from terminal stage 'rejected'."))
                     .when(stateMachine).validateTransition(ApplicationStage.REJECTED, ApplicationStage.INTERVIEW);
 
@@ -199,7 +202,7 @@ class ApplicationServiceTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("Cannot transition from terminal stage");
 
-            verify(applicationRepository, never()).save(any());
+            verify(applicationRepository, never()).saveAndFlush(any());
             verify(historyRepository, never()).save(any());
         }
     }
@@ -503,7 +506,7 @@ class ApplicationServiceTest {
                     .build();
             when(cvVersionRepository.findById(cvVersionId)).thenReturn(Optional.of(cvVersion));
 
-            when(applicationRepository.save(any(ApplicationEntity.class))).thenAnswer(invocation -> {
+            when(applicationRepository.saveAndFlush(any(ApplicationEntity.class))).thenAnswer(invocation -> {
                 ApplicationEntity entity = invocation.getArgument(0);
                 entity.setId(createdAppId);
                 return entity;
@@ -558,7 +561,7 @@ class ApplicationServiceTest {
                     .isInstanceOf(ApplicationService.DuplicateApplicationException.class)
                     .hasMessageContaining("already applied");
 
-            verify(applicationRepository, never()).save(any());
+            verify(applicationRepository, never()).saveAndFlush(any());
             verify(snapshotRepository, never()).save(any());
         }
 
@@ -589,7 +592,7 @@ class ApplicationServiceTest {
             UUID userId = UUID.randomUUID();
             UUID jobId = UUID.randomUUID();
 
-            stubJobQuery("active", Instant.now().minusSeconds(7200));
+            stubJobQuery("active", Instant.now().minusSeconds(86400L * 2));
 
             ApplicationApplyRequest request = ApplicationApplyRequest.builder()
                     .jobId(jobId)
@@ -600,6 +603,71 @@ class ApplicationServiceTest {
             assertThatThrownBy(() -> applicationService.applyForJob(candidateId, userId, request))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("deadline has passed");
+        }
+
+        @Test
+        @DisplayName("applyForJob allows applying until 23:59:59+07:00 on deadline day and blocks paused/yesterday")
+        void applyForJob_vietnamDateDeadlineBoundary() {
+            UUID candidateId = UUID.randomUUID();
+            UUID userId = UUID.randomUUID();
+            UUID jobId = UUID.randomUUID();
+            UUID cvVersionId = UUID.randomUUID();
+            UUID createdAppId = UUID.randomUUID();
+            UUID processingJobId = UUID.randomUUID();
+
+            // 2026-12-08T16:59:59Z == 2026-12-08 23:59:59+07:00
+            Clock lateNightVnClock = Clock.fixed(Instant.parse("2026-12-08T16:59:59Z"), ZoneOffset.UTC);
+            ApplicationService clockedService = new ApplicationService(
+                    applicationRepository, historyRepository, cvVersionRepository,
+                    snapshotRepository, matchResultRepository, processingJobService,
+                    stateMachine, jdbcClient, null, lateNightVnClock);
+
+            var mockSpec = mock(JdbcClient.StatementSpec.class);
+            var mockQuerySpec = mock(JdbcClient.MappedQuerySpec.class);
+            when(jdbcClient.sql(contains("FROM jobs"))).thenReturn(mockSpec);
+            when(mockSpec.param(any(UUID.class))).thenReturn(mockSpec);
+            when(mockSpec.query(any(RowMapper.class))).thenReturn(mockQuerySpec);
+            Map<String, Object> todayRow = new HashMap<>();
+            todayRow.put("status", "active");
+            todayRow.put("deadline", LocalDate.of(2026, 12, 8));
+            when(mockQuerySpec.optional()).thenReturn(Optional.of(todayRow));
+
+            when(applicationRepository.existsByCandidateIdAndJobId(candidateId, jobId)).thenReturn(false);
+            when(cvVersionRepository.findById(cvVersionId)).thenReturn(Optional.of(
+                    CvVersion.builder().id(cvVersionId).candidateId(candidateId).filePath("cv.pdf").build()));
+            when(applicationRepository.saveAndFlush(any(ApplicationEntity.class))).thenAnswer(inv -> {
+                ApplicationEntity e = inv.getArgument(0);
+                e.setId(createdAppId);
+                return e;
+            });
+            when(processingJobService.createJob(eq("APPLICATION_MATCHING"), eq("application"), eq(createdAppId), anyString()))
+                    .thenReturn(ProcessingJob.builder().id(processingJobId).build());
+
+            ApplicationResponse res = clockedService.applyForJob(candidateId, userId,
+                    ApplicationApplyRequest.builder().jobId(jobId).cvVersionId(cvVersionId).build());
+            assertThat(res.getApplicationId()).isEqualTo(createdAppId);
+
+            // At 2026-12-08T17:00:00Z == 2026-12-09 00:00:00+07:00, deadline 2026-12-08 is expired
+            Clock midnightNextDayVnClock = Clock.fixed(Instant.parse("2026-12-08T17:00:00Z"), ZoneOffset.UTC);
+            ApplicationService nextDayService = new ApplicationService(
+                    applicationRepository, historyRepository, cvVersionRepository,
+                    snapshotRepository, matchResultRepository, processingJobService,
+                    stateMachine, jdbcClient, null, midnightNextDayVnClock);
+
+            assertThatThrownBy(() -> nextDayService.applyForJob(candidateId, userId,
+                    ApplicationApplyRequest.builder().jobId(jobId).cvVersionId(cvVersionId).build()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("deadline has passed");
+
+            // Paused job is also blocked
+            Map<String, Object> pausedRow = new HashMap<>();
+            pausedRow.put("status", "paused");
+            pausedRow.put("deadline", LocalDate.of(2026, 12, 20));
+            when(mockQuerySpec.optional()).thenReturn(Optional.of(pausedRow));
+            assertThatThrownBy(() -> clockedService.applyForJob(candidateId, userId,
+                    ApplicationApplyRequest.builder().jobId(jobId).cvVersionId(cvVersionId).build()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("not accepting");
         }
 
         @Test

@@ -3,6 +3,7 @@ package com.matchajob.api.recruitment.service;
 import com.matchajob.api.recruitment.dto.JobStatsSummaryDto;
 import com.matchajob.api.recruitment.dto.KeyCountDto;
 import com.matchajob.api.recruitment.repository.JobRepository;
+import com.matchajob.common.time.VietnamDatePolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +29,7 @@ public class StatsService {
 
     @Transactional(readOnly = true)
     public JobStatsSummaryDto getComprehensiveJobStats() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = VietnamDatePolicy.todayVn();
 
         // 1. Group by status
         Map<String, Long> statusMap = getJobCountByStatus();

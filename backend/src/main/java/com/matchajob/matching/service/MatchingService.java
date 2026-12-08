@@ -7,6 +7,7 @@ import com.matchajob.api.recruitment.model.Job;
 import com.matchajob.api.recruitment.repository.JobRepository;
 import com.matchajob.application.model.ApplicationEntity;
 import com.matchajob.application.repository.ApplicationRepository;
+import com.matchajob.application.service.ApplicationPipelineMetrics;
 import com.matchajob.cv.model.ApplicationCvSnapshot;
 import com.matchajob.cv.repository.ApplicationCvSnapshotRepository;
 import com.matchajob.matching.dto.MatchingResultResponse;
@@ -55,6 +56,8 @@ public class MatchingService {
     private final EmbeddingRepository embeddingRepository;
     private final JobEmbeddingService jobEmbeddingService;
     private final MatchingScoringProperties scoringProperties;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ApplicationPipelineMetrics pipelineMetrics;
 
     public MatchingService(
             CvVersionRepository cvVersionRepository,
@@ -171,6 +174,8 @@ public class MatchingService {
         validateClaimedLease(lease);
 
         UUID applicationId = lease.getEntityId();
+        long startNs = System.nanoTime();
+        boolean succeeded = false;
 
         try {
             Optional<MatchResult> existing =
@@ -249,7 +254,7 @@ public class MatchingService {
             score = integrateSemanticSimilarity(job.getId(), cv.getId(), score);
             validateScoreResponse(score);
 
-            return persistence.complete(
+            MatchResult completed = persistence.complete(
                     lease,
                     buildResult(
                             applicationId,
@@ -258,6 +263,8 @@ public class MatchingService {
                             score
                     )
             );
+            succeeded = true;
+            return completed;
 
         } catch (RuntimeException exception) {
 
@@ -325,6 +332,11 @@ public class MatchingService {
             }
 
             throw exception;
+        } finally {
+            if (pipelineMetrics != null) {
+                long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+                pipelineMetrics.recordQueueExecution(lease.getJobType(), durationMs, succeeded);
+            }
         }
     }
 

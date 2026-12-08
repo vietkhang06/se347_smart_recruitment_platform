@@ -28,7 +28,7 @@ public interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UU
 
     @Query(value = """
         SELECT * FROM processing_jobs 
-        WHERE (status = 'PENDING' OR (status = 'FAILED' AND attempt_count < max_attempts)) 
+        WHERE status = 'PENDING' AND attempt_count < max_attempts
           AND retry_after <= :now 
         ORDER BY retry_after ASC 
         LIMIT 1 
@@ -39,10 +39,10 @@ public interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UU
     @Modifying
     @Query("""
         UPDATE ProcessingJob p 
-        SET p.status = 'PENDING', p.leaseToken = null, p.retryAfter = :now 
+        SET p.status = CASE WHEN p.attemptCount < p.maxAttempts THEN 'PENDING' ELSE 'FAILED' END,
+            p.leaseToken = null, p.leaseExpiresAt = null, p.retryAfter = :now, p.updatedAt = :now
         WHERE p.status = 'PROCESSING' 
-          AND p.leaseExpiresAt < :now 
-          AND p.attemptCount < p.maxAttempts
+          AND p.leaseExpiresAt < :now
         """)
     int recoverExpiredLeases(@Param("now") Instant now);
 
@@ -74,7 +74,7 @@ public interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UU
     @Query(value = """
         SELECT * FROM processing_jobs
         WHERE job_type = 'APPLICATION_MATCHING' AND entity_type = 'application'
-          AND (status = 'PENDING' OR (status = 'FAILED' AND attempt_count < max_attempts))
+          AND status = 'PENDING' AND attempt_count < max_attempts
           AND retry_after <= :now
         ORDER BY retry_after ASC LIMIT 1 FOR UPDATE SKIP LOCKED
         """, nativeQuery = true)

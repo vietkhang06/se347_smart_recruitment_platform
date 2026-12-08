@@ -23,6 +23,11 @@ public class ApplicationRankingItem {
     private Integer overallScore;
     private Integer skillsScore;
     private Integer experienceScore;
+    private Integer rankingScore;
+    private String rankingScoreBasis;
+    private String provenanceTier;
+    private Integer ruleScore;
+    private Boolean isLegacy;
     private String rationale;
     private Instant appliedAt;
     private String scoringMode;
