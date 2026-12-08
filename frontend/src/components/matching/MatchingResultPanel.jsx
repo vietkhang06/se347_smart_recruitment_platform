@@ -144,7 +144,7 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
 
       {result?.status === "COMPLETED" && !current.error && (
         <>
-          {(provenance?.sourceLabel || provenance?.provider || provenance?.algorithmVersion) && (
+          {(provenance?.sourceLabel || provenance?.scoringLabel || provenance?.provider || provenance?.algorithmVersion) && (
             <div className="d-flex flex-wrap align-items-center gap-2 mb-3" data-testid="matching-provenance">
               {provenance.sourceLabel && (
                 <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} className="text-wrap text-break text-start">

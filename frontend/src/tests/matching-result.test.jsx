@@ -172,6 +172,19 @@ it("renders human-readable breakdown metrics when provided and keeps FAILED reas
   expect(await screen.findByText("Matching Worker rejected the request.")).toBeTruthy();
 });
 
+it("renders scoring-only provenance label without provider, version, or embedding metadata", async () => {
+  api.getMatchingResult.mockResolvedValueOnce({
+    ...completed,
+    breakdown: {
+      scoring_source: "hybrid_v1"
+    }
+  });
+  render(<MatchingResultPanel applicationId={id} />);
+  const provenanceBlock = await screen.findByTestId("matching-provenance");
+  expect(provenanceBlock.textContent).toContain("Chấm điểm: hybrid_v1");
+  expect(provenanceBlock.textContent).not.toMatch(/External|Dự phòng|Provider:|SHA-256/i);
+});
+
 it.each(["hybrid", "rule_based_fallback"])("renders unknown embedding provenance with a neutral badge for %s", async scoringMode => {
   api.getMatchingResult.mockResolvedValue({ ...completed, breakdown: { scoring_mode: scoringMode, semantic_source: "unknown", provider: "deterministic", fallback_used: true } });
   render(<MatchingResultPanel applicationId={id} />);
