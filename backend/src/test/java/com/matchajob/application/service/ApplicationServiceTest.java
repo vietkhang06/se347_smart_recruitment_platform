@@ -104,7 +104,7 @@ class ApplicationServiceTest {
                     .updatedAt(Instant.now().minusSeconds(3600))
                     .build();
 
-            when(applicationRepository.findById(appId)).thenReturn(Optional.of(app));
+            when(applicationRepository.findByIdForUpdate(appId)).thenReturn(Optional.of(app));
             doNothing().when(stateMachine).validateTransition(ApplicationStage.NEW, ApplicationStage.SCREENING);
             when(applicationRepository.save(any(ApplicationEntity.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -147,7 +147,7 @@ class ApplicationServiceTest {
                     .stage("screening")
                     .build();
 
-            when(applicationRepository.findById(appId)).thenReturn(Optional.of(app));
+            when(applicationRepository.findByIdForUpdate(appId)).thenReturn(Optional.of(app));
             doNothing().when(stateMachine).validateTransition(ApplicationStage.SCREENING, ApplicationStage.REJECTED);
             when(applicationRepository.save(any(ApplicationEntity.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -167,7 +167,7 @@ class ApplicationServiceTest {
         @DisplayName("updateStage throws when application not found")
         void updateStage_notFound() {
             UUID appId = UUID.randomUUID();
-            when(applicationRepository.findById(appId)).thenReturn(Optional.empty());
+            when(applicationRepository.findByIdForUpdate(appId)).thenReturn(Optional.empty());
 
             ApplicationStageUpdateRequest request = ApplicationStageUpdateRequest.builder()
                     .toStage("screening")
@@ -177,7 +177,7 @@ class ApplicationServiceTest {
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Application not found");
 
-            verify(applicationRepository, never()).save(any());
+            verify(applicationRepository, never()).saveAndFlush(any());
             verify(historyRepository, never()).save(any());
         }
 
@@ -190,7 +190,7 @@ class ApplicationServiceTest {
                     .stage("rejected")
                     .build();
 
-            when(applicationRepository.findById(appId)).thenReturn(Optional.of(app));
+            when(applicationRepository.findByIdForUpdate(appId)).thenReturn(Optional.of(app));
             doThrow(new IllegalStateException("Cannot transition from terminal stage 'rejected'."))
                     .when(stateMachine).validateTransition(ApplicationStage.REJECTED, ApplicationStage.INTERVIEW);
 
@@ -202,7 +202,7 @@ class ApplicationServiceTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("Cannot transition from terminal stage");
 
-            verify(applicationRepository, never()).save(any());
+            verify(applicationRepository, never()).saveAndFlush(any());
             verify(historyRepository, never()).save(any());
         }
     }
@@ -506,7 +506,7 @@ class ApplicationServiceTest {
                     .build();
             when(cvVersionRepository.findById(cvVersionId)).thenReturn(Optional.of(cvVersion));
 
-            when(applicationRepository.save(any(ApplicationEntity.class))).thenAnswer(invocation -> {
+            when(applicationRepository.saveAndFlush(any(ApplicationEntity.class))).thenAnswer(invocation -> {
                 ApplicationEntity entity = invocation.getArgument(0);
                 entity.setId(createdAppId);
                 return entity;
@@ -561,7 +561,7 @@ class ApplicationServiceTest {
                     .isInstanceOf(ApplicationService.DuplicateApplicationException.class)
                     .hasMessageContaining("already applied");
 
-            verify(applicationRepository, never()).save(any());
+            verify(applicationRepository, never()).saveAndFlush(any());
             verify(snapshotRepository, never()).save(any());
         }
 
@@ -635,7 +635,7 @@ class ApplicationServiceTest {
             when(applicationRepository.existsByCandidateIdAndJobId(candidateId, jobId)).thenReturn(false);
             when(cvVersionRepository.findById(cvVersionId)).thenReturn(Optional.of(
                     CvVersion.builder().id(cvVersionId).candidateId(candidateId).filePath("cv.pdf").build()));
-            when(applicationRepository.save(any(ApplicationEntity.class))).thenAnswer(inv -> {
+            when(applicationRepository.saveAndFlush(any(ApplicationEntity.class))).thenAnswer(inv -> {
                 ApplicationEntity e = inv.getArgument(0);
                 e.setId(createdAppId);
                 return e;

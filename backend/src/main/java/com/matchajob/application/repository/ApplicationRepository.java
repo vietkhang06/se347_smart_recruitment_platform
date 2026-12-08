@@ -22,6 +22,11 @@ public interface ApplicationRepository extends JpaRepository<com.matchajob.appli
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from ApplicationEntity a where a.id = :id")
+    Optional<com.matchajob.application.model.ApplicationEntity> findByIdForUpdate(
+            @org.springframework.data.repository.query.Param("id") UUID id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from ApplicationEntity a where a.id = :id")
     Optional<com.matchajob.application.model.ApplicationEntity> findByIdForMatchingUpdate(
             @org.springframework.data.repository.query.Param("id") UUID id);
 

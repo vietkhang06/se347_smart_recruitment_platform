@@ -80,8 +80,10 @@ public class CvProcessingPersistenceService {
 
     private void requireLease(ProcessingJob lease) {
         ProcessingJob current = jobRepository.findByIdForUpdate(lease.getId()).orElseThrow();
-        if (!"PROCESSING".equals(current.getStatus()) || lease.getLeaseToken() == null
-                || !lease.getLeaseToken().equals(current.getLeaseToken())) {
+        if (!"PROCESSING".equals(current.getStatus())
+                || lease.getLeaseToken() == null
+                || !lease.getLeaseToken().equals(current.getLeaseToken())
+                || (current.getLeaseExpiresAt() != null && !current.getLeaseExpiresAt().isAfter(Instant.now()))) {
             throw new IllegalStateException("CV processing lease is no longer current.");
         }
     }

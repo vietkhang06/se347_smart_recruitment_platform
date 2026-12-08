@@ -163,7 +163,7 @@ class CvApplicationAiPipelineRegressionTest {
             when(applicationRepository.existsByCandidateIdAndJobId(candidateProfileId, jobId)).thenReturn(false);
 
             // Mock application save
-            when(applicationRepository.save(any(ApplicationEntity.class))).thenAnswer(inv -> {
+            when(applicationRepository.saveAndFlush(any(ApplicationEntity.class))).thenAnswer(inv -> {
                 ApplicationEntity entity = inv.getArgument(0);
                 entity.setId(applicationId);
                 return entity;
@@ -226,7 +226,7 @@ class CvApplicationAiPipelineRegressionTest {
                     .jobId(jobId)
                     .stage("new")
                     .build();
-            when(applicationRepository.findById(applicationId)).thenReturn(Optional.of(app));
+            when(applicationRepository.findByIdForUpdate(applicationId)).thenReturn(Optional.of(app));
             when(applicationRepository.save(any(ApplicationEntity.class))).thenAnswer(i -> i.getArgument(0));
 
             // Step 1: new -> screening
@@ -346,7 +346,7 @@ class CvApplicationAiPipelineRegressionTest {
             when(cvVersionRepository.findById(cvVersionId)).thenReturn(Optional.of(cv));
 
             // Simulate concurrent thread committing first and causing DB unique constraint violation
-            when(applicationRepository.save(any(ApplicationEntity.class)))
+            when(applicationRepository.saveAndFlush(any(ApplicationEntity.class)))
                     .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint \"uq_application\""));
 
             ApplicationApplyRequest req = ApplicationApplyRequest.builder()
