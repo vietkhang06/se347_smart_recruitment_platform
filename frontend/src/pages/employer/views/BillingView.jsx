@@ -1,32 +1,111 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
 import Card from "react-bootstrap/Card";
 import Button from "react-bootstrap/Button";
 import ProgressBar from "react-bootstrap/ProgressBar";
 import Table from "react-bootstrap/Table";
-import Badge from "react-bootstrap/Badge";
+import Alert from "react-bootstrap/Alert";
 import PlanModal from "../components/PlanModal";
 import { useToast } from "../../../context/ToastContext";
 import { mockStore } from "../../../services/mockStore";
+import { IS_API } from "../../../services/dataMode";
+import { billingService } from "../../../services/billingService";
 
-export default function BillingView({ plans: initialPlans, activeJobsCount = 8 }) {
+const formatVnd = value => `${new Intl.NumberFormat("vi-VN").format(Number(value) || 0)}đ`;
+const invoiceStatusText = status => ({
+  paid: "Đã thanh toán",
+  pending: "Đang chờ",
+  failed: "Thất bại",
+  cancelled: "Đã hủy"
+})[status] || status;
+
+export default function BillingView({ plans: initialPlans, activeJobsCount = 8, companyId }) {
   const { showToast } = useToast();
-  const [plans, setPlans] = useState(() => initialPlans || mockStore.getPlans());
+  const [plans, setPlans] = useState(() => IS_API ? [] : initialPlans || mockStore.getPlans());
   const [selectedPlan, setSelectedPlan] = useState(null);
+  const [invoicesFromApi, setInvoicesFromApi] = useState([]);
+  const [usage, setUsage] = useState(null);
+  const [billingError, setBillingError] = useState("");
+  const [paymentNotice, setPaymentNotice] = useState("");
+  const [loading, setLoading] = useState(IS_API);
 
-  const currentPlan = plans.find((p) => p.current) || plans[1] || plans[0];
-  const quota = currentPlan.quota || 15;
-  const usagePercent = Math.min(100, Math.round((activeJobsCount / quota) * 100));
+  const currentPlan = plans.find((p) => p.current) || (!IS_API ? plans[1] || plans[0] : null);
+  const quota = usage?.quota ?? currentPlan?.quota ?? 15;
+  const currentUsage = usage?.activeJobsCount ?? activeJobsCount;
+  const usagePercent = quota > 0 ? Math.min(100, Math.round((currentUsage / quota) * 100)) : 0;
 
-  const invoices = [
+  const mockInvoices = currentPlan ? [
     { id: "#MJ-2026-0901", date: "18/09/2026", plan: currentPlan.name, amount: currentPlan.price, status: "Đã thanh toán" },
     { id: "#MJ-2026-0801", date: "18/08/2026", plan: "Growth", amount: "1.490.000đ", status: "Đã thanh toán" },
     { id: "#MJ-2026-0701", date: "18/07/2026", plan: "Starter", amount: "0đ", status: "Đã thanh toán" }
-  ];
+  ] : [];
+  const invoices = IS_API
+    ? invoicesFromApi.map(invoice => ({
+      id: invoice.invoiceNumber,
+      date: invoice.issuedAt ? new Date(invoice.issuedAt).toLocaleDateString("vi-VN") : "—",
+      plan: invoice.planName,
+      amount: formatVnd(invoice.amount),
+      status: invoiceStatusText(invoice.status)
+    }))
+    : mockInvoices;
+
+  const refreshBilling = useCallback(async () => {
+    if (!IS_API || !companyId) return;
+    try {
+      const summary = await billingService.getSummary(companyId);
+      setPlans((summary.plans || []).map(plan => ({
+        ...plan,
+        amount: plan.price,
+        price: formatVnd(plan.price),
+        period: plan.period === "year" ? "/năm" : "/tháng",
+        features: plan.features || []
+      })));
+      setInvoicesFromApi(summary.invoices || []);
+      setUsage({ activeJobsCount: summary.activeJobsCount, quota: summary.quota });
+    } catch (error) {
+      setBillingError(error.message || "Không tải được thông tin thanh toán.");
+    } finally {
+      setLoading(false);
+    }
+  }, [companyId]);
+
+  const handleRefresh = () => {
+    setBillingError("");
+    refreshBilling();
+  };
+
+  useEffect(() => {
+    refreshBilling();
+  }, [refreshBilling]);
+
+  useEffect(() => {
+    if (!IS_API || !companyId) return;
+    const orderCode = new URLSearchParams(window.location.search).get("orderCode");
+    if (!orderCode) return;
+
+    let active = true;
+    billingService.reconcilePayment(companyId, orderCode)
+      .then(payment => {
+        if (active) {
+          setPaymentNotice(payment.status === "paid"
+            ? "Thanh toán thành công; gói dịch vụ đã được cập nhật."
+            : `Trạng thái giao dịch: ${invoiceStatusText(payment.status)}.`);
+          return refreshBilling();
+        }
+      })
+      .catch(error => {
+        if (active) setBillingError(error.message || "Không thể đối soát giao dịch.");
+      });
+    return () => { active = false; };
+  }, [companyId, refreshBilling]);
 
   const handlePlanActivated = () => {
-    setPlans(mockStore.getPlans());
+    if (IS_API) {
+      refreshBilling();
+    } else {
+      setPlans(mockStore.getPlans());
+    }
   };
 
   const renderPlanBadge = (planName) => {
@@ -68,38 +147,41 @@ export default function BillingView({ plans: initialPlans, activeJobsCount = 8 }
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
           <h5 className="fw-bold mb-0">Dịch vụ & Gói cước tuyển dụng</h5>
-          <p className="text-muted small mb-0">Quản lý hạn mức tin đăng, số lượt mở hồ sơ ứng viên và lịch sử giao dịch</p>
+          <p className="text-muted small mb-0">Quản lý hạn mức tin đăng và lịch sử thanh toán</p>
         </div>
-        <Button variant="outline-success" size="sm" onClick={() => showToast("Đã tải xuống lịch sử giao dịch (.PDF)")}>
-          <i className="bi bi-file-earmark-arrow-down me-1"></i>Tải lịch sử hóa đơn
-        </Button>
+        {IS_API
+          ? <Button variant="outline-success" size="sm" onClick={handleRefresh} disabled={loading}>
+            <i className="bi bi-arrow-clockwise me-1"></i>Làm mới
+          </Button>
+          : <Button variant="outline-success" size="sm" onClick={() => showToast("Đã tải xuống lịch sử giao dịch (.PDF)")}>
+            <i className="bi bi-file-earmark-arrow-down me-1"></i>Tải lịch sử hóa đơn
+          </Button>}
       </div>
+
+      {billingError && <Alert variant="danger" dismissible onClose={() => setBillingError("")}>
+        {billingError}
+      </Alert>}
+      {paymentNotice && <Alert variant="info" dismissible onClose={() => setPaymentNotice("")}>
+        {paymentNotice}
+      </Alert>}
 
       {/* Current Plan Overview with Usage */}
       <Card className="matcha-card p-4 border-0 shadow-sm mb-4">
         <Row className="align-items-center g-3">
           <Col md={5}>
             <span className="badge bg-success bg-opacity-10 text-success fw-bold mb-1">GÓI HIỆN TẠI</span>
-            <h3 className="fw-bold text-success mb-1">{currentPlan.name}</h3>
-            <p className="text-muted small mb-0">Hạn gia hạn tiếp theo: <strong>18/10/2026</strong> · Tự động trừ định kỳ</p>
+            <h3 className="fw-bold text-success mb-1">{loading ? "Đang tải..." : currentPlan?.name || "Chưa có gói"}</h3>
+            {!IS_API && <p className="text-muted small mb-0">Hạn gia hạn tiếp theo: <strong>18/10/2026</strong> · Tự động trừ định kỳ</p>}
           </Col>
 
           <Col md={7}>
             <div className="d-flex flex-column gap-3 p-3 rounded bg-surface-2 border">
               <div>
                 <div className="d-flex justify-content-between small mb-1">
-                  <span>Tin đang hoạt động: <strong>{activeJobsCount} / {quota} tin</strong></span>
+                  <span>Tin đang hoạt động: <strong>{currentUsage} / {quota} tin</strong></span>
                   <span className="text-success fw-bold">{usagePercent}%</span>
                 </div>
                 <ProgressBar variant="success" now={usagePercent} style={{ height: "8px" }} />
-              </div>
-
-              <div>
-                <div className="d-flex justify-content-between small mb-1">
-                  <span>Hồ sơ đã xem tháng này: <strong>286 / 500 hồ sơ</strong></span>
-                  <span className="text-primary fw-bold">57%</span>
-                </div>
-                <ProgressBar variant="primary" now={57} style={{ height: "8px" }} />
               </div>
             </div>
           </Col>
@@ -127,7 +209,7 @@ export default function BillingView({ plans: initialPlans, activeJobsCount = 8 }
               </div>
 
               <ul className="list-unstyled my-3 text-muted small d-flex flex-column gap-2 text-start">
-                {p.features.map((f) => (
+                {(p.features || []).map((f) => (
                   <li key={f}>
                     <i className="bi bi-check2 text-success me-2 fw-bold"></i>
                     {f}
@@ -139,7 +221,7 @@ export default function BillingView({ plans: initialPlans, activeJobsCount = 8 }
                 <Button
                   variant={p.current ? "outline-secondary" : "success"}
                   className="w-100 fw-bold"
-                  disabled={p.current}
+                  disabled={p.current || loading}
                   onClick={() => setSelectedPlan(p)}
                 >
                   {p.current ? "Gói đang hoạt động" : "Nâng cấp gói này"}
@@ -234,23 +316,25 @@ export default function BillingView({ plans: initialPlans, activeJobsCount = 8 }
 
                   {/* Trạng thái*/}
                   <td className="text-center">
-                    <span className="status-badge status-badge-success">
-                      <i className="bi bi-check2-circle" style={{ fontSize: "11px" }}></i>
+                    <span className={`status-badge ${inv.status === "Đã thanh toán" ? "status-badge-success" : "status-badge-warning"}`}>
+                      <i className={`bi ${inv.status === "Đã thanh toán" ? "bi-check2-circle" : "bi-hourglass-split"}`} style={{ fontSize: "11px" }}></i>
                       {inv.status}
                     </span>
                   </td>
 
                   {/* Hóa đơn điện tử*/}
                   <td className="text-center">
-                    <Button
-                      variant="outline-danger"
-                      size="sm"
-                      className="invoice-download-btn d-inline-flex align-items-center gap-1.5"
-                      onClick={() => showToast(`Đang tải hóa đơn VAT điện tử ${inv.id} (.PDF)`)}
-                    >
-                      <i className="bi bi-file-earmark-pdf-fill"></i>
-                      <span>Tải VAT (.PDF)</span>
-                    </Button>
+                    {IS_API
+                      ? <span className="text-muted small">—</span>
+                      : <Button
+                        variant="outline-danger"
+                        size="sm"
+                        className="invoice-download-btn d-inline-flex align-items-center gap-1.5"
+                        onClick={() => showToast(`Đang tải hóa đơn VAT điện tử ${inv.id} (.PDF)`)}
+                      >
+                        <i className="bi bi-file-earmark-pdf-fill"></i>
+                        <span>Tải VAT (.PDF)</span>
+                      </Button>}
                   </td>
                 </tr>
               ))}
@@ -265,6 +349,7 @@ export default function BillingView({ plans: initialPlans, activeJobsCount = 8 }
         onHide={() => setSelectedPlan(null)}
         plan={selectedPlan}
         onPlanActivated={handlePlanActivated}
+        companyId={companyId}
       />
     </div>
   );

@@ -3,6 +3,7 @@ package com.matchajob.api.recruitment.repository;
 import com.matchajob.api.recruitment.dto.JobSearchCriteria;
 import com.matchajob.api.recruitment.model.Job;
 import com.matchajob.api.recruitment.model.JobSkill;
+import com.matchajob.user.model.Company;
 import jakarta.persistence.criteria.*;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -37,7 +38,12 @@ public class JobSpecification {
                 String pattern = "%" + criteria.getKeyword().toLowerCase().trim() + "%";
                 Predicate titleMatch = cb.like(cb.lower(root.get("title")), pattern);
                 Predicate locMatch = cb.like(cb.lower(root.get("location")), pattern);
-                predicates.add(cb.or(titleMatch, locMatch));
+                Subquery<Integer> companyMatch = query.subquery(Integer.class);
+                Root<Company> company = companyMatch.from(Company.class);
+                companyMatch.select(cb.literal(1))
+                        .where(cb.equal(company.get("id"), root.get("companyId")),
+                                cb.like(cb.lower(company.get("name")), pattern));
+                predicates.add(cb.or(titleMatch, locMatch, cb.exists(companyMatch)));
             }
 
             // 4. Category

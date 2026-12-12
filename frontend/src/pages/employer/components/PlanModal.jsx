@@ -3,18 +3,41 @@ import Modal from "react-bootstrap/Modal";
 import Button from "react-bootstrap/Button";
 import Form from "react-bootstrap/Form";
 import Card from "react-bootstrap/Card";
-import Badge from "react-bootstrap/Badge";
+import Alert from "react-bootstrap/Alert";
 import { useToast } from "../../../context/ToastContext";
-
+import { IS_API } from "../../../services/dataMode";
+import { billingService } from "../../../services/billingService";
 import { mockStore } from "../../../services/mockStore";
 
-export default function PlanModal({ show, onHide, plan, onPlanActivated }) {
+export default function PlanModal({ show, onHide, plan, onPlanActivated, companyId }) {
   const { showToast } = useToast();
   const [method, setMethod] = useState("qr");
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
 
   if (!plan) return null;
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    if (IS_API) {
+      setCheckoutLoading(true);
+      setCheckoutError("");
+      try {
+        const idempotencyKey = globalThis.crypto?.randomUUID?.()
+          || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const checkout = await billingService.createCheckout({
+          companyId,
+          planId: plan.id,
+          idempotencyKey
+        });
+        if (!checkout.checkoutUrl) throw new Error("Cổng thanh toán chưa trả về liên kết checkout.");
+        window.location.assign(checkout.checkoutUrl);
+      } catch (error) {
+        setCheckoutError(error.message || "Không thể tạo yêu cầu thanh toán.");
+        setCheckoutLoading(false);
+      }
+      return;
+    }
+
     mockStore.activatePlan(plan.id);
     if (onPlanActivated) onPlanActivated(plan.id);
     showToast(`Đã kích hoạt thành công gói ${plan.name}! Hạn mức tin đăng mới đã được cập nhật.`);
@@ -35,7 +58,13 @@ export default function PlanModal({ show, onHide, plan, onPlanActivated }) {
           <div className="fs-5 fw-bold text-body">{plan.price} {plan.period}</div>
         </div>
 
-        <Form.Group className="mb-3">
+        {checkoutError && <Alert variant="danger">{checkoutError}</Alert>}
+
+        {IS_API
+          ? <Alert variant="info">
+            Thanh toán sandbox bảo mật qua payOS. Gói chỉ được kích hoạt sau khi backend xác thực giao dịch.
+          </Alert>
+          : <Form.Group className="mb-3">
           <Form.Label className="small fw-semibold">Phương thức thanh toán</Form.Label>
           <div className="d-flex flex-column gap-2">
             <Card
@@ -86,18 +115,18 @@ export default function PlanModal({ show, onHide, plan, onPlanActivated }) {
               </div>
             </Card>
           </div>
-        </Form.Group>
+        </Form.Group>}
 
-        <div className="small text-muted p-2 rounded bg-surface border">
+        {!IS_API && <div className="small text-muted p-2 rounded bg-surface border">
           <i className="bi bi-shield-check text-success me-1"></i>
           Cam kết hoàn tiền trong 7 ngày nếu không hài lòng với dịch vụ tuyển dụng.
-        </div>
+        </div>}
       </Modal.Body>
 
       <Modal.Footer>
         <Button variant="secondary" onClick={onHide}>Hủy</Button>
-        <Button variant="success" className="fw-bold" onClick={handleConfirm}>
-          Xác nhận thanh toán
+        <Button variant="success" className="fw-bold" onClick={handleConfirm} disabled={checkoutLoading}>
+          {checkoutLoading ? "Đang tạo checkout..." : IS_API ? "Tiếp tục thanh toán" : "Xác nhận thanh toán"}
         </Button>
       </Modal.Footer>
     </Modal>

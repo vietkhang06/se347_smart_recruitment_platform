@@ -2,6 +2,7 @@ package com.matchajob.api.recruitment.model;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 
 @Getter
 @Setter
@@ -23,6 +24,7 @@ public class JobSkill {
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("skillId")
     @JoinColumn(name = "skill_id")
+    @BatchSize(size = 50)
     private Skill skill;
 
     @Column(name = "is_required", nullable = false)

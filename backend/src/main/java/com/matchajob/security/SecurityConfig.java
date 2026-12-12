@@ -58,6 +58,7 @@ public class SecurityConfig {
 
                     // Public authentication endpoints for Phase 3
                     auth.requestMatchers(HttpMethod.POST, "/v1/auth/register", "/v1/auth/login").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/v1/billing/webhooks/payos").permitAll();
 
                     // Public container health probes (liveness, readiness, health check)
                     auth.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll();

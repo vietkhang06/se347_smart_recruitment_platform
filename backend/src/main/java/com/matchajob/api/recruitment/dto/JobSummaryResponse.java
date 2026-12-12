@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 public class JobSummaryResponse {
     private UUID id;
     private UUID companyId;
+    private String companyName;
     private CategoryResponse category;
     private String title;
     private String slug;
@@ -39,6 +40,10 @@ public class JobSummaryResponse {
     private List<String> skills;
 
     public static JobSummaryResponse from(Job job) {
+        return from(job, null);
+    }
+
+    public static JobSummaryResponse from(Job job, String companyName) {
         if (job == null) return null;
         List<String> skillNames = job.getJobSkills() == null ? List.of() :
                 job.getJobSkills().stream()
@@ -49,6 +54,7 @@ public class JobSummaryResponse {
         return JobSummaryResponse.builder()
                 .id(job.getId())
                 .companyId(job.getCompanyId())
+                .companyName(companyName)
                 .category(CategoryResponse.from(job.getCategory()))
                 .title(job.getTitle())
                 .slug(job.getSlug())

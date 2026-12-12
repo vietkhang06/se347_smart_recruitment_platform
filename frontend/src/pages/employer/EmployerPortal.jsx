@@ -450,6 +450,7 @@ function EmployerWorkspace({ companyId }) {
         <BillingView
           plans={plans}
           activeJobsCount={activeJobsCount}
+          companyId={company?.id || companyId}
         />
       )}
 

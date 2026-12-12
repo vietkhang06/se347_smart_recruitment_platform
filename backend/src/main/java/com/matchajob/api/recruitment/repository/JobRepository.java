@@ -20,21 +20,21 @@ import java.util.UUID;
 public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificationExecutor<Job> {
 
     @Override
-    @EntityGraph(attributePaths = {"category", "jobSkills", "jobSkills.skill"})
+    @EntityGraph(attributePaths = {"category"})
     Page<Job> findAll(Specification<Job> spec, Pageable pageable);
 
     List<Job> findByCompanyIdAndDeletedAtIsNull(UUID companyId);
 
-    @EntityGraph(attributePaths = {"category", "jobSkills", "jobSkills.skill"})
+    @EntityGraph(attributePaths = {"category"})
     Page<Job> findByCompanyIdAndDeletedAtIsNull(UUID companyId, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"category", "jobSkills", "jobSkills.skill"})
+    @EntityGraph(attributePaths = {"category"})
     Page<Job> findByCompanyIdAndStatusAndDeletedAtIsNull(UUID companyId, String status, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"category", "jobSkills", "jobSkills.skill"})
+    @EntityGraph(attributePaths = {"category"})
     Page<Job> findByCompanyIdInAndDeletedAtIsNull(Collection<UUID> companyIds, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"category", "jobSkills", "jobSkills.skill"})
+    @EntityGraph(attributePaths = {"category"})
     Page<Job> findByCompanyIdInAndStatusAndDeletedAtIsNull(Collection<UUID> companyIds, String status, Pageable pageable);
 
     @EntityGraph(attributePaths = {"category", "jobSkills", "jobSkills.skill"})
@@ -46,6 +46,14 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
     boolean existsBySlug(String slug);
 
     boolean existsByCategoryId(UUID categoryId);
+
+    @Query(value = """
+            SELECT j.id, c.name
+            FROM jobs j
+            JOIN companies c ON c.id = j.company_id
+            WHERE j.id IN (:jobIds)
+            """, nativeQuery = true)
+    List<Object[]> findCompanyNamesByJobIds(@Param("jobIds") Collection<UUID> jobIds);
 
     // =========================================================================
     // Aggregation & Statistics Queries (Optimized, Indexed, Zero N+1)

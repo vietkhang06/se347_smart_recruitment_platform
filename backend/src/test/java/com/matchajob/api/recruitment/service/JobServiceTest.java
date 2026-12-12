@@ -8,6 +8,11 @@ import com.matchajob.api.recruitment.repository.CategoryRepository;
 import com.matchajob.api.recruitment.repository.JobRepository;
 import com.matchajob.api.recruitment.repository.SkillRepository;
 import com.matchajob.security.ResourceOwnershipService;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -57,6 +62,7 @@ class JobServiceTest {
                 skillRepository,
                 resourceOwnershipService
         );
+        lenient().when(jobRepository.findCompanyNamesByJobIds(anyCollection())).thenReturn(List.of());
         userId = UUID.randomUUID();
         companyId = UUID.randomUUID();
         jobId = UUID.randomUUID();
@@ -211,5 +217,31 @@ class JobServiceTest {
         jobService.deleteJob(jobId);
         assertThat(job.getDeletedAt()).isNotNull();
         verify(jobRepository).saveAndFlush(job);
+    }
+
+    @Test
+    @DisplayName("searchJobs: includes company name and preserves a deterministic sort tie-breaker")
+    void testSearchIncludesCompanyNameAndStableSort() {
+        Job job = Job.builder()
+                .id(jobId)
+                .companyId(companyId)
+                .title("Backend Engineer")
+                .status(JobStatus.ACTIVE.getValue())
+                .jobSkills(new ArrayList<>())
+                .build();
+        when(jobRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(job), PageRequest.of(0, 10), 1));
+        when(jobRepository.findCompanyNamesByJobIds(anyCollection()))
+                .thenReturn(List.<Object[]>of(new Object[]{jobId, "Matcha Corp"}));
+
+        PageResponse<JobSummaryResponse> result = jobService.searchJobs(new JobSearchCriteria());
+
+        assertThat(result.getContent()).singleElement()
+                .extracting(JobSummaryResponse::getCompanyName)
+                .isEqualTo("Matcha Corp");
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(jobRepository).findAll(any(Specification.class), pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getSort().getOrderFor("id")).isNotNull();
     }
 }

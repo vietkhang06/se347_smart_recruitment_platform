@@ -53,12 +53,8 @@ public class TaxonomyService {
     }
 
     public List<String> getSkills() {
-        List<String> skills = skillRepository.findByDeletedAtIsNullOrderByNameAsc().stream()
+        return skillRepository.findByDeletedAtIsNullOrderByNameAsc().stream()
                 .map(Skill::getName)
                 .toList();
-        if (skills.isEmpty()) {
-            return List.of("Java", "Spring Boot", "React", "PostgreSQL", "Docker", "Kubernetes", "Python");
-        }
-        return skills;
     }
 }
