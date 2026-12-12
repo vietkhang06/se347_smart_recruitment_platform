@@ -1,0 +1,257 @@
+{
+  "status": "PASS",
+  "isolation": "matchajob-p7-zikenic",
+  "recording": "Browser recorded during real candidate upload; database verification is SELECT-only. Any evidence panel is explicitly annotated, not application UI.",
+  "applicationVia": "candidate_job_ui",
+  "jobUiIssue": null,
+  "jobId": "65204257-db99-4a19-b50a-dea0e0c20bd8",
+  "applicationId": "8119ecc7-d1d8-4b05-b427-6aeacdd4c68e",
+  "cvVersionId": "20421279-823f-4650-8ecc-5d6850f58352",
+  "processingJobId": "e645416c-12a1-4f52-8769-e689c1fe0a0b",
+  "matchResultId": "d21a227b-3eef-436d-8ffb-c826d3d49ebe",
+  "upload": {
+    "filename": "p7-synthetic-live-cv.pdf",
+    "initialStatus": "uploaded"
+  },
+  "applicationMatch": {
+    "applicationId": "8119ecc7-d1d8-4b05-b427-6aeacdd4c68e",
+    "jobId": "65204257-db99-4a19-b50a-dea0e0c20bd8",
+    "cvVersionId": "20421279-823f-4650-8ecc-5d6850f58352",
+    "status": "COMPLETED",
+    "overallScore": 80,
+    "skillsScore": 100,
+    "experienceScore": 100,
+    "criteriaScores": {
+      "skills": 100,
+      "experience": 100
+    },
+    "matchedSkills": [
+      "Java",
+      "PostgreSQL"
+    ],
+    "missingSkills": [],
+    "breakdown": {
+      "provider": "deterministic",
+      "rule_score": 100,
+      "rule_weight": 0.6,
+      "algorithm_id": "hybrid-rule-semantic-v1",
+      "cv_embedding": {
+        "model": "deterministic-sha256-1536d-v1",
+        "source": "deterministic_sha256",
+        "provider": "deterministic",
+        "dimension": 1536,
+        "vector_space": "deterministic-sha256-1536d-v1",
+        "fallback_used": false
+      },
+      "scoring_mode": "hybrid",
+      "fallback_used": false,
+      "job_embedding": {
+        "model": "deterministic-sha256-1536d-v1",
+        "source": "deterministic_sha256",
+        "provider": "deterministic",
+        "dimension": 1536,
+        "vector_space": "deterministic-sha256-1536d-v1",
+        "fallback_used": false
+      },
+      "matchedSkills": [
+        "Java",
+        "PostgreSQL"
+      ],
+      "missingSkills": [],
+      "config_version": "v1.0-hybrid-60-40",
+      "missing_skills": [],
+      "requiredSkills": [
+        "Java",
+        "PostgreSQL"
+      ],
+      "scoring_source": "deterministic_rule_engine",
+      "semantic_score": 50,
+      "cosine_distance": 0.9971,
+      "embedding_model": "deterministic-sha256-1536d-v1",
+      "required_skills": [
+        "Java",
+        "PostgreSQL"
+      ],
+      "semantic_source": "deterministic_sha256_synthetic",
+      "semantic_weight": 0.4,
+      "embedding_source": "deterministic_sha256",
+      "experience_basis": "skill_linked_duration",
+      "experience_gated": false,
+      "review_threshold": 50,
+      "algorithm_version": "baseline-rule-v1.1.0",
+      "embedding_provider": "deterministic",
+      "normalizer_version": "normalizer-v1.1.0",
+      "semantic_similarity": 50.1,
+      "shortlist_threshold": 70,
+      "embedding_compatible": true,
+      "embedding_fallback_used": false,
+      "required_skills_matched": [
+        "Java",
+        "PostgreSQL"
+      ],
+      "credited_experience_years": 3,
+      "required_experience_years": 2,
+      "candidate_experience_years": 3
+    },
+    "explanation": "Candidate matches all 2 required skill(s) with 3 of 2 required year(s) of experience. (Hybrid: rule 100% [60% wt], semantic 50% [40% wt] -> overall 80%)",
+    "processingJobId": null,
+    "evaluatedAt": "2026-12-12T12:05:41.270404Z",
+    "message": "Matching result is complete.",
+    "retryable": false,
+    "retryAfter": null,
+    "attemptCount": null,
+    "maxAttempts": null
+  },
+  "database": {
+    "applicationId": "8119ecc7-d1d8-4b05-b427-6aeacdd4c68e",
+    "jobId": "65204257-db99-4a19-b50a-dea0e0c20bd8",
+    "cvVersionId": "20421279-823f-4650-8ecc-5d6850f58352",
+    "matchResultId": "d21a227b-3eef-436d-8ffb-c826d3d49ebe",
+    "overallScore": 80,
+    "breakdown": {
+      "provider": "deterministic",
+      "rule_score": 100,
+      "rule_weight": 0.6,
+      "algorithm_id": "hybrid-rule-semantic-v1",
+      "cv_embedding": {
+        "model": "deterministic-sha256-1536d-v1",
+        "source": "deterministic_sha256",
+        "provider": "deterministic",
+        "dimension": 1536,
+        "vector_space": "deterministic-sha256-1536d-v1",
+        "fallback_used": false
+      },
+      "scoring_mode": "hybrid",
+      "fallback_used": false,
+      "job_embedding": {
+        "model": "deterministic-sha256-1536d-v1",
+        "source": "deterministic_sha256",
+        "provider": "deterministic",
+        "dimension": 1536,
+        "vector_space": "deterministic-sha256-1536d-v1",
+        "fallback_used": false
+      },
+      "matchedSkills": [
+        "Java",
+        "PostgreSQL"
+      ],
+      "missingSkills": [],
+      "config_version": "v1.0-hybrid-60-40",
+      "missing_skills": [],
+      "requiredSkills": [
+        "Java",
+        "PostgreSQL"
+      ],
+      "scoring_source": "deterministic_rule_engine",
+      "semantic_score": 50,
+      "cosine_distance": 0.9971,
+      "embedding_model": "deterministic-sha256-1536d-v1",
+      "required_skills": [
+        "Java",
+        "PostgreSQL"
+      ],
+      "semantic_source": "deterministic_sha256_synthetic",
+      "semantic_weight": 0.4,
+      "embedding_source": "deterministic_sha256",
+      "experience_basis": "skill_linked_duration",
+      "experience_gated": false,
+      "review_threshold": 50,
+      "algorithm_version": "baseline-rule-v1.1.0",
+      "embedding_provider": "deterministic",
+      "normalizer_version": "normalizer-v1.1.0",
+      "semantic_similarity": 50.1,
+      "shortlist_threshold": 70,
+      "embedding_compatible": true,
+      "embedding_fallback_used": false,
+      "required_skills_matched": [
+        "Java",
+        "PostgreSQL"
+      ],
+      "credited_experience_years": 3,
+      "required_experience_years": 2,
+      "candidate_experience_years": 3
+    },
+    "cvStatus": "extracted",
+    "cvProcessing": [
+      {
+        "id": "e6e9ff50-32c2-4da0-a447-7b4301c93424",
+        "status": "COMPLETED",
+        "startedAt": "2026-12-12T12:05:38.032826+00:00",
+        "completedAt": "2026-12-12T12:05:38.057031+00:00"
+      }
+    ],
+    "processingJobId": "e645416c-12a1-4f52-8769-e689c1fe0a0b",
+    "jobType": "APPLICATION_MATCHING",
+    "attempts": 1,
+    "queueStatus": "COMPLETED",
+    "startedAt": "2026-12-12T12:05:41.231019+00:00",
+    "completedAt": "2026-12-12T12:05:41.276951+00:00"
+  },
+  "workerCorrelation": "timestamp only",
+  "browser": {
+    "engine": "Edge 158.0.4370.61",
+    "ranking": {
+      "applicationId": "8119ecc7-d1d8-4b05-b427-6aeacdd4c68e",
+      "candidateId": "43c02846-a369-4e05-99f4-764713936e2f",
+      "candidateName": "P7 Video Synthetic Candidate",
+      "ranking": 1,
+      "overallScore": 80,
+      "rankingScore": 100,
+      "rankingScoreBasis": "rule_score_synthetic_adjusted",
+      "provenanceTier": "CURRENT_SYNTHETIC_OR_RULE",
+      "appliedAt": "2026-12-12T12:05:38.417171Z",
+      "skillsScore": 100,
+      "experienceScore": 100,
+      "scoringMode": "hybrid",
+      "scoringSource": "deterministic_rule_engine",
+      "semanticSource": "deterministic_sha256_synthetic",
+      "embeddingCompatible": true,
+      "embeddingFallbackUsed": false,
+      "isLegacy": false
+    },
+    "modalApplicationId": "8119ecc7-d1d8-4b05-b427-6aeacdd4c68e",
+    "modalProvenanceText": [
+      "provider",
+      "rule_score",
+      "rule_weight",
+      "algorithm_id",
+      "cv_embedding",
+      "scoring_mode",
+      "fallback_used",
+      "job_embedding",
+      "matchedSkills",
+      "missingSkills",
+      "config_version",
+      "missing_skills",
+      "requiredSkills",
+      "scoring_source",
+      "semantic_score",
+      "cosine_distance",
+      "embedding_model",
+      "required_skills",
+      "semantic_source",
+      "semantic_weight",
+      "embedding_source",
+      "experience_basis",
+      "experience_gated",
+      "review_threshold",
+      "algorithm_version",
+      "embedding_provider",
+      "normalizer_version",
+      "semantic_similarity",
+      "shortlist_threshold",
+      "embedding_compatible",
+      "embedding_fallback_used",
+      "required_skills_matched",
+      "credited_experience_years",
+      "required_experience_years",
+      "candidate_experience_years"
+    ]
+  },
+  "video": {
+    "file": "p7-zikenic-upload-to-match-ab52ef224a.webm",
+    "bytes": 3355486,
+    "sha256": "60aab96dd4261e9d7cd23861b219bed2a2b4c0c537b925253586ef8e5144aed4",
+    "format": "WebM"
+  }
+}
