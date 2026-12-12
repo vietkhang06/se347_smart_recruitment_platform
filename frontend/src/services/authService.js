@@ -96,14 +96,6 @@ function persist(user) {
   window.dispatchEvent(new Event("matchajob:auth-changed"));
   return user;
 }
-function createEndpointNotImplementedError(featureName) {
-  const err = new Error(
-    `Chức năng ${featureName} chưa có API phía Backend (AuthController hiện mới hỗ trợ /v1/auth/register và /v1/auth/login).`
-  );
-  err.status = 501;
-  err.code = "ENDPOINT_NOT_IMPLEMENTED";
-  return err;
-}
 
 function readConfiguredAuthPath(envKey) {
   const raw = String(import.meta.env?.[envKey] || "").trim();
@@ -112,8 +104,8 @@ function readConfiguredAuthPath(envKey) {
 
 export function getAuthVerificationCapabilities() {
   return {
-    verifyEmail: Boolean(readConfiguredAuthPath("VITE_AUTH_VERIFY_EMAIL_PATH")),
-    resendOtp: Boolean(readConfiguredAuthPath("VITE_AUTH_RESEND_OTP_PATH")),
+    verifyEmail: true,
+    resendOtp: true,
     forgotPassword: true,
     resetPassword: true,
     changePassword: true
@@ -164,20 +156,52 @@ export const authService = {
       return persist(user);
     } catch (error) { this.logout(); throw error; }
   },
+  async loginWithGoogleAuthorizationCode({ code, codeVerifier, redirectUri, state }) {
+    if (!IS_API) throw new Error("Đăng nhập Google chỉ khả dụng khi kết nối Backend.");
+    if (!code || !codeVerifier || !redirectUri || !state) {
+      throw new Error("Dữ liệu xác thực Google không hợp lệ.");
+    }
+    const response = await httpClient.post("/v1/auth/google", {
+      code,
+      code_verifier: codeVerifier,
+      redirect_uri: redirectUri,
+      state,
+      role: "CANDIDATE"
+    }, { auth: false });
+    if (!response?.access_token) throw new Error("Máy chủ không trả token đăng nhập Google.");
+    localStorage.setItem(TOKEN_KEY, response.access_token);
+    localStorage.removeItem("matchajob_active_candidate_id");
+    try {
+      return persist(apiSession(await httpClient.get("/v1/users/me")));
+    } catch (error) {
+      this.logout();
+      throw error;
+    }
+  },
   async register({ email, password, role, name = "", companyName = "" }) {
     if (!["candidate", "employer"].includes(role)) throw new Error("Vai trò đăng ký không hợp lệ.");
     if (password.length < 8 || new TextEncoder().encode(password).length > 72) throw new Error("Mật khẩu cần ít nhất 8 ký tự và tối đa 72 byte UTF-8.");
     if (!IS_API) return mockAuthService.register({ email, password, role, name, companyName });
-    return httpClient.post("/v1/auth/register", { email: normalize(email), password, role: role.toUpperCase() }, { auth: false });
+    const fullName = role === "candidate" ? String(name || "").trim() : "";
+    return httpClient.post(
+      "/v1/auth/register",
+      {
+        email: normalize(email),
+        password,
+        role: role.toUpperCase(),
+        ...(fullName ? { full_name: fullName } : {})
+      },
+      { auth: false }
+    );
   },
   async verifyEmailOtp({ email, otp }) {
-    const path = readConfiguredAuthPath("VITE_AUTH_VERIFY_EMAIL_PATH");
-    if (!path) throw createEndpointNotImplementedError("xác thực email bằng OTP");
+    // Endpoint confirmed in Backend Auth PR #70 (not yet merged into main).
+    const path = readConfiguredAuthPath("VITE_AUTH_VERIFY_EMAIL_PATH") || "/v1/auth/verify-email";
     return httpClient.post(path, { email: normalize(email), otp: String(otp || "").trim() }, { auth: false });
   },
   async resendEmailOtp({ email }) {
-    const path = readConfiguredAuthPath("VITE_AUTH_RESEND_OTP_PATH");
-    if (!path) throw createEndpointNotImplementedError("gửi lại mã OTP xác thực email");
+    // Endpoint confirmed in Backend Auth PR #70 (not yet merged into main).
+    const path = readConfiguredAuthPath("VITE_AUTH_RESEND_OTP_PATH") || "/v1/auth/resend-otp";
     return httpClient.post(path, { email: normalize(email) }, { auth: false });
   },
   async requestPasswordReset({ email }) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { IS_API } from "../../services/dataMode";
+import { startCandidateGoogleOidc } from "../../services/candidateGoogleOidc";
 import { authService } from "../../services/authService";
 import {
   AuthLayout,
@@ -199,9 +200,27 @@ export default function RegisterPage() {
     }
   };
 
-  const handleGoogleRegister = () => {
+  const handleGoogleRegister = async () => {
     if (busy || success) return;
     setError("");
+    setOauthNotice("");
+
+    if (import.meta.env.VITE_GOOGLE_CLIENT_ID) {
+      if (!terms) {
+        setFieldErrors((current) => ({
+          ...current,
+          terms: "Vui lòng đồng ý với Điều khoản dịch vụ và Chính sách quyền riêng tư."
+        }));
+        return;
+      }
+      try {
+        const url = await startCandidateGoogleOidc();
+        window.location.assign(url);
+      } catch (error) {
+        setOauthNotice(error?.message || "Không thể mở đăng ký Google.");
+      }
+      return;
+    }
 
     const configuredOAuthUrl = String(import.meta.env.VITE_GOOGLE_OAUTH_URL || "").trim();
     if (configuredOAuthUrl && /^https?:\/\//i.test(configuredOAuthUrl)) {
@@ -337,6 +356,14 @@ export default function RegisterPage() {
       }
 
       const successMsg = formatRegisterSuccessMessage(result?.message, "candidate");
+      // Registration does not create a session. Pending users must verify email
+      // before attempting login; do not redirect them into a guaranteed 403.
+      const status = String(result?.status || "").trim().toLowerCase();
+      const requiresVerification = IS_API && (
+        result?.is_verified === false ||
+        result?.isVerified === false ||
+        status === "pending_verification"
+      );
       setHasSubmitted(false);
       setPassword("");
       setConfirmPassword("");
@@ -344,14 +371,27 @@ export default function RegisterPage() {
       setFieldErrors({});
       setDuplicateEmail(false);
       setSuccess(successMsg);
-      navigate("/login", {
-        replace: true,
-        state: {
-          registerSuccess: true,
-          registerMessage: successMsg,
-          prefillEmail: normalizedEmail
-        }
-      });
+      if (requiresVerification) {
+        navigate("/verify-email", {
+          replace: true,
+          state: {
+            email: normalizedEmail,
+            role: "candidate",
+            fromRegister: true,
+            registerMessage: successMsg,
+            sharedDraft: { name: name.trim(), email: normalizedEmail }
+          }
+        });
+      } else {
+        navigate("/login", {
+          replace: true,
+          state: {
+            registerSuccess: true,
+            registerMessage: successMsg,
+            prefillEmail: normalizedEmail
+          }
+        });
+      }
     } catch (err) {
       const isDup = isDuplicateEmailError(err);
       setDuplicateEmail(isDup);

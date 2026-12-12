@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 const registerMock = vi.hoisted(() => vi.fn());
 
@@ -29,6 +29,11 @@ import RoleSelectPage from "../pages/auth/RoleSelectPage";
 import RegisterPage from "../pages/auth/RegisterPage";
 import { PasswordChecklist } from "../components/auth";
 
+function VerifyLocationProbe() {
+  const location = useLocation();
+  return <div data-testid="otp-redirect">{JSON.stringify(location.state)}</div>;
+}
+
 function renderAuthFlow(initialEntries = ["/login"]) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
@@ -36,6 +41,7 @@ function renderAuthFlow(initialEntries = ["/login"]) {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/role" element={<RoleSelectPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/verify-email" element={<VerifyLocationProbe />} />
       </Routes>
     </MemoryRouter>
   );
@@ -198,6 +204,35 @@ describe("Prompt 03 — Chọn vai trò, PasswordChecklist & Đăng ký Ứng vi
       role: "candidate",
       acceptedTerms: true
     });
+  });
+
+  it("đăng ký Candidate pending_verification chuyển đến OTP đúng email và role (không thử đăng nhập ngay)", async () => {
+    registerMock.mockResolvedValueOnce({
+      status: "pending_verification",
+      is_verified: false,
+      message: "User registered successfully"
+    });
+    renderAuthFlow(["/register?role=candidate"]);
+    fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Nguyễn An" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "PENDING@EXAMPLE.COM" } });
+    fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "Matcha123!" } });
+    fireEvent.change(screen.getByLabelText("Xác nhận mật khẩu"), { target: { value: "Matcha123!" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.submit(screen.getByLabelText("Email").closest("form"));
+
+    const probe = await screen.findByTestId("otp-redirect");
+    const routeState = JSON.parse(probe.textContent);
+    expect(routeState).toMatchObject({
+      email: "pending@example.com",
+      role: "candidate",
+      fromRegister: true,
+      sharedDraft: { email: "pending@example.com", name: "Nguyễn An" }
+    });
+    expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
+      email: "pending@example.com",
+      name: "Nguyễn An",
+      role: "candidate"
+    }));
   });
 
   it("đăng ký ứng viên với email đã tồn tại (409 EMAIL_ALREADY_EXISTS) báo lỗi tiếng Việt rõ ràng, focus ô Email và hiện link Đăng nhập ngay; đăng ký thành công tự chuyển về /login", async () => {

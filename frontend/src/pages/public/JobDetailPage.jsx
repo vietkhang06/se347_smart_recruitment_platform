@@ -32,7 +32,14 @@ export default function JobDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth() || {};
-  const { isFavorite, toggleFavorite } = useFavorites();
+  const {
+    isFavorite,
+    toggleFavorite,
+    loadingFavorites = false,
+    favoritesError = "",
+    retryFavorites = () => {},
+    isFavoritePending = () => false
+  } = useFavorites();
   const { showToast } = useToast();
 
   const [job, setJob] = useState(null);
@@ -48,6 +55,10 @@ export default function JobDetailPage() {
 
   const hrProfile = jobService.getEmployerContact();
   const fav = job ? isFavorite(job.id) : false;
+  const favoritePending = job ? isFavoritePending(job.id) : false;
+  const favoriteDisabled = Boolean(
+    loadingFavorites || favoritesError || favoritePending
+  );
 
   const alreadyApplied = Boolean(
     submittedJobId === id || !IS_API && job &&
@@ -419,18 +430,55 @@ export default function JobDetailPage() {
               )}
 
               {user?.role === "candidate" && (
-                <Button
-                  variant={fav ? "outline-danger" : "outline-secondary"}
-                  onClick={() => toggleFavorite(job.id)}
-                  className="fw-medium"
-                >
-                  <i
-                    className={`bi ${
-                      fav ? "bi-heart-fill text-danger" : "bi-heart"
-                    } me-2`}
-                  />
-                  {fav ? "Đã lưu việc làm" : "Lưu việc làm"}
-                </Button>
+                <>
+                  <Button
+                    variant={fav ? "outline-danger" : "outline-secondary"}
+                    onClick={() => void toggleFavorite(job.id)}
+                    className="fw-medium"
+                    disabled={favoriteDisabled}
+                    aria-busy={favoritePending}
+                    aria-label={
+                      favoritePending
+                        ? "Đang cập nhật việc làm đã lưu"
+                        : fav
+                          ? "Bỏ lưu việc làm"
+                          : "Lưu việc làm"
+                    }
+                  >
+                    {favoritePending ? (
+                      <span
+                        className="spinner-border spinner-border-sm me-2"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <i
+                        className={`bi ${
+                          fav ? "bi-heart-fill text-danger" : "bi-heart"
+                        } me-2`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {favoritePending
+                      ? "Đang cập nhật…"
+                      : fav
+                        ? "Đã lưu việc làm"
+                        : "Lưu việc làm"}
+                  </Button>
+
+                  {favoritesError && (
+                    <div className="small text-danger" role="alert">
+                      {favoritesError}
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="ms-2 p-0"
+                        onClick={retryFavorites}
+                      >
+                        Thử lại
+                      </Button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

@@ -12,6 +12,7 @@ import RoleSelectPage from "./pages/auth/RoleSelectPage";
 import LoginPage from "./pages/auth/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
 import EmailVerificationPage from "./pages/auth/EmailVerificationPage";
+import CandidateGoogleCallbackPage from "./pages/auth/CandidateGoogleCallbackPage";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
 import ProfilePage from "./pages/candidate/ProfilePage";
@@ -30,7 +31,8 @@ const AUTH_ALWAYS_STANDALONE_ROUTES = new Set([
   "/role",
   "/login",
   "/register",
-  "/verify-email"
+  "/verify-email",
+  "/auth/google/callback"
 ]);
 
 const AUTH_GUEST_ONLY_STANDALONE_ROUTES = new Set([
@@ -81,6 +83,7 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/verify-email" element={<EmailVerificationPage />} />
+          <Route path="/auth/google/callback" element={<CandidateGoogleCallbackPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 
