@@ -1,0 +1,94 @@
+{
+  "applicationId": "dac80145-ccea-42ff-9085-2eb82c71b8cc",
+  "jobId": "6e18da77-e97f-4e88-bfe8-309a1d884659",
+  "cvVersionId": "d49a41a2-05a4-4b98-840e-0ecc51fe627b",
+  "status": "COMPLETED",
+  "overallScore": 69,
+  "skillsScore": 67,
+  "experienceScore": 100,
+  "criteriaScores": {
+    "skills": 67,
+    "experience": 100
+  },
+  "matchedSkills": [
+    "Java",
+    "Spring Boot"
+  ],
+  "missingSkills": [
+    "PostgreSQL"
+  ],
+  "breakdown": {
+    "provider": "deterministic",
+    "rule_score": 80,
+    "rule_weight": 0.6,
+    "algorithm_id": "hybrid-rule-semantic-v1",
+    "cv_embedding": {
+      "model": "deterministic-sha256-1536d-v1",
+      "source": "deterministic_sha256",
+      "provider": "deterministic",
+      "dimension": 1536,
+      "vector_space": "deterministic-sha256-1536d-v1",
+      "fallback_used": false
+    },
+    "scoring_mode": "hybrid",
+    "fallback_used": false,
+    "job_embedding": {
+      "model": "deterministic-sha256-1536d-v1",
+      "source": "deterministic_sha256",
+      "provider": "deterministic",
+      "dimension": 1536,
+      "vector_space": "deterministic-sha256-1536d-v1",
+      "fallback_used": false
+    },
+    "matchedSkills": [
+      "Java",
+      "Spring Boot"
+    ],
+    "missingSkills": [
+      "PostgreSQL"
+    ],
+    "config_version": "v1.0-hybrid-60-40",
+    "missing_skills": [
+      "PostgreSQL"
+    ],
+    "requiredSkills": [
+      "Java",
+      "PostgreSQL",
+      "Spring Boot"
+    ],
+    "scoring_source": "deterministic_rule_engine",
+    "semantic_score": 52,
+    "cosine_distance": 0.9691,
+    "embedding_model": "deterministic-sha256-1536d-v1",
+    "required_skills": [
+      "Java",
+      "PostgreSQL",
+      "Spring Boot"
+    ],
+    "semantic_source": "deterministic_sha256_synthetic",
+    "semantic_weight": 0.4,
+    "embedding_source": "deterministic_sha256",
+    "experience_gated": false,
+    "review_threshold": 50,
+    "algorithm_version": "baseline-rule-v1.0.0",
+    "embedding_provider": "deterministic",
+    "semantic_similarity": 51.5,
+    "shortlist_threshold": 70,
+    "embedding_compatible": true,
+    "embedding_fallback_used": false,
+    "required_skills_matched": [
+      "Java",
+      "Spring Boot"
+    ],
+    "required_experience_years": 3,
+    "candidate_experience_years": 4
+  },
+  "explanation": "Candidate matches 2 of 3 required skill(s) with 4 of 3 required year(s) of experience. Missing skills: PostgreSQL. (Hybrid: rule 80% [60% wt], semantic 52% [40% wt] -> overall 69%)",
+  "processingJobId": null,
+  "evaluatedAt": "2026-12-08T02:39:53.111676Z",
+  "message": "Matching result is complete.",
+  "retryable": false,
+  "retryAfter": null,
+  "attemptCount": null,
+  "maxAttempts": null
+}

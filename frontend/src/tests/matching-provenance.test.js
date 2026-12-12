@@ -82,3 +82,12 @@ it("does not infer scoring fallback from a deterministic scoring provider alone"
     fallbackUsed: false, embeddingSource: "external_embedding_provider", embeddingFallbackUsed: false }))
     .toMatchObject({ scoringFallback: false, scoringLabel: null, isFallback: false });
 });
+
+it("handles legacy breakdown with only scoring_source while keeping embeddingState UNKNOWN", () => {
+  expect(getMatchingProvenance({ scoring_source: "hybrid_v1" })).toMatchObject({
+    embeddingState: "UNKNOWN",
+    sourceLabel: null,
+    scoringFallback: false,
+    scoringLabel: "Chấm điểm: hybrid_v1"
+  });
+});

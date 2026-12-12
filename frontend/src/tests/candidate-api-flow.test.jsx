@@ -6,6 +6,7 @@ import ApiApplyForm from "../components/candidate/ApiApplyForm";
 import ApiApplications from "../components/candidate/ApiApplications";
 import { candidateApi } from "../services/candidateApi";
 import { httpClient } from "../services/httpClient";
+import completedMatch from "../fixtures/matching-result.fixture.json";
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 beforeEach(() => { vi.stubGlobal("fetch", vi.fn()); localStorage.setItem("matchajob_access_token", "test-token"); });
 it("hồ sơ → tải CV → chọn CV → xác nhận gửi bằng HTTP, chặn gửi lặp khi đang chờ", async () => {
@@ -41,6 +42,7 @@ it("hồ sơ → tải CV → chọn CV → xác nhận gửi bằng HTTP, chặ
 });
 it("lịch sử dùng trạng thái, phân trang và timeline thật từ response", async () => {
   fetch.mockImplementation(async url => {
+    if (url.endsWith("/app-1/match")) return json({ ...completedMatch, applicationId: "11111111-1111-4111-8111-111111111111" }, 404);
     if (url.endsWith("/app-1/history")) return json([{ id: "h1", fromStage: "new", toStage: "screening", reason: "Đã đọc CV", createdAt: "2026-01-02T00:00:00Z" }]);
     if (url.endsWith("/app-1")) return json({ applicationId: "app-1", jobTitle: "Frontend", stage: "screening", coverLetter: "Xin chào" });
     return json({ items: [{ applicationId: "app-1", jobId: "job-1", jobTitle: "Frontend", stage: "screening" }], totalItems: 11, totalPages: 2 });
@@ -79,6 +81,7 @@ it("401 hết phiên, 403 giữ phiên, lỗi mạng hiển thị lỗi kết n�
 
 it("lịch sử API dịch Application submitted sang tiếng Việt", async () => {
   fetch.mockImplementation(async url => {
+    if (url.endsWith("/translation-id/match")) return json({ detail: "Not found" }, 404);
     if (url.endsWith("/translation-id/history")) {
       return json([{
         id: "history-1",
@@ -120,4 +123,36 @@ it("lịch sử API dịch Application submitted sang tiếng Việt", async () 
   ).toBeTruthy();
 
   expect(screen.queryByText("Application submitted")).toBeNull();
+});
+
+it("chi tiết đơn ứng tuyển hiển thị MatchingResultPanel theo đúng applicationId", async () => {
+  const appId = completedMatch.applicationId;
+  fetch.mockImplementation(async url => {
+    if (url.endsWith(`/${appId}/match`)) return json(completedMatch);
+    if (url.endsWith(`/${appId}/history`)) return json([]);
+    if (url.endsWith(`/${appId}`)) {
+      return json({
+        applicationId: appId,
+        jobTitle: "Backend Java Developer",
+        companyName: "MatchaJob",
+        stage: "screening"
+      });
+    }
+    return json({
+      items: [{
+        applicationId: appId,
+        jobId: completedMatch.jobId,
+        jobTitle: "Backend Java Developer",
+        companyName: "MatchaJob",
+        stage: "screening"
+      }],
+      totalItems: 1,
+      totalPages: 1
+    });
+  });
+
+  render(<MemoryRouter><ApiApplications /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "Chi tiết & lịch sử" }));
+  expect(await screen.findByText(`${completedMatch.overallScore}/100`)).toBeTruthy();
+  expect(screen.getByText(completedMatch.explanation)).toBeTruthy();
 });

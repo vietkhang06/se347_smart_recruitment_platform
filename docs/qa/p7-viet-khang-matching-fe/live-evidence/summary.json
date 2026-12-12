@@ -1,0 +1,68 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "case": "TC-L01",
+      "status": "PASS",
+      "detail": "Real accounts/JWT/company/profile created through Backend APIs"
+    },
+    {
+      "case": "TC-L02",
+      "status": "PASS",
+      "detail": "DOCX extracted by real Worker and persisted by Backend"
+    },
+    {
+      "case": "TC-L03",
+      "status": "PASS",
+      "detail": "Initial GET returns valid schema (PENDING) without invented scores"
+    },
+    {
+      "case": "TC-L04",
+      "status": "PASS",
+      "detail": "Async scheduler + Worker persisted COMPLETED result with skills/breakdown/explanation"
+    },
+    {
+      "case": "TC-L05",
+      "status": "PASS",
+      "detail": "GET (candidate) and repeated POST (202) return the same persisted result/timestamp"
+    },
+    {
+      "case": "TC-L06",
+      "status": "PASS",
+      "detail": "Employer application list and ranking match the real application ID and score"
+    },
+    {
+      "case": "TC-L07",
+      "status": "PASS",
+      "detail": "HTTP 401 returned as Problem Details on GET and POST"
+    },
+    {
+      "case": "TC-L08",
+      "status": "PASS",
+      "detail": "HTTP 403 returned as Problem Details on GET and POST"
+    },
+    {
+      "case": "TC-L09",
+      "status": "PASS",
+      "detail": "Unknown application returns 404 on GET and POST"
+    },
+    {
+      "case": "TC-L10",
+      "status": "PASS",
+      "detail": "Unprocessed CV remains status=uploaded and yields null score after scheduler attempt"
+    },
+    {
+      "case": "TC-L11",
+      "status": "PASS",
+      "detail": "Isolated failure backend reached FAILED after 3 attempts with persisted backoff and idempotent POST"
+    }
+  ],
+  "resources": {
+    "companyId": "3f37d1fd-7409-43a3-a4d1-b3306bb19d2d",
+    "candidateId": "6f1e545a-07a4-4758-8c0f-f9c66f82972a",
+    "applicationId": "dac80145-ccea-42ff-9085-2eb82c71b8cc",
+    "cvNotReadyApplicationId": "b4af129f-0de7-42c9-bd2e-1334fbf74366",
+    "failureApplicationId": "5a174c1c-ce46-49e4-8e99-32b1b9261bf9"
+  },
+  "notes": "Real API/Worker integration. This does not verify an external LLM call or scoring quality. Test records remain in the development DB for inspection."
+}
