@@ -7,7 +7,7 @@ from pypdf import PdfReader
 from docx import Document
 
 
-EXTRACTOR_VERSION = "extractor-v1.0.0"
+EXTRACTOR_VERSION = "extractor-v1.1.0"
 MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_PDF_PAGES = 20
 MAX_CHARACTERS = 500_000
@@ -61,13 +61,13 @@ def extract_cv_text(filename: str, content: bytes, content_type: str = "") -> Tu
                     extracted_pages.append(text)
 
             raw_text = sanitize_text("\n\n".join(extracted_pages))
-            if not raw_text.strip():
-                raw_text = "CV Document (Non-text or scanned PDF)"
-            return raw_text, page_count
         except Exception as e:
             if "pages limit" in str(e):
                 raise
             raise ValueError("Failed to parse PDF document.") from e
+        if not raw_text:
+            raise ValueError("PDF has no extractable text; scanned PDFs require OCR before upload.")
+        return raw_text, page_count
 
     elif is_docx:
         # Validate DOCX PK zip magic bytes
@@ -86,11 +86,11 @@ def extract_cv_text(filename: str, content: bytes, content_type: str = "") -> Tu
                         paragraphs.append(" | ".join(row_texts))
 
             raw_text = sanitize_text("\n".join(paragraphs))
-            if not raw_text.strip():
-                raw_text = "CV Document (Empty Word document)"
-            return raw_text, 1
         except Exception as e:
             raise ValueError("Failed to parse DOCX document.") from e
+        if not raw_text:
+            raise ValueError("DOCX has no extractable text.")
+        return raw_text, 1
 
     else:
         raise ValueError("Unsupported file format. Only PDF (.pdf) and Word (.docx) files are supported.")

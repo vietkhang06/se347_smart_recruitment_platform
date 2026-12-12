@@ -169,6 +169,29 @@ describe("RankingView Component", () => {
     expect(await screen.findByText(/Chưa có ứng viên nào phù hợp/i)).toBeTruthy();
   });
 
+  it("uses comparable score in list, podium and filters without changing raw details", async () => {
+    const raw = [
+      { ...mockRankingItems[0], overallScore: 80, rankingScore: 100 },
+      { ...mockRankingItems[1], overallScore: 82, rankingScore: null }
+    ];
+    const items = toRankingListViewModel(raw);
+    expect(items[0]).toMatchObject({ overallScore: 80, rankingScore: 100 });
+    expect(items[1]).toMatchObject({ overallScore: 82, rankingScore: null });
+    expect(toRankingViewModel({ overallScore: 20, rankingScore: 0 }).rankingScore).toBe(0);
+    vi.spyOn(applicationService, "getJobRanking").mockResolvedValue(items);
+    const open = vi.fn();
+    render(<RankingView jobs={mockJobs} onOpenCandidate={open} />);
+
+    expect(await screen.findAllByText("100%")).toHaveLength(2);
+    expect(screen.getAllByTitle("Điểm xếp hạng").map(node => node.textContent)).toEqual(["100%", "—"]);
+    fireEvent.click(screen.getAllByRole("button", { name: /Xem hồ sơ/i })[0]);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ applicationId: "APP-1", matchScore: 80 }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Mức điểm phù hợp" }));
+    fireEvent.click(screen.getByRole("option", { name: "Từ 85% (Rất phù hợp)" }));
+    expect(screen.queryByText("Lê Minh Thảo")).toBeNull();
+    expect(screen.getByText("100%")).toBeTruthy();
+  });
+
   it("lọc ứng viên theo điểm số tối thiểu", async () => {
     vi.spyOn(applicationService, "getJobRanking").mockResolvedValue(mockRankingItems);
     render(<RankingView jobs={mockJobs} />);

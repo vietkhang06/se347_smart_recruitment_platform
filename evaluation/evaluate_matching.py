@@ -54,7 +54,6 @@ def compute_tie_aware_ndcg(ranked_candidates: List[Dict[str, Any]], k: int = 3) 
     we compute the expected DCG across all permutations of the tied candidates,
     as well as the minimum (adversarial) and maximum (optimal) NDCG.
     """
-    import itertools
     from collections import defaultdict
 
     if not ranked_candidates:
@@ -69,35 +68,22 @@ def compute_tie_aware_ndcg(ranked_candidates: List[Dict[str, Any]], k: int = 3) 
     for c in ranked_candidates:
         groups[c["hybrid_score"]].append(c)
 
-    sorted_scores = sorted(groups.keys(), reverse=True)
-    tier_permutations = []
     has_top_k_ties = False
-
-    accumulated = 0
-    for s in sorted_scores:
-        tier_cands = groups[s]
-        if accumulated < k and len(tier_cands) > 1:
-            has_top_k_ties = True
-            tier_permutations.append(list(itertools.permutations(tier_cands)))
-        else:
-            tier_permutations.append([tuple(tier_cands)])
-        accumulated += len(tier_cands)
-
-    all_orderings = []
-    for product in itertools.product(*tier_permutations):
-        flat = []
-        for tier_order in product:
-            flat.extend(tier_order)
-        all_orderings.append(flat)
-
-    dcgs = []
-    for ordering in all_orderings:
-        rels = [c["relevance_grade"] for c in ordering[:k]]
-        dcgs.append(compute_dcg(rels, k))
-
-    exp_dcg = sum(dcgs) / len(dcgs)
-    min_dcg = min(dcgs)
-    max_dcg = max(dcgs)
+    exp_dcg = min_dcg = max_dcg = 0.0
+    start = 0
+    for score in sorted(groups, reverse=True):
+        if start >= k:
+            break
+        # Every tied candidate is equally likely in each occupied slot. This also
+        # handles ties straddling the cutoff without enumerating permutations.
+        gains = sorted(2 ** c["relevance_grade"] - 1 for c in groups[score])
+        has_top_k_ties |= len(gains) > 1
+        stop = min(start + len(gains), k)
+        discounts = [1 / math.log2(i + 2) for i in range(start, stop)]
+        exp_dcg += sum(gains) / len(gains) * sum(discounts)
+        min_dcg += sum(gain * discount for gain, discount in zip(gains, discounts))
+        max_dcg += sum(gain * discount for gain, discount in zip(reversed(gains), discounts))
+        start = stop
 
     return {
         "idcg": round(idcg, 4),
@@ -116,7 +102,8 @@ def evaluate_job_ranking(
     candidates: List[Dict[str, Any]],
     rule_weight: float = 0.60,
     semantic_weight: float = 0.40,
-    provider: Optional[DeterministicTestProvider] = None
+    provider: Optional[DeterministicTestProvider] = None,
+    include_rule_details: bool = False,
 ) -> Dict[str, Any]:
     """
     Evaluates ranking for candidates competing under the same job.
@@ -176,6 +163,12 @@ def evaluate_job_ranking(
             "experience_gated": breakdown.get("experience_gated", False),
             "rationale": rationale,
         })
+        if include_rule_details:
+            scored_candidates[-1]["rule_details"] = {
+                key: breakdown[key] for key in ("algorithm_version", "normalizer_version", "experience_basis",
+                                                "candidate_experience_years", "credited_experience_years",
+                                                "required_experience_years") if key in breakdown
+            }
 
     # Sort predicted candidates by hybrid_score DESC (tie-break by pair_id ASC for determinism)
     ranked = sorted(scored_candidates, key=lambda c: (-c["hybrid_score"], c["pair_id"]))
@@ -232,11 +225,44 @@ def evaluate_job_ranking(
     }
 
 
+def classification_at_threshold(scored_pairs: List[Dict[str, Any]], threshold: int) -> Dict[str, Any]:
+    """Evaluate >= threshold without rescoring or assuming labels for unresolved pairs."""
+    tp = fp = tn = fn = unresolved = 0
+    for pair in scored_pairs:
+        label = pair["shortlist_eligible"]
+        predicted = pair["hybrid_score"] >= threshold
+        if label is None:
+            unresolved += 1
+        elif label is True:
+            tp += int(predicted)
+            fn += int(not predicted)
+        elif label is False:
+            fp += int(predicted)
+            tn += int(not predicted)
+        else:
+            raise ValueError(f"Invalid shortlist label for {pair['pair_id']}: {label!r}")
+
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return {
+        "evaluated_pairs": tp + fp + tn + fn,
+        "unresolved_pairs_pending_reviewer": unresolved,
+        "shortlist_threshold": threshold,
+        "confusion_matrix": {"TP": tp, "FP": fp, "TN": tn, "FN": fn},
+        "precision": round(precision, 4),
+        "recall": round(recall, 4),
+        "f1_score": round(f1, 4),
+    }
+
+
 def evaluate_dataset(
     dataset_path: Path = DATASET_PATH,
     rule_weight: float = 0.60,
     semantic_weight: float = 0.40,
-    shortlist_threshold: int = 70
+    shortlist_threshold: int = 70,
+    *,
+    include_rule_details: bool = False,
 ) -> Dict[str, Any]:
     """Runs end-to-end evaluation across all JDs and pairs in the evaluation dataset."""
     data = json.loads(dataset_path.read_text(encoding="utf-8"))
@@ -259,7 +285,8 @@ def evaluate_dataset(
     total_ties = 0
 
     for jid, cands in grouped_candidates.items():
-        res = evaluate_job_ranking(jid, cands, rule_weight, semantic_weight, provider)
+        res = evaluate_job_ranking(jid, cands, rule_weight, semantic_weight, provider,
+                                   include_rule_details=include_rule_details)
         job_results.append(res)
         all_scored.extend(res["ranked_candidates"])
         total_comparable += res["comparable_pairs"]
@@ -295,30 +322,6 @@ def evaluate_dataset(
             "max_score": max(scores),
         }
 
-    # Classification Metrics (TP, FP, TN, FN) against shortlist_eligible
-    tp = fp = tn = fn = 0
-    unresolved_count = 0
-    for item in all_scored:
-        label = item["shortlist_eligible"]
-        if label is None:
-            unresolved_count += 1
-            continue
-        predicted_shortlist = item["hybrid_score"] >= shortlist_threshold
-        if label is True:
-            if predicted_shortlist:
-                tp += 1
-            else:
-                fn += 1
-        elif label is False:
-            if predicted_shortlist:
-                fp += 1
-            else:
-                tn += 1
-
-    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
-    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0.0
-
     config_str = f"rw={rule_weight:.2f}_sw={semantic_weight:.2f}_th={shortlist_threshold}"
     config_hash = hashlib.sha256(config_str.encode("utf-8")).hexdigest()[:8]
 
@@ -344,15 +347,7 @@ def evaluate_dataset(
             "mean_ndcg_at_3": round(mean_ndcg_3, 4),
             "mean_ndcg_at_3_expected": round(mean_ndcg_3_expected, 4),
         },
-        "classification": {
-            "evaluated_pairs": len(all_scored) - unresolved_count,
-            "unresolved_pairs_pending_reviewer": unresolved_count,
-            "shortlist_threshold": shortlist_threshold,
-            "confusion_matrix": {"TP": tp, "FP": fp, "TN": tn, "FN": fn},
-            "precision": round(precision, 4),
-            "recall": round(recall, 4),
-            "f1_score": round(f1, 4),
-        },
+        "classification": classification_at_threshold(all_scored, shortlist_threshold),
         "score_separation": separation_stats,
         "per_job_breakdown": [
             {
@@ -378,13 +373,13 @@ def run_threshold_sweep(
     dataset_path: Path = DATASET_PATH,
     rule_weight: float = 0.60,
     semantic_weight: float = 0.40,
-    thresholds: List[int] = [50, 60, 65, 70, 75, 80, 85]
+    thresholds: Tuple[int, ...] = (50, 60, 65, 70, 75, 80, 85)
 ) -> List[Dict[str, Any]]:
     """Sweeps multiple shortlist thresholds to analyze trade-offs."""
+    scored_pairs = evaluate_dataset(dataset_path, rule_weight, semantic_weight)["per_pair_results"]
     sweep_results = []
     for th in thresholds:
-        res = evaluate_dataset(dataset_path, rule_weight, semantic_weight, shortlist_threshold=th)
-        c = res["classification"]
+        c = classification_at_threshold(scored_pairs, th)
         sweep_results.append({
             "threshold": th,
             "TP": c["confusion_matrix"]["TP"],

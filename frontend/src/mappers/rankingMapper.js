@@ -20,7 +20,8 @@ export function toRankingViewModel(item) {
   if (!item) return createDefaultRankingItem();
 
   const overallScore = item.overallScore ?? item.match ?? null;
-  const scoreInfo = determineScoreLevel(overallScore);
+  const rankingScore = Object.hasOwn(item, "rankingScore") ? item.rankingScore ?? null : overallScore;
+  const scoreInfo = determineScoreLevel(rankingScore);
 
   let stageCode = (item.stage || "new").toLowerCase();
   if (STAGE_TEXT_TO_CODE[item.stage]) {
@@ -39,6 +40,7 @@ export function toRankingViewModel(item) {
     stage: stageMeta.text,
     stageCode,
     overallScore,
+    rankingScore,
     skillsScore: item.skillsScore ?? null,
     experienceScore: item.experienceScore ?? null,
     rationale: item.rationale || "Chưa có giải thích từ Worker.",

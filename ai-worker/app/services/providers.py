@@ -4,6 +4,7 @@ import abc
 import hashlib
 import logging
 import math
+import re
 from typing import Any, Dict, List, Optional, Tuple, cast
 
 import httpx
@@ -12,36 +13,65 @@ logger = logging.getLogger(__name__)
 
 from app.core.config import get_settings
 from app.schemas.ai import EmbeddingsResponse, MatchScoreRequest, MatchScoreResponse
+from app.services.experience import experience_credit
 from app.services.normalizer import (
+    NORMALIZER_VERSION,
     canonicalize_skill,
+    extract_negated_skills_from_text,
     normalize_cv,
     normalize_jd,
 )
 
 
-DETERMINISTIC_EMBEDDING_MODEL = "deterministic-sha256-1536d-v1"
-DETERMINISTIC_EMBEDDING_FALLBACK_MODEL = "deterministic-sha256-1536d-v1-fallback"
-RULE_ALGORITHM_VERSION = "baseline-rule-v1.0.0"
+DEFAULT_EMBEDDING_DIMENSION = 1536
+_MAX_VECTOR_COMPONENT = float.fromhex("0x1.fffffep+127")  # Java Float / pgvector component range.
+_DETERMINISTIC_EMBEDDING_MODEL_FORMAT = "deterministic-sha256-{dimension}d-v1"
+DETERMINISTIC_EMBEDDING_MODEL = _DETERMINISTIC_EMBEDDING_MODEL_FORMAT.format(dimension=DEFAULT_EMBEDDING_DIMENSION)
+DETERMINISTIC_EMBEDDING_FALLBACK_MODEL = f"{DETERMINISTIC_EMBEDDING_MODEL}-fallback"
+# No whitespace, controls, or ':' (the vector-space delimiter) in a model ID.
+_OPENAI_EMBEDDING_MODEL_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
+RULE_ALGORITHM_VERSION = "baseline-rule-v1.1.0"
 RULE_SKILLS_WEIGHT = 0.60
 RULE_EXPERIENCE_WEIGHT = 0.40
+
+
+class ProviderConfigurationError(RuntimeError):
+    """The configured provider cannot be selected safely."""
+
+
+class EmbeddingUnavailableError(RuntimeError):
+    """No embeddings are available under the configured fallback policy."""
+
+
+def _validate_dimension(dimension: int) -> None:
+    if type(dimension) is not int or dimension <= 0:
+        raise ProviderConfigurationError("AI embedding dimension must be a positive integer.")
+
+
+def _is_openai_model_id(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and value.lower() != "unknown"
+        and _OPENAI_EMBEDDING_MODEL_PATTERN.fullmatch(value) is not None
+    )
 
 
 class AIProvider(abc.ABC):
     """Abstract Base Class for AI Providers."""
 
-    @abc.abstractmethod
     def generate_embeddings(self, texts: List[str]) -> List[List[float]]:
-        """Generate dense vector embeddings (1536-dimensional)."""
-        pass
+        """Generate dense vector embeddings."""
+        return self.generate_embeddings_with_provenance(texts).embeddings
 
     def generate_embeddings_with_model(self, texts: List[str]) -> Tuple[List[List[float]], str]:
         """Generate embeddings and return (vectors, active_model_identifier)."""
-        return self.generate_embeddings(texts), DETERMINISTIC_EMBEDDING_MODEL
+        response = self.generate_embeddings_with_provenance(texts)
+        return response.embeddings, response.model
 
+    @abc.abstractmethod
     def generate_embeddings_with_provenance(self, texts: List[str]) -> EmbeddingsResponse:
-        vectors, model = self.generate_embeddings_with_model(texts)
-        return EmbeddingsResponse(embeddings=vectors, model=model,
-                                  dimension=len(vectors[0]) if vectors else 1536)
+        """Generate embeddings and identify the vector generator that actually ran."""
+        pass
 
     @abc.abstractmethod
     def extract_entities(self, raw_text: str) -> Dict[str, Any]:
@@ -60,10 +90,14 @@ class DeterministicTestProvider(AIProvider):
     and rule-based normalized matching.
     """
 
-    def __init__(self, dimension: int = 1536):
+    def __init__(self, dimension: int = DEFAULT_EMBEDDING_DIMENSION):
+        _validate_dimension(dimension)
         self.dimension = dimension
+        self.embedding_model = _DETERMINISTIC_EMBEDDING_MODEL_FORMAT.format(dimension=dimension)
 
-    def generate_embeddings(self, texts: List[str]) -> List[List[float]]:
+    def generate_embeddings_with_provenance(self, texts: List[str]) -> EmbeddingsResponse:
+        if texts is None:
+            raise ValueError("texts must not be None")
         embeddings = []
         for text in texts:
             # Deterministic seed using SHA-256 (stable across processes & OS)
@@ -80,16 +114,10 @@ class DeterministicTestProvider(AIProvider):
                 norm = 1.0
             unit_vector = [round(x / norm, 6) for x in raw_vector]
             embeddings.append(unit_vector)
-        return embeddings
-
-    def generate_embeddings_with_model(self, texts: List[str]) -> Tuple[List[List[float]], str]:
-        return self.generate_embeddings(texts), DETERMINISTIC_EMBEDDING_MODEL
-
-    def generate_embeddings_with_provenance(self, texts: List[str]) -> EmbeddingsResponse:
-        return EmbeddingsResponse(embeddings=self.generate_embeddings(texts),
-                                  dimension=self.dimension, model=DETERMINISTIC_EMBEDDING_MODEL,
+        return EmbeddingsResponse(embeddings=embeddings,
+                                  dimension=self.dimension, model=self.embedding_model,
                                   source="deterministic_sha256", provider="deterministic",
-                                  fallback_used=False, vector_space=DETERMINISTIC_EMBEDDING_MODEL)
+                                  fallback_used=False, vector_space=self.embedding_model)
 
     def extract_entities(self, raw_text: str) -> Dict[str, Any]:
         """
@@ -120,9 +148,11 @@ class DeterministicTestProvider(AIProvider):
 
         # Include candidate_skills passed explicitly in request
         if request.candidate_skills:
+            negated_skills = extract_negated_skills_from_text(request.cv_text)
             for skill in request.candidate_skills:
                 canonical = canonicalize_skill(skill)
-                candidate_skills_set.add(canonical or skill.strip())
+                if canonical and canonical not in negated_skills:
+                    candidate_skills_set.add(canonical)
 
         # 3. Evaluate skills criterion
         required_matched: List[str] = []
@@ -149,33 +179,27 @@ class DeterministicTestProvider(AIProvider):
         experience_required = bool(required_exp is not None and required_exp > 0)
         skills_required = bool(required_skills)
 
+        credit_years = None
+        experience_basis = "not_required"
         if experience_required:
-            if candidate_exp is not None:
-                exp_ratio = min(1.0, candidate_exp / float(required_exp))
-                experience_score = max(0, min(100, int(round(exp_ratio * 100))))
+            if skills_required:
+                credit_years, experience_basis = experience_credit(request.cv_text, candidate_exp, required_matched)
             else:
-                # Candidate experience is unspecified/unknown in CV
-                experience_score = None
-        else:
-            # JD specifies no required experience
-            experience_score = None
+                credit_years = candidate_exp
+                experience_basis = "reported_duration" if candidate_exp is not None else "unknown"
+            if credit_years is not None:
+                exp_ratio = min(1.0, credit_years / float(required_exp))
+                experience_score = max(0, min(100, int(round(exp_ratio * 100))))
 
         # 5. Compute overall score
         # Job criteria weights: skills = 60%, experience = 40%
-        experience_gated = False
+        experience_gated = bool(skills_required and experience_required and (
+            not required_matched or experience_basis == "unverified_scope"
+            or (candidate_exp is not None and credit_years is not None and credit_years < candidate_exp)
+        ))
         if skills_required and experience_required:
-            # Both criteria are required by the job
-            verified_skills_points = RULE_SKILLS_WEIGHT * skills_score if skills_score is not None else 0.0
-            # Gating policy: When technical skills are explicitly required by the JD,
-            # generic experience duration is only credited if at least one required skill is verified.
-            # An applicant with zero matched skills cannot claim role-relevant experience.
-            if required_matched:
-                verified_exp_points = RULE_EXPERIENCE_WEIGHT * experience_score if experience_score is not None else 0.0
-            else:
-                verified_exp_points = 0.0
-                experience_gated = True
-                if experience_score is not None:
-                    experience_score = 0
+            verified_skills_points = RULE_SKILLS_WEIGHT * (skills_score or 0)
+            verified_exp_points = RULE_EXPERIENCE_WEIGHT * (experience_score or 0)
             overall_score = int(round(verified_skills_points + verified_exp_points))
         elif skills_required and not experience_required:
             # Job only requires skills (experience not specified in JD)
@@ -192,6 +216,9 @@ class DeterministicTestProvider(AIProvider):
         # 6. Build consistent breakdown and explanation
         breakdown: Dict[str, Any] = {
             "algorithm_version": RULE_ALGORITHM_VERSION,
+            "normalizer_version": NORMALIZER_VERSION,
+            "experience_basis": experience_basis,
+            "credited_experience_years": credit_years,
             "provider": "deterministic",
             "scoring_source": "deterministic_rule_engine",
             "fallback_used": False,
@@ -209,11 +236,12 @@ class DeterministicTestProvider(AIProvider):
         if skills_required and experience_required:
             if experience_gated and candidate_exp is not None:
                 rationale = (
-                    f"Candidate matches 0 of {len(required_skills)} required skill(s). "
-                    f"Experience credit ({candidate_exp} of {required_exp} year(s)) is gated to 0% "
-                    f"because no required technical skills were verified. "
-                    f"Missing skills: {', '.join(missing_skills)}."
+                    f"Candidate matches {len(required_matched)} of {len(required_skills)} required skill(s). "
+                    f"Credited {credit_years} of {candidate_exp} reported year(s) toward {required_exp} required "
+                    "year(s); the remaining duration was not supported by relevant skill evidence."
                 )
+                if missing_skills:
+                    rationale += f" Missing skills: {', '.join(missing_skills)}."
             elif experience_score is not None:
                 # Both evaluated
                 if missing_skills:
@@ -245,7 +273,7 @@ class DeterministicTestProvider(AIProvider):
                     )
         elif skills_required and not experience_required:
             exp_note = (
-                f"with {candidate_exp} year(s) of relevant experience"
+                f"with {candidate_exp} reported year(s) of experience"
                 if candidate_exp is not None
                 else "experience duration unspecified in CV"
             )
@@ -296,52 +324,69 @@ class DeterministicTestProvider(AIProvider):
 
 
 class OpenAIProvider(AIProvider):
-    """Production OpenAI provider with configurable fallback to deterministic provider on failure or when unconfigured."""
-
-    def generate_embeddings_with_provenance(self, texts: List[str]) -> EmbeddingsResponse:
-        return self._generate_embeddings_response(texts)
+    """OpenAI embeddings with policy-controlled fallback; scoring remains local."""
 
     def __init__(
         self,
         api_key: str,
         model: str = "gpt-4o-mini",
         embedding_model: str = "text-embedding-3-small",
-        dimension: int = 1536,
+        dimension: int = DEFAULT_EMBEDDING_DIMENSION,
         timeout: float = 10.0,
         allow_fallback: bool = True,
     ):
         self.api_key = api_key.strip() if api_key else ""
         self.model = model
         self.embedding_model = embedding_model
+        self.fallback = DeterministicTestProvider(dimension=dimension)
         self.dimension = dimension
         self.timeout = timeout
         self.allow_fallback = allow_fallback
-        self.fallback = DeterministicTestProvider(dimension=dimension)
 
-    def _is_valid_embeddings_batch(self, embeddings: Any, expected_count: int) -> bool:
-        if not isinstance(embeddings, list) or len(embeddings) != expected_count:
-            return False
-        for vec in embeddings:
-            if not isinstance(vec, list) or len(vec) != self.dimension:
-                return False
-            for val in vec:
-                if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
-                    return False
-        return True
+    def _parse_embeddings_batch(self, result: Any, expected_count: int) -> EmbeddingsResponse:
+        if not isinstance(result, dict) or not _is_openai_model_id(result.get("model")):
+            raise ValueError("Invalid upstream embedding model identity.")
+        if result["model"] != self.embedding_model:
+            raise ValueError("Upstream embedding model differs from configuration.")
+        items = result.get("data")
+        if not isinstance(items, list) or len(items) != expected_count:
+            raise ValueError("Invalid upstream embedding batch size.")
 
-    def generate_embeddings_with_model(self, texts: List[str]) -> Tuple[List[List[float]], str]:
-        response = self._generate_embeddings_response(texts)
-        return response.embeddings, response.model
+        # Response order is not the input order; the provider's index binds each vector
+        # to its input. Exact cardinality plus unique in-range indices covers all inputs.
+        by_index: Dict[int, List[float]] = {}
+        for item in items:
+            if not isinstance(item, dict):
+                raise ValueError("Invalid upstream embedding item.")
+            index, vector = item.get("index"), item.get("embedding")
+            if type(index) is not int or not 0 <= index < expected_count or index in by_index:
+                raise ValueError("Invalid upstream embedding index.")
+            if not isinstance(vector, list) or len(vector) != self.dimension:
+                raise ValueError("Invalid upstream embedding dimension.")
+            if any(
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not -_MAX_VECTOR_COMPONENT <= value <= _MAX_VECTOR_COMPONENT
+                for value in vector
+            ):
+                raise ValueError("Invalid upstream embedding values.")
+            by_index[index] = cast(List[float], vector)
 
-    def _generate_embeddings_response(self, texts: List[str]) -> EmbeddingsResponse:
+        return self._external_embeddings_response(
+            [by_index[index] for index in range(expected_count)], result["model"]
+        )
+
+    def generate_embeddings_with_provenance(self, texts: List[str]) -> EmbeddingsResponse:
         if texts is None:
             raise ValueError("texts must not be None")
-        if not texts:
-            if not self.api_key:
-                return self.fallback.generate_embeddings_with_provenance(texts)
-            return self._external_embeddings_response([], self.embedding_model)
+        if not _is_openai_model_id(self.embedding_model):
+            raise EmbeddingUnavailableError("Invalid configured OpenAI embedding model.")
         if not self.api_key:
-            return self.fallback.generate_embeddings_with_provenance(texts)
+            # Preserve the legacy model ID for the offline/no-key case, but label the fallback.
+            return self._fallback_embeddings_response(texts, missing_key=True)
+        if not texts:
+            # The HTTP API rejects empty batches. Retain the zero-network library behavior.
+            return self._external_embeddings_response([], self.embedding_model)
 
         try:
             resp = httpx.post(
@@ -358,42 +403,33 @@ class OpenAIProvider(AIProvider):
                 timeout=self.timeout,
             )
             if resp.status_code == 200:
-                result = resp.json()
-                data_items = result.get("data", []) if isinstance(result, dict) else []
-                embeddings = [item.get("embedding") for item in data_items if isinstance(item, dict)]
-                if self._is_valid_embeddings_batch(embeddings, len(texts)):
-                    actual_model = result.get("model")
-                    if not isinstance(actual_model, str) or not actual_model.strip():
-                        actual_model = self.embedding_model
-                    return self._external_embeddings_response(cast(List[List[float]], embeddings), actual_model)
-                logger.warning(
-                    "OpenAI embeddings returned invalid shape/values: count=%d, expected=%d",
-                    len(embeddings), len(texts),
-                )
-            else:
-                logger.warning("OpenAI embeddings HTTP status=%d.", resp.status_code)
-        except (httpx.HTTPError, TimeoutError, OSError, ValueError, KeyError, TypeError) as e:
-            # Never log credentials/API keys; log exception class only.
+                return self._parse_embeddings_batch(resp.json(), len(texts))
+            logger.warning("OpenAI embeddings HTTP status=%d.", resp.status_code)
+        except (httpx.HTTPError, OSError, ValueError, OverflowError) as e:
+            # Never log the response body, request data, or key; log the exception class only.
             logger.warning("OpenAI embeddings call failed (%s).", type(e).__name__)
 
-        if self.allow_fallback:
-            logger.warning("Falling back to deterministic SHA-256 embeddings (%s).", DETERMINISTIC_EMBEDDING_FALLBACK_MODEL)
-            return self.fallback.generate_embeddings_with_provenance(texts).model_copy(update={
-                "model": DETERMINISTIC_EMBEDDING_FALLBACK_MODEL, "fallback_used": True,
-            })
+        return self._fallback_embeddings_response(texts)
 
-        raise RuntimeError(
-            "Upstream OpenAI embeddings unavailable and fallback is disabled to prevent vector-space mixing."
-        )
+    def _fallback_embeddings_response(
+        self, texts: List[str], *, missing_key: bool = False,
+    ) -> EmbeddingsResponse:
+        if not self.allow_fallback:
+            if missing_key:
+                raise EmbeddingUnavailableError("OpenAI embedding credentials are missing and fallback is disabled.")
+            raise EmbeddingUnavailableError(
+                "Upstream OpenAI embeddings unavailable and fallback is disabled to prevent vector-space mixing."
+            )
+
+        response = self.fallback.generate_embeddings_with_provenance(texts)
+        model = response.model if missing_key else f"{response.model}-fallback"
+        logger.warning("Falling back to deterministic SHA-256 embeddings (%s).", model)
+        return response.model_copy(update={"model": model, "fallback_used": True})
 
     def _external_embeddings_response(self, vectors: List[List[float]], model: str) -> EmbeddingsResponse:
         return EmbeddingsResponse(embeddings=vectors, dimension=self.dimension, model=model,
                                   source="external_model", provider="openai", fallback_used=False,
                                   vector_space=f"openai:{model}:{self.dimension}")
-
-    def generate_embeddings(self, texts: List[str]) -> List[List[float]]:
-        vectors, _ = self.generate_embeddings_with_model(texts)
-        return vectors
 
     def extract_entities(self, raw_text: str) -> Dict[str, Any]:
         return self.fallback.extract_entities(raw_text)
@@ -427,7 +463,7 @@ def get_ai_provider() -> AIProvider:
     """Factory function returning the configured AI Provider."""
     settings = get_settings()
     provider_name = settings.AI_PROVIDER.lower().strip()
-    if provider_name == "openai" and settings.AI_API_KEY:
+    if provider_name == "openai":
         return OpenAIProvider(
             api_key=settings.AI_API_KEY,
             model=settings.AI_MODEL,
@@ -436,4 +472,6 @@ def get_ai_provider() -> AIProvider:
             timeout=settings.AI_TIMEOUT_SECONDS,
             allow_fallback=settings.AI_EMBEDDING_FALLBACK_ENABLED,
         )
-    return DeterministicTestProvider(dimension=settings.AI_EMBEDDING_DIMENSION)
+    if provider_name == "deterministic":
+        return DeterministicTestProvider(dimension=settings.AI_EMBEDDING_DIMENSION)
+    raise ProviderConfigurationError("Unsupported AI provider configuration.")

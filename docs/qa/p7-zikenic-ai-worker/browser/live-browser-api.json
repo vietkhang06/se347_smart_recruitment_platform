@@ -1,0 +1,134 @@
+{
+  "capturedAt": "2026-12-12T11:45:08.934Z",
+  "browser": "Edge 158.0.4370.61",
+  "backendOrigin": "http://localhost:18085/api",
+  "frontendOrigin": "http://localhost:15185",
+  "syntheticOnly": true,
+  "jobId": "b22c2b76-8d37-417c-ad91-be0bae99919a",
+  "rankApi": [
+    {
+      "applicationId": "6409f830-721a-439a-96e3-5129b63ee612",
+      "rank": 1,
+      "score": 80,
+      "provenance": {
+        "scoringMode": "hybrid",
+        "provider": "deterministic",
+        "scoringSource": "deterministic_rule_engine",
+        "fallbackUsed": false,
+        "semanticSource": "deterministic_sha256_synthetic",
+        "embeddingSource": "deterministic_sha256",
+        "embeddingModel": "deterministic-sha256-1536d-v1",
+        "embeddingProvider": "deterministic",
+        "embeddingFallbackUsed": false,
+        "embeddingCompatible": true,
+        "algorithmVersion": "baseline-rule-v1.1.0",
+        "cvEmbedding": {
+          "model": "deterministic-sha256-1536d-v1",
+          "source": "deterministic_sha256",
+          "provider": "deterministic",
+          "dimension": 1536,
+          "vector_space": "deterministic-sha256-1536d-v1",
+          "fallback_used": false
+        },
+        "jobEmbedding": {
+          "model": "deterministic-sha256-1536d-v1",
+          "source": "deterministic_sha256",
+          "provider": "deterministic",
+          "dimension": 1536,
+          "vector_space": "deterministic-sha256-1536d-v1",
+          "fallback_used": false
+        }
+      }
+    },
+    {
+      "applicationId": "0ad9adc6-2792-409e-8be1-4984c99f122c",
+      "rank": 2,
+      "score": 21,
+      "provenance": {
+        "scoringMode": "hybrid",
+        "provider": "deterministic",
+        "scoringSource": "deterministic_rule_engine",
+        "fallbackUsed": false,
+        "semanticSource": "deterministic_sha256_synthetic",
+        "embeddingSource": "deterministic_sha256",
+        "embeddingModel": "deterministic-sha256-1536d-v1",
+        "embeddingProvider": "deterministic",
+        "embeddingFallbackUsed": false,
+        "embeddingCompatible": true,
+        "algorithmVersion": "baseline-rule-v1.1.0",
+        "cvEmbedding": {
+          "model": "deterministic-sha256-1536d-v1",
+          "source": "deterministic_sha256",
+          "provider": "deterministic",
+          "dimension": 1536,
+          "vector_space": "deterministic-sha256-1536d-v1",
+          "fallback_used": false
+        },
+        "jobEmbedding": {
+          "model": "deterministic-sha256-1536d-v1",
+          "source": "deterministic_sha256",
+          "provider": "deterministic",
+          "dimension": 1536,
+          "vector_space": "deterministic-sha256-1536d-v1",
+          "fallback_used": false
+        }
+      }
+    }
+  ],
+  "primary": {
+    "name": "P7 Synthetic Alpha",
+    "applicationId": "6409f830-721a-439a-96e3-5129b63ee612",
+    "cvVersionId": "58347981-e9e9-4307-98a3-e66d40ade1f5",
+    "matchResultId": null,
+    "rank": 1,
+    "score": 80,
+    "matchApiProvenance": {
+      "scoringMode": "hybrid",
+      "provider": "deterministic",
+      "scoringSource": "deterministic_rule_engine",
+      "fallbackUsed": false,
+      "semanticSource": "deterministic_sha256_synthetic",
+      "embeddingSource": "deterministic_sha256",
+      "embeddingModel": "deterministic-sha256-1536d-v1",
+      "embeddingProvider": "deterministic",
+      "embeddingFallbackUsed": false,
+      "embeddingCompatible": true,
+      "algorithmVersion": "baseline-rule-v1.1.0",
+      "normalizerVersion": "normalizer-v1.1.0",
+      "cvEmbedding": {
+        "model": "deterministic-sha256-1536d-v1",
+        "source": "deterministic_sha256",
+        "provider": "deterministic",
+        "dimension": 1536,
+        "vector_space": "deterministic-sha256-1536d-v1",
+        "fallback_used": false
+      },
+      "jobEmbedding": {
+        "model": "deterministic-sha256-1536d-v1",
+        "source": "deterministic_sha256",
+        "provider": "deterministic",
+        "dimension": 1536,
+        "vector_space": "deterministic-sha256-1536d-v1",
+        "fallback_used": false
+      }
+    },
+    "renderedBadges": {
+      "scoring": "Chấm điểm: deterministic_rule_engine",
+      "embedding": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)"
+    },
+    "modalRequests": [
+      {
+        "openedFrom": "podium",
+        "applicationId": "6409f830-721a-439a-96e3-5129b63ee612",
+        "apiStatus": "COMPLETED",
+        "score": 80
+      },
+      {
+        "openedFrom": "list",
+        "applicationId": "6409f830-721a-439a-96e3-5129b63ee612",
+        "apiStatus": "COMPLETED",
+        "score": 80
+      }
+    ]
+  }
+}

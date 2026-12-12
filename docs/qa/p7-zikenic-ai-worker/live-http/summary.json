@@ -1,0 +1,61 @@
+{
+  "status": "PARTIAL",
+  "cases": [
+    {
+      "case": "TC-L01",
+      "status": "PASS",
+      "detail": "Real accounts/JWT/company/profile created through Backend APIs"
+    },
+    {
+      "case": "TC-L02",
+      "status": "PASS",
+      "detail": "DOCX extracted by real Worker and persisted by Backend"
+    },
+    {
+      "case": "TC-L03",
+      "status": "PASS",
+      "detail": "Initial GET returns valid schema (PENDING) without invented scores"
+    },
+    {
+      "case": "TC-L04",
+      "status": "PASS",
+      "detail": "Async scheduler + Worker persisted COMPLETED result with skills/breakdown/explanation"
+    },
+    {
+      "case": "TC-L05",
+      "status": "PASS",
+      "detail": "GET (candidate) and repeated POST (202) return the same persisted result/timestamp"
+    },
+    {
+      "case": "TC-L06",
+      "status": "PASS",
+      "detail": "Employer application list and ranking match the real application ID and score"
+    },
+    {
+      "case": "TC-L07",
+      "status": "PASS",
+      "detail": "HTTP 401 returned as Problem Details on GET and POST"
+    },
+    {
+      "case": "TC-L08",
+      "status": "PASS",
+      "detail": "HTTP 403 returned as Problem Details on GET and POST"
+    },
+    {
+      "case": "TC-L09",
+      "status": "PASS",
+      "detail": "Unknown application returns 404 on GET and POST"
+    },
+    {
+      "case": "TC-L10",
+      "status": "NOT_RUN",
+      "detail": "Use --expect-cv-queued with the CV scheduler disabled"
+    }
+  ],
+  "resources": {
+    "companyId": "13d39241-f2ae-4b35-a458-614c3b3ba58a",
+    "candidateId": "fa767150-d460-4961-8e47-54a3b165ed7c",
+    "applicationId": "7cc5e02e-78e6-419d-aa36-3fddb5ab4888"
+  },
+  "notes": "Real API/Worker integration. This does not verify an external LLM call or scoring quality. Test records remain in the development DB for inspection."
+}

@@ -1,0 +1,9 @@
+{
+    "projectName":  "matchajob-p7-zikenic",
+    "envFile":  ".env.example",
+    "mainError":  null,
+    "cleanupErrors":  [
+
+                      ],
+    "restored":  true
+}

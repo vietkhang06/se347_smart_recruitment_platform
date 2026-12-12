@@ -1,12 +1,9 @@
 """
-Verification tests for AI Model Freeze integrity and deterministic benchmark reproducibility.
+Verify the current P7 deterministic snapshot and preserve the v1.0 freeze.
 
-Ensures:
-1. Live AI Worker constants/settings match evaluation/model_freeze_manifest.json.
-2. Backend scoring configuration (application.yml & MatchingScoringProperties.java) matches manifest.
-3. SHA-256 checksums of all frozen schemas, datasets, fixtures, and snapshots match disk.
-4. Re-running the deterministic benchmark produces output byte-for-byte consistent with
-   evaluation/results/expected_benchmark_snapshot.json.
+Live scorer/normalizer versions are explicit release expectations. Unchanged
+configuration, pins and historical artifact hashes still match the v1.0 manifest.
+To re-run the v1.0 deterministic snapshot itself, use its original source revision.
 """
 
 import hashlib
@@ -19,7 +16,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 AI_WORKER_DIR = REPO_ROOT / "ai-worker"
 EVAL_DIR = REPO_ROOT / "evaluation"
 MANIFEST_PATH = EVAL_DIR / "model_freeze_manifest.json"
-EXPECTED_SNAPSHOT_PATH = EVAL_DIR / "results" / "expected_benchmark_snapshot.json"
+EXPECTED_SNAPSHOT_PATH = EVAL_DIR / "results" / "expected_benchmark_snapshot_v1_1.json"
+CURRENT_EXTRACTOR_VERSION = "extractor-v1.1.0"
+CURRENT_NORMALIZER_VERSION = "normalizer-v1.1.0"
+CURRENT_RULE_ALGORITHM_VERSION = "baseline-rule-v1.1.0"
 
 for p in (str(REPO_ROOT), str(AI_WORKER_DIR)):
     if p not in sys.path:
@@ -56,7 +56,7 @@ def _load_manifest():
     return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
 
 
-def test_python_frozen_constants_match_manifest():
+def test_current_python_versions_and_unchanged_frozen_constants():
     manifest = _load_manifest()
     settings = Settings()
 
@@ -64,9 +64,9 @@ def test_python_frozen_constants_match_manifest():
     assert settings.SERVICE_NAME == sv["ai_worker_service_name"]
     assert settings.VERSION == sv["ai_worker_version"]
     assert settings.AI_MODEL_FREEZE_VERSION == manifest["freeze_version"]
-    assert EXTRACTOR_VERSION == sv["extractor_version"]
-    assert NORMALIZER_VERSION == sv["normalizer_version"]
-    assert RULE_ALGORITHM_VERSION == sv["rule_algorithm_version"]
+    assert EXTRACTOR_VERSION == CURRENT_EXTRACTOR_VERSION
+    assert NORMALIZER_VERSION == CURRENT_NORMALIZER_VERSION
+    assert RULE_ALGORITHM_VERSION == CURRENT_RULE_ALGORITHM_VERSION
 
     limits = manifest["extraction_limits"]
     assert MAX_FILE_SIZE_BYTES == limits["max_file_size_bytes"]

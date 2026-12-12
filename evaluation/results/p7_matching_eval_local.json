@@ -1,0 +1,4219 @@
+{
+  "scope": "Deterministic in-process Python matching; neither live semantic quality nor backend evaluation.",
+  "versions": {
+    "normalizer": "normalizer-v1.1.0",
+    "rule_algorithm": "baseline-rule-v1.1.0",
+    "synthetic_embedding_model": "deterministic-sha256-1536d-v1",
+    "python": "3.12.14"
+  },
+  "method": {
+    "rounds": 30,
+    "comparison": "fresh full scoring for each split and profile each round",
+    "selection": "Maximize pilot F1, then pilot recall, then higher threshold; no holdout tuning.",
+    "configured_thresholds": {
+      "review": 50,
+      "shortlist": 70
+    },
+    "prediction_rule": "score >= threshold",
+    "tie_break": "descending score, ascending pair ID; pairwise ties get 0.5 credit; expected NDCG@3 averages ties",
+    "offline_fusion": "Python round(rule_weight * rule_score + semantic_weight * synthetic_score); no backend or live provider"
+  },
+  "datasets": {
+    "pilot": {
+      "version": "1.1.0-frozen",
+      "sha256_lf_normalized": "a58d24cb9bfb74a20bab4855b75033decc16586136c021cb8d8a974078ae67f9",
+      "label_source": "Historical proposed annotations; unresolved shortlist labels are excluded from classification."
+    },
+    "holdout": {
+      "version": "1.0.0-synthetic-holdout",
+      "sha256_lf_normalized": "1357e28f80146612ce25af0121d7cba9f66fec0aaa05febe7f0e75e640643716",
+      "label_source": "Authored synthetic test expectations, not independently human-reviewed or external data."
+    }
+  },
+  "profiles": {
+    "rule_only": {
+      "weights": {
+        "rule_weight": 1.0,
+        "semantic_weight": 0.0
+      },
+      "pilot_threshold_sweep": [
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 50,
+          "confusion_matrix": {
+            "TP": 6,
+            "FP": 1,
+            "TN": 9,
+            "FN": 0
+          },
+          "precision": 0.8571,
+          "recall": 1.0,
+          "f1_score": 0.9231
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 60,
+          "confusion_matrix": {
+            "TP": 6,
+            "FP": 0,
+            "TN": 10,
+            "FN": 0
+          },
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 65,
+          "confusion_matrix": {
+            "TP": 5,
+            "FP": 0,
+            "TN": 10,
+            "FN": 1
+          },
+          "precision": 1.0,
+          "recall": 0.8333,
+          "f1_score": 0.9091
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 70,
+          "confusion_matrix": {
+            "TP": 5,
+            "FP": 0,
+            "TN": 10,
+            "FN": 1
+          },
+          "precision": 1.0,
+          "recall": 0.8333,
+          "f1_score": 0.9091
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 75,
+          "confusion_matrix": {
+            "TP": 4,
+            "FP": 0,
+            "TN": 10,
+            "FN": 2
+          },
+          "precision": 1.0,
+          "recall": 0.6667,
+          "f1_score": 0.8
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 80,
+          "confusion_matrix": {
+            "TP": 4,
+            "FP": 0,
+            "TN": 10,
+            "FN": 2
+          },
+          "precision": 1.0,
+          "recall": 0.6667,
+          "f1_score": 0.8
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 85,
+          "confusion_matrix": {
+            "TP": 3,
+            "FP": 0,
+            "TN": 10,
+            "FN": 3
+          },
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1_score": 0.6667
+        }
+      ],
+      "pilot_selected_threshold": 60,
+      "pilot": {
+        "ranking": {
+          "total_pairs_evaluated": 18,
+          "total_jobs_evaluated": 3,
+          "pairwise_ranking": {
+            "total_comparable_pairs": 42,
+            "total_concordant_pairs": 38,
+            "total_discordant_pairs": 0,
+            "total_tie_pairs": 4,
+            "formula": "(concordant + 0.5 * ties) / comparable",
+            "pooled_pairwise_accuracy": 0.9524,
+            "macro_pairwise_accuracy": 0.9733
+          },
+          "mean_ndcg_at_3": 1.0,
+          "mean_ndcg_at_3_expected": 1.0
+        },
+        "score_separation": {
+          "Grade_0": {
+            "count": 4,
+            "mean_score": 0.0,
+            "min_score": 0,
+            "max_score": 0
+          },
+          "Grade_1": {
+            "count": 3,
+            "mean_score": 4.0,
+            "min_score": 0,
+            "max_score": 12
+          },
+          "Grade_2": {
+            "count": 5,
+            "mean_score": 48.4,
+            "min_score": 37,
+            "max_score": 60
+          },
+          "Grade_3": {
+            "count": 3,
+            "mean_score": 73.7,
+            "min_score": 64,
+            "max_score": 83
+          },
+          "Grade_4": {
+            "count": 3,
+            "mean_score": 93.0,
+            "min_score": 87,
+            "max_score": 100
+          }
+        },
+        "per_job_metrics": [
+          {
+            "job_id": "job-en-backend-sr",
+            "candidate_count": 8,
+            "comparable_pairs": 25,
+            "concordant_pairs": 21,
+            "discordant_pairs": 0,
+            "tie_pairs": 4,
+            "pairwise_accuracy": 0.92,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 1.0,
+            "has_top_k_ties": false
+          },
+          {
+            "job_id": "job-vi-fullstack-mid",
+            "candidate_count": 5,
+            "comparable_pairs": 7,
+            "concordant_pairs": 7,
+            "discordant_pairs": 0,
+            "tie_pairs": 0,
+            "pairwise_accuracy": 1.0,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 1.0,
+            "has_top_k_ties": false
+          },
+          {
+            "job_id": "job-en-data-analyst",
+            "candidate_count": 5,
+            "comparable_pairs": 10,
+            "concordant_pairs": 10,
+            "discordant_pairs": 0,
+            "tie_pairs": 0,
+            "pairwise_accuracy": 1.0,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 1.0,
+            "has_top_k_ties": false
+          }
+        ],
+        "per_pair_results": [
+          {
+            "pair_id": "pair-001",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-sr-java-perfect",
+            "relevance_grade": 4,
+            "expected_relative_order": 1,
+            "shortlist_eligible": true,
+            "rule_score": 92,
+            "skills_score": 86,
+            "experience_score": 100,
+            "semantic_score": 57.0,
+            "hybrid_score": 92,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "System Design"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 6 of 7 required skill(s) with 5 of 4 required year(s) of experience. Missing skills: System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 5,
+              "credited_experience_years": 5,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "pair-002",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-sr-java-standard",
+            "relevance_grade": 3,
+            "expected_relative_order": 2,
+            "shortlist_eligible": true,
+            "rule_score": 74,
+            "skills_score": 57,
+            "experience_score": 100,
+            "semantic_score": 51.1,
+            "hybrid_score": 74,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [
+              "Docker",
+              "Java",
+              "PostgreSQL",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Kubernetes",
+              "Microservices",
+              "System Design"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 4 of 7 required skill(s) with 4 of 4 required year(s) of experience. Missing skills: Kubernetes, Microservices, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "pair-003",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-mid-java-partial",
+            "relevance_grade": 2,
+            "expected_relative_order": 3,
+            "shortlist_eligible": false,
+            "rule_score": 37,
+            "skills_score": 29,
+            "experience_score": 50,
+            "semantic_score": 50.5,
+            "hybrid_score": 37,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [
+              "Java",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Docker",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "System Design"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 2 of 7 required skill(s) with 2 of 4 required year(s) of experience. Missing skills: Docker, Kubernetes, Microservices, PostgreSQL, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 2,
+              "credited_experience_years": 2,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "pair-004",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-frontend-react",
+            "relevance_grade": 1,
+            "expected_relative_order": 4,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 52.5,
+            "hybrid_score": 0,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 7 required skill(s). Credited 0 of 3 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Docker, Java, Kubernetes, Microservices, PostgreSQL, Spring Boot, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "pair-005",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-graphic-designer",
+            "relevance_grade": 0,
+            "expected_relative_order": 5,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 49.7,
+            "hybrid_score": 0,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 7 required skill(s). Credited 0 of 6 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Docker, Java, Kubernetes, Microservices, PostgreSQL, Spring Boot, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 6,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 6
+          },
+          {
+            "pair_id": "pair-006",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-missing-skills-high-exp",
+            "relevance_grade": 1,
+            "expected_relative_order": 5,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 49.5,
+            "hybrid_score": 0,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 7 required skill(s). Credited 0 of 10 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Docker, Java, Kubernetes, Microservices, PostgreSQL, Spring Boot, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 10,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 7
+          },
+          {
+            "pair_id": "pair-007",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-minimal-unspecified",
+            "relevance_grade": 0,
+            "expected_relative_order": 7,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": null,
+            "semantic_score": 48.9,
+            "hybrid_score": 0,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 7 required skill(s) (0% verified match). Required experience (4 year(s)) could not be verified from CV. Missing skills: Docker, Java, Kubernetes, Microservices, PostgreSQL, Spring Boot, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unknown",
+              "credited_experience_years": null,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 8
+          },
+          {
+            "pair_id": "pair-008",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-fullstack-excellent",
+            "relevance_grade": 4,
+            "expected_relative_order": 1,
+            "shortlist_eligible": true,
+            "rule_score": 87,
+            "skills_score": 78,
+            "experience_score": 100,
+            "semantic_score": 50.1,
+            "hybrid_score": 87,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [
+              "Git",
+              "Java",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "missing_skills": [
+              "JavaScript",
+              "MySQL"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 7 of 9 required skill(s) with 4 of 3 required year(s) of experience. Missing skills: JavaScript, MySQL.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "pair-009",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-backend-pure",
+            "relevance_grade": 2,
+            "expected_relative_order": 2,
+            "shortlist_eligible": null,
+            "rule_score": 60,
+            "skills_score": 33,
+            "experience_score": 100,
+            "semantic_score": 49.6,
+            "hybrid_score": 60,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [
+              "Java",
+              "PostgreSQL",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Git",
+              "JavaScript",
+              "MySQL",
+              "REST API",
+              "React",
+              "TypeScript"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 3 of 9 required skill(s) with 3 of 3 required year(s) of experience. Missing skills: Git, JavaScript, MySQL, REST API, React, TypeScript.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 3,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "pair-010",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-frontend-react-only",
+            "relevance_grade": 2,
+            "expected_relative_order": 3,
+            "shortlist_eligible": null,
+            "rule_score": 53,
+            "skills_score": 22,
+            "experience_score": 100,
+            "semantic_score": 50.0,
+            "hybrid_score": 53,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [
+              "JavaScript",
+              "React"
+            ],
+            "missing_skills": [
+              "Git",
+              "Java",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 2 of 9 required skill(s) with 3 of 3 required year(s) of experience. Missing skills: Git, Java, MySQL, PostgreSQL, REST API, Spring Boot, TypeScript.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 3,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "pair-011",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-junior-fullstack",
+            "relevance_grade": 2,
+            "expected_relative_order": 4,
+            "shortlist_eligible": false,
+            "rule_score": 40,
+            "skills_score": 44,
+            "experience_score": 33,
+            "semantic_score": 50.0,
+            "hybrid_score": 40,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [
+              "Java",
+              "MySQL",
+              "React",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Git",
+              "JavaScript",
+              "PostgreSQL",
+              "REST API",
+              "TypeScript"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 4 of 9 required skill(s) with 1 of 3 required year(s) of experience. Missing skills: Git, JavaScript, PostgreSQL, REST API, TypeScript.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 1,
+              "credited_experience_years": 1,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "pair-012",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-marketing-digital",
+            "relevance_grade": 0,
+            "expected_relative_order": 5,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 50.8,
+            "hybrid_score": 0,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 9 required skill(s). Credited 0 of 4 reported year(s) toward 3 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Git, Java, JavaScript, MySQL, PostgreSQL, REST API, React, Spring Boot, TypeScript.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 0,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "pair-013",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-senior-bi-analyst",
+            "relevance_grade": 4,
+            "expected_relative_order": 1,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 49.5,
+            "hybrid_score": 100,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 5 required skill(s) with 4 of 2 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "pair-014",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-mid-sql-analyst",
+            "relevance_grade": 3,
+            "expected_relative_order": 2,
+            "shortlist_eligible": true,
+            "rule_score": 64,
+            "skills_score": 40,
+            "experience_score": 100,
+            "semantic_score": 50.2,
+            "hybrid_score": 64,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [
+              "SQL",
+              "Tableau"
+            ],
+            "missing_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 2 of 5 required skill(s) with 2 of 2 required year(s) of experience. Missing skills: Data Warehousing, Power BI, Python.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 2,
+              "credited_experience_years": 2,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "pair-015",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-python-backend-dev",
+            "relevance_grade": 2,
+            "expected_relative_order": 3,
+            "shortlist_eligible": false,
+            "rule_score": 52,
+            "skills_score": 20,
+            "experience_score": 100,
+            "semantic_score": 49.2,
+            "hybrid_score": 52,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [
+              "Python"
+            ],
+            "missing_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "SQL",
+              "Tableau"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 1 of 5 required skill(s) with 3 of 2 required year(s) of experience. Missing skills: Data Warehousing, Power BI, SQL, Tableau.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 3,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "pair-016",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-fresh-finance-grad",
+            "relevance_grade": 1,
+            "expected_relative_order": 4,
+            "shortlist_eligible": false,
+            "rule_score": 12,
+            "skills_score": 20,
+            "experience_score": null,
+            "semantic_score": 50.1,
+            "hybrid_score": 12,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [
+              "SQL"
+            ],
+            "missing_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "Tableau"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 1 of 5 required skill(s) (12% verified match). Required experience (2 year(s)) could not be verified from CV. Missing skills: Data Warehousing, Power BI, Python, Tableau.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unknown",
+              "credited_experience_years": null,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "pair-017",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-culinary-chef",
+            "relevance_grade": 0,
+            "expected_relative_order": 5,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 49.8,
+            "hybrid_score": 0,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 5 required skill(s). Credited 0 of 8 reported year(s) toward 2 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Data Warehousing, Power BI, Python, SQL, Tableau.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 8,
+              "credited_experience_years": 0,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "pair-018",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-edge-excessive-length",
+            "relevance_grade": 3,
+            "expected_relative_order": 2,
+            "shortlist_eligible": true,
+            "rule_score": 83,
+            "skills_score": 71,
+            "experience_score": 100,
+            "semantic_score": 49.4,
+            "hybrid_score": 83,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [
+              "Docker",
+              "Java",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Kubernetes",
+              "System Design"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 5 of 7 required skill(s) with 5 of 4 required year(s) of experience. Missing skills: Kubernetes, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 5,
+              "credited_experience_years": 5,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 2
+          }
+        ],
+        "classification": {
+          "configured_review": {
+            "evaluated_pairs": 16,
+            "unresolved_pairs_pending_reviewer": 2,
+            "shortlist_threshold": 50,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 1,
+              "TN": 9,
+              "FN": 0
+            },
+            "precision": 0.8571,
+            "recall": 1.0,
+            "f1_score": 0.9231
+          },
+          "configured_shortlist": {
+            "evaluated_pairs": 16,
+            "unresolved_pairs_pending_reviewer": 2,
+            "shortlist_threshold": 70,
+            "confusion_matrix": {
+              "TP": 5,
+              "FP": 0,
+              "TN": 10,
+              "FN": 1
+            },
+            "precision": 1.0,
+            "recall": 0.8333,
+            "f1_score": 0.9091
+          },
+          "pilot_selected": {
+            "evaluated_pairs": 16,
+            "unresolved_pairs_pending_reviewer": 2,
+            "shortlist_threshold": 60,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 0,
+              "TN": 10,
+              "FN": 0
+            },
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1_score": 1.0
+          }
+        },
+        "stability": {
+          "rounds": 30,
+          "all_scores_identical": true,
+          "all_full_results_identical": true,
+          "observed_rank_change_rounds": 0,
+          "observed_pair_order_reversals_vs_first_round": 0,
+          "ranking_consistency_rate": 1.0,
+          "max_reported_score_population_stddev": 0.0,
+          "per_pair_score_stats": {
+            "pair-001": {
+              "rule_score": {
+                "min": 92,
+                "max": 92,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 92,
+                "max": 92,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-002": {
+              "rule_score": {
+                "min": 74,
+                "max": 74,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 74,
+                "max": 74,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-003": {
+              "rule_score": {
+                "min": 37,
+                "max": 37,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 37,
+                "max": 37,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-004": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-005": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-006": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-007": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-008": {
+              "rule_score": {
+                "min": 87,
+                "max": 87,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 87,
+                "max": 87,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-009": {
+              "rule_score": {
+                "min": 60,
+                "max": 60,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 60,
+                "max": 60,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-010": {
+              "rule_score": {
+                "min": 53,
+                "max": 53,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 53,
+                "max": 53,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-011": {
+              "rule_score": {
+                "min": 40,
+                "max": 40,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 40,
+                "max": 40,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-012": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-013": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-014": {
+              "rule_score": {
+                "min": 64,
+                "max": 64,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 64,
+                "max": 64,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-015": {
+              "rule_score": {
+                "min": 52,
+                "max": 52,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 52,
+                "max": 52,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-016": {
+              "rule_score": {
+                "min": 12,
+                "max": 12,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 12,
+                "max": 12,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-017": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-018": {
+              "rule_score": {
+                "min": 83,
+                "max": 83,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 83,
+                "max": 83,
+                "population_stddev": 0.0
+              }
+            }
+          }
+        }
+      },
+      "holdout": {
+        "ranking": {
+          "total_pairs_evaluated": 15,
+          "total_jobs_evaluated": 3,
+          "pairwise_ranking": {
+            "total_comparable_pairs": 30,
+            "total_concordant_pairs": 26,
+            "total_discordant_pairs": 0,
+            "total_tie_pairs": 4,
+            "formula": "(concordant + 0.5 * ties) / comparable",
+            "pooled_pairwise_accuracy": 0.9333,
+            "macro_pairwise_accuracy": 0.9333
+          },
+          "mean_ndcg_at_3": 1.0,
+          "mean_ndcg_at_3_expected": 0.9294
+        },
+        "score_separation": {
+          "Grade_0": {
+            "count": 3,
+            "mean_score": 0.0,
+            "min_score": 0,
+            "max_score": 0
+          },
+          "Grade_1": {
+            "count": 3,
+            "mean_score": 16.7,
+            "min_score": 0,
+            "max_score": 30
+          },
+          "Grade_2": {
+            "count": 3,
+            "mean_score": 61.0,
+            "min_score": 50,
+            "max_score": 73
+          },
+          "Grade_3": {
+            "count": 3,
+            "mean_score": 100.0,
+            "min_score": 100,
+            "max_score": 100
+          },
+          "Grade_4": {
+            "count": 3,
+            "mean_score": 100.0,
+            "min_score": 100,
+            "max_score": 100
+          }
+        },
+        "per_job_metrics": [
+          {
+            "job_id": "holdout-en-platform",
+            "candidate_count": 5,
+            "comparable_pairs": 10,
+            "concordant_pairs": 9,
+            "discordant_pairs": 0,
+            "tie_pairs": 1,
+            "pairwise_accuracy": 0.95,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 0.9294,
+            "has_top_k_ties": true
+          },
+          {
+            "job_id": "holdout-vi-qa",
+            "candidate_count": 5,
+            "comparable_pairs": 10,
+            "concordant_pairs": 9,
+            "discordant_pairs": 0,
+            "tie_pairs": 1,
+            "pairwise_accuracy": 0.95,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 0.9294,
+            "has_top_k_ties": true
+          },
+          {
+            "job_id": "holdout-mixed-frontend",
+            "candidate_count": 5,
+            "comparable_pairs": 10,
+            "concordant_pairs": 8,
+            "discordant_pairs": 0,
+            "tie_pairs": 2,
+            "pairwise_accuracy": 0.9,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 0.9294,
+            "has_top_k_ties": true
+          }
+        ],
+        "per_pair_results": [
+          {
+            "pair_id": "holdout-01",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-01",
+            "relevance_grade": 4,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 50.6,
+            "hybrid_score": 100,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 3 required skill(s) with 5 of 4 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 5,
+              "credited_experience_years": 5,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "holdout-02",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-02",
+            "relevance_grade": 3,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 50.7,
+            "hybrid_score": 100,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 3 required skill(s) with 4 of 4 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "holdout-03",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-03",
+            "relevance_grade": 2,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 60,
+            "skills_score": 33,
+            "experience_score": 100,
+            "semantic_score": 49.2,
+            "hybrid_score": 60,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [
+              "Terraform"
+            ],
+            "missing_skills": [
+              "AWS",
+              "Kubernetes"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 1 of 3 required skill(s) with 5 of 4 required year(s) of experience. Missing skills: AWS, Kubernetes.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 5,
+              "credited_experience_years": 5,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "holdout-04",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-04",
+            "relevance_grade": 1,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 20,
+            "skills_score": 33,
+            "experience_score": 0,
+            "semantic_score": 50.1,
+            "hybrid_score": 20,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [
+              "Terraform"
+            ],
+            "missing_skills": [
+              "AWS",
+              "Kubernetes"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 1 of 3 required skill(s). Credited 0 of 9 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: AWS, Kubernetes.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 9,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "holdout-05",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-05",
+            "relevance_grade": 0,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 44.1,
+            "hybrid_score": 0,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 3 required skill(s). Credited 0 of 8 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: AWS, Kubernetes, Terraform.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 8,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "holdout-06",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-06",
+            "relevance_grade": 4,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 49.8,
+            "hybrid_score": 100,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [
+              "Git",
+              "Python"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 2 required skill(s) with 4 of 3 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "holdout-07",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-07",
+            "relevance_grade": 3,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 50.0,
+            "hybrid_score": 100,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [
+              "Git",
+              "Python"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 2 required skill(s) with 3 of 3 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 3,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "holdout-08",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-08",
+            "relevance_grade": 2,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 73,
+            "skills_score": 100,
+            "experience_score": 33,
+            "semantic_score": 50.2,
+            "hybrid_score": 73,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [
+              "Git",
+              "Python"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 2 required skill(s) with 1 of 3 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 1,
+              "credited_experience_years": 1,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "holdout-09",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-09",
+            "relevance_grade": 1,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 30,
+            "skills_score": 50,
+            "experience_score": 0,
+            "semantic_score": 51.3,
+            "hybrid_score": 30,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [
+              "Git"
+            ],
+            "missing_skills": [
+              "Python"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 1 of 2 required skill(s). Credited 0 of 7 reported year(s) toward 3 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Python.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 7,
+              "credited_experience_years": 0,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "holdout-10",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-10",
+            "relevance_grade": 0,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": null,
+            "semantic_score": 49.8,
+            "hybrid_score": 0,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Git",
+              "Python"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 2 required skill(s) (0% verified match). Required experience (3 year(s)) could not be verified from CV. Missing skills: Git, Python.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unknown",
+              "credited_experience_years": null,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "holdout-11",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-11",
+            "relevance_grade": 4,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": null,
+            "semantic_score": 51.0,
+            "hybrid_score": 100,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 4 required skill(s) (experience duration unspecified in CV).",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "holdout-12",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-12",
+            "relevance_grade": 3,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": null,
+            "semantic_score": 49.8,
+            "hybrid_score": 100,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 4 required skill(s) (experience duration unspecified in CV).",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "holdout-13",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-13",
+            "relevance_grade": 2,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 50,
+            "skills_score": 50,
+            "experience_score": null,
+            "semantic_score": 50.1,
+            "hybrid_score": 50,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [
+              "CSS",
+              "HTML"
+            ],
+            "missing_skills": [
+              "TypeScript",
+              "Vue.js"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 2 of 4 required skill(s) (experience duration unspecified in CV). Missing skills: TypeScript, Vue.js.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "holdout-14",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-14",
+            "relevance_grade": 1,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": null,
+            "semantic_score": 48.6,
+            "hybrid_score": 0,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 0 of 4 required skill(s) (experience duration unspecified in CV). Missing skills: CSS, HTML, TypeScript, Vue.js.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "holdout-15",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-15",
+            "relevance_grade": 0,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": null,
+            "semantic_score": 50.2,
+            "hybrid_score": 0,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 0 of 4 required skill(s) (experience duration unspecified in CV). Missing skills: CSS, HTML, TypeScript, Vue.js.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 5
+          }
+        ],
+        "classification": {
+          "configured_review": {
+            "evaluated_pairs": 15,
+            "unresolved_pairs_pending_reviewer": 0,
+            "shortlist_threshold": 50,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 3,
+              "TN": 6,
+              "FN": 0
+            },
+            "precision": 0.6667,
+            "recall": 1.0,
+            "f1_score": 0.8
+          },
+          "configured_shortlist": {
+            "evaluated_pairs": 15,
+            "unresolved_pairs_pending_reviewer": 0,
+            "shortlist_threshold": 70,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 1,
+              "TN": 8,
+              "FN": 0
+            },
+            "precision": 0.8571,
+            "recall": 1.0,
+            "f1_score": 0.9231
+          },
+          "pilot_selected": {
+            "evaluated_pairs": 15,
+            "unresolved_pairs_pending_reviewer": 0,
+            "shortlist_threshold": 60,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 2,
+              "TN": 7,
+              "FN": 0
+            },
+            "precision": 0.75,
+            "recall": 1.0,
+            "f1_score": 0.8571
+          }
+        },
+        "stability": {
+          "rounds": 30,
+          "all_scores_identical": true,
+          "all_full_results_identical": true,
+          "observed_rank_change_rounds": 0,
+          "observed_pair_order_reversals_vs_first_round": 0,
+          "ranking_consistency_rate": 1.0,
+          "max_reported_score_population_stddev": 0.0,
+          "per_pair_score_stats": {
+            "holdout-01": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-02": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-03": {
+              "rule_score": {
+                "min": 60,
+                "max": 60,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 60,
+                "max": 60,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-04": {
+              "rule_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-05": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-06": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-07": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-08": {
+              "rule_score": {
+                "min": 73,
+                "max": 73,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 73,
+                "max": 73,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-09": {
+              "rule_score": {
+                "min": 30,
+                "max": 30,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 30,
+                "max": 30,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-10": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-11": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-12": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-13": {
+              "rule_score": {
+                "min": 50,
+                "max": 50,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 50,
+                "max": 50,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-14": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-15": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              }
+            }
+          }
+        }
+      }
+    },
+    "offline_hybrid": {
+      "weights": {
+        "rule_weight": 0.6,
+        "semantic_weight": 0.4
+      },
+      "pilot_threshold_sweep": [
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 50,
+          "confusion_matrix": {
+            "TP": 6,
+            "FP": 1,
+            "TN": 9,
+            "FN": 0
+          },
+          "precision": 0.8571,
+          "recall": 1.0,
+          "f1_score": 0.9231
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 60,
+          "confusion_matrix": {
+            "TP": 5,
+            "FP": 0,
+            "TN": 10,
+            "FN": 1
+          },
+          "precision": 1.0,
+          "recall": 0.8333,
+          "f1_score": 0.9091
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 65,
+          "confusion_matrix": {
+            "TP": 5,
+            "FP": 0,
+            "TN": 10,
+            "FN": 1
+          },
+          "precision": 1.0,
+          "recall": 0.8333,
+          "f1_score": 0.9091
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 70,
+          "confusion_matrix": {
+            "TP": 4,
+            "FP": 0,
+            "TN": 10,
+            "FN": 2
+          },
+          "precision": 1.0,
+          "recall": 0.6667,
+          "f1_score": 0.8
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 75,
+          "confusion_matrix": {
+            "TP": 2,
+            "FP": 0,
+            "TN": 10,
+            "FN": 4
+          },
+          "precision": 1.0,
+          "recall": 0.3333,
+          "f1_score": 0.5
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 80,
+          "confusion_matrix": {
+            "TP": 1,
+            "FP": 0,
+            "TN": 10,
+            "FN": 5
+          },
+          "precision": 1.0,
+          "recall": 0.1667,
+          "f1_score": 0.2857
+        },
+        {
+          "evaluated_pairs": 16,
+          "unresolved_pairs_pending_reviewer": 2,
+          "shortlist_threshold": 85,
+          "confusion_matrix": {
+            "TP": 0,
+            "FP": 0,
+            "TN": 10,
+            "FN": 6
+          },
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1_score": 0.0
+        }
+      ],
+      "pilot_selected_threshold": 50,
+      "pilot": {
+        "ranking": {
+          "total_pairs_evaluated": 18,
+          "total_jobs_evaluated": 3,
+          "pairwise_ranking": {
+            "total_comparable_pairs": 42,
+            "total_concordant_pairs": 40,
+            "total_discordant_pairs": 0,
+            "total_tie_pairs": 2,
+            "formula": "(concordant + 0.5 * ties) / comparable",
+            "pooled_pairwise_accuracy": 0.9762,
+            "macro_pairwise_accuracy": 0.9867
+          },
+          "mean_ndcg_at_3": 1.0,
+          "mean_ndcg_at_3_expected": 1.0
+        },
+        "score_separation": {
+          "Grade_0": {
+            "count": 4,
+            "mean_score": 20.0,
+            "min_score": 20,
+            "max_score": 20
+          },
+          "Grade_1": {
+            "count": 3,
+            "mean_score": 22.7,
+            "min_score": 20,
+            "max_score": 27
+          },
+          "Grade_2": {
+            "count": 5,
+            "mean_score": 49.0,
+            "min_score": 42,
+            "max_score": 56
+          },
+          "Grade_3": {
+            "count": 3,
+            "mean_score": 64.3,
+            "min_score": 58,
+            "max_score": 70
+          },
+          "Grade_4": {
+            "count": 3,
+            "mean_score": 76.7,
+            "min_score": 72,
+            "max_score": 80
+          }
+        },
+        "per_job_metrics": [
+          {
+            "job_id": "job-en-backend-sr",
+            "candidate_count": 8,
+            "comparable_pairs": 25,
+            "concordant_pairs": 23,
+            "discordant_pairs": 0,
+            "tie_pairs": 2,
+            "pairwise_accuracy": 0.96,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 1.0,
+            "has_top_k_ties": false
+          },
+          {
+            "job_id": "job-vi-fullstack-mid",
+            "candidate_count": 5,
+            "comparable_pairs": 7,
+            "concordant_pairs": 7,
+            "discordant_pairs": 0,
+            "tie_pairs": 0,
+            "pairwise_accuracy": 1.0,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 1.0,
+            "has_top_k_ties": false
+          },
+          {
+            "job_id": "job-en-data-analyst",
+            "candidate_count": 5,
+            "comparable_pairs": 10,
+            "concordant_pairs": 10,
+            "discordant_pairs": 0,
+            "tie_pairs": 0,
+            "pairwise_accuracy": 1.0,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 1.0,
+            "has_top_k_ties": false
+          }
+        ],
+        "per_pair_results": [
+          {
+            "pair_id": "pair-001",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-sr-java-perfect",
+            "relevance_grade": 4,
+            "expected_relative_order": 1,
+            "shortlist_eligible": true,
+            "rule_score": 92,
+            "skills_score": 86,
+            "experience_score": 100,
+            "semantic_score": 57.0,
+            "hybrid_score": 78,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "System Design"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 6 of 7 required skill(s) with 5 of 4 required year(s) of experience. Missing skills: System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 5,
+              "credited_experience_years": 5,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "pair-002",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-sr-java-standard",
+            "relevance_grade": 3,
+            "expected_relative_order": 2,
+            "shortlist_eligible": true,
+            "rule_score": 74,
+            "skills_score": 57,
+            "experience_score": 100,
+            "semantic_score": 51.1,
+            "hybrid_score": 65,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [
+              "Docker",
+              "Java",
+              "PostgreSQL",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Kubernetes",
+              "Microservices",
+              "System Design"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 4 of 7 required skill(s) with 4 of 4 required year(s) of experience. Missing skills: Kubernetes, Microservices, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "pair-003",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-mid-java-partial",
+            "relevance_grade": 2,
+            "expected_relative_order": 3,
+            "shortlist_eligible": false,
+            "rule_score": 37,
+            "skills_score": 29,
+            "experience_score": 50,
+            "semantic_score": 50.5,
+            "hybrid_score": 42,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [
+              "Java",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Docker",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "System Design"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 2 of 7 required skill(s) with 2 of 4 required year(s) of experience. Missing skills: Docker, Kubernetes, Microservices, PostgreSQL, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 2,
+              "credited_experience_years": 2,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "pair-004",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-frontend-react",
+            "relevance_grade": 1,
+            "expected_relative_order": 4,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 52.5,
+            "hybrid_score": 21,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 7 required skill(s). Credited 0 of 3 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Docker, Java, Kubernetes, Microservices, PostgreSQL, Spring Boot, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "pair-005",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-graphic-designer",
+            "relevance_grade": 0,
+            "expected_relative_order": 5,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 49.7,
+            "hybrid_score": 20,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 7 required skill(s). Credited 0 of 6 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Docker, Java, Kubernetes, Microservices, PostgreSQL, Spring Boot, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 6,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 6
+          },
+          {
+            "pair_id": "pair-006",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-missing-skills-high-exp",
+            "relevance_grade": 1,
+            "expected_relative_order": 5,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 49.5,
+            "hybrid_score": 20,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 7 required skill(s). Credited 0 of 10 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Docker, Java, Kubernetes, Microservices, PostgreSQL, Spring Boot, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 10,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 7
+          },
+          {
+            "pair_id": "pair-007",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-en-minimal-unspecified",
+            "relevance_grade": 0,
+            "expected_relative_order": 7,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": null,
+            "semantic_score": 48.9,
+            "hybrid_score": 20,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 7 required skill(s) (0% verified match). Required experience (4 year(s)) could not be verified from CV. Missing skills: Docker, Java, Kubernetes, Microservices, PostgreSQL, Spring Boot, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unknown",
+              "credited_experience_years": null,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 8
+          },
+          {
+            "pair_id": "pair-008",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-fullstack-excellent",
+            "relevance_grade": 4,
+            "expected_relative_order": 1,
+            "shortlist_eligible": true,
+            "rule_score": 87,
+            "skills_score": 78,
+            "experience_score": 100,
+            "semantic_score": 50.1,
+            "hybrid_score": 72,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [
+              "Git",
+              "Java",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "missing_skills": [
+              "JavaScript",
+              "MySQL"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 7 of 9 required skill(s) with 4 of 3 required year(s) of experience. Missing skills: JavaScript, MySQL.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "pair-009",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-backend-pure",
+            "relevance_grade": 2,
+            "expected_relative_order": 2,
+            "shortlist_eligible": null,
+            "rule_score": 60,
+            "skills_score": 33,
+            "experience_score": 100,
+            "semantic_score": 49.6,
+            "hybrid_score": 56,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [
+              "Java",
+              "PostgreSQL",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Git",
+              "JavaScript",
+              "MySQL",
+              "REST API",
+              "React",
+              "TypeScript"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 3 of 9 required skill(s) with 3 of 3 required year(s) of experience. Missing skills: Git, JavaScript, MySQL, REST API, React, TypeScript.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 3,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "pair-010",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-frontend-react-only",
+            "relevance_grade": 2,
+            "expected_relative_order": 3,
+            "shortlist_eligible": null,
+            "rule_score": 53,
+            "skills_score": 22,
+            "experience_score": 100,
+            "semantic_score": 50.0,
+            "hybrid_score": 52,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [
+              "JavaScript",
+              "React"
+            ],
+            "missing_skills": [
+              "Git",
+              "Java",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 2 of 9 required skill(s) with 3 of 3 required year(s) of experience. Missing skills: Git, Java, MySQL, PostgreSQL, REST API, Spring Boot, TypeScript.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 3,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "pair-011",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-junior-fullstack",
+            "relevance_grade": 2,
+            "expected_relative_order": 4,
+            "shortlist_eligible": false,
+            "rule_score": 40,
+            "skills_score": 44,
+            "experience_score": 33,
+            "semantic_score": 50.0,
+            "hybrid_score": 44,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [
+              "Java",
+              "MySQL",
+              "React",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Git",
+              "JavaScript",
+              "PostgreSQL",
+              "REST API",
+              "TypeScript"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 4 of 9 required skill(s) with 1 of 3 required year(s) of experience. Missing skills: Git, JavaScript, PostgreSQL, REST API, TypeScript.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 1,
+              "credited_experience_years": 1,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "pair-012",
+            "jd_id": "job-vi-fullstack-mid",
+            "cv_id": "cv-vi-marketing-digital",
+            "relevance_grade": 0,
+            "expected_relative_order": 5,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 50.8,
+            "hybrid_score": 20,
+            "required_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Git",
+              "Java",
+              "JavaScript",
+              "MySQL",
+              "PostgreSQL",
+              "REST API",
+              "React",
+              "Spring Boot",
+              "TypeScript"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 9 required skill(s). Credited 0 of 4 reported year(s) toward 3 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Git, Java, JavaScript, MySQL, PostgreSQL, REST API, React, Spring Boot, TypeScript.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 0,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "pair-013",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-senior-bi-analyst",
+            "relevance_grade": 4,
+            "expected_relative_order": 1,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 49.5,
+            "hybrid_score": 80,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 5 required skill(s) with 4 of 2 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "pair-014",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-mid-sql-analyst",
+            "relevance_grade": 3,
+            "expected_relative_order": 2,
+            "shortlist_eligible": true,
+            "rule_score": 64,
+            "skills_score": 40,
+            "experience_score": 100,
+            "semantic_score": 50.2,
+            "hybrid_score": 58,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [
+              "SQL",
+              "Tableau"
+            ],
+            "missing_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 2 of 5 required skill(s) with 2 of 2 required year(s) of experience. Missing skills: Data Warehousing, Power BI, Python.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 2,
+              "credited_experience_years": 2,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "pair-015",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-python-backend-dev",
+            "relevance_grade": 2,
+            "expected_relative_order": 3,
+            "shortlist_eligible": false,
+            "rule_score": 52,
+            "skills_score": 20,
+            "experience_score": 100,
+            "semantic_score": 49.2,
+            "hybrid_score": 51,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [
+              "Python"
+            ],
+            "missing_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "SQL",
+              "Tableau"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 1 of 5 required skill(s) with 3 of 2 required year(s) of experience. Missing skills: Data Warehousing, Power BI, SQL, Tableau.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 3,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "pair-016",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-fresh-finance-grad",
+            "relevance_grade": 1,
+            "expected_relative_order": 4,
+            "shortlist_eligible": false,
+            "rule_score": 12,
+            "skills_score": 20,
+            "experience_score": null,
+            "semantic_score": 50.1,
+            "hybrid_score": 27,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [
+              "SQL"
+            ],
+            "missing_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "Tableau"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 1 of 5 required skill(s) (12% verified match). Required experience (2 year(s)) could not be verified from CV. Missing skills: Data Warehousing, Power BI, Python, Tableau.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unknown",
+              "credited_experience_years": null,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "pair-017",
+            "jd_id": "job-en-data-analyst",
+            "cv_id": "cv-en-culinary-chef",
+            "relevance_grade": 0,
+            "expected_relative_order": 5,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 49.8,
+            "hybrid_score": 20,
+            "required_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Data Warehousing",
+              "Power BI",
+              "Python",
+              "SQL",
+              "Tableau"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 5 required skill(s). Credited 0 of 8 reported year(s) toward 2 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Data Warehousing, Power BI, Python, SQL, Tableau.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 8,
+              "credited_experience_years": 0,
+              "required_experience_years": 2
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "pair-018",
+            "jd_id": "job-en-backend-sr",
+            "cv_id": "cv-edge-excessive-length",
+            "relevance_grade": 3,
+            "expected_relative_order": 2,
+            "shortlist_eligible": true,
+            "rule_score": 83,
+            "skills_score": 71,
+            "experience_score": 100,
+            "semantic_score": 49.4,
+            "hybrid_score": 70,
+            "required_skills": [
+              "Docker",
+              "Java",
+              "Kubernetes",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot",
+              "System Design"
+            ],
+            "matched_skills": [
+              "Docker",
+              "Java",
+              "Microservices",
+              "PostgreSQL",
+              "Spring Boot"
+            ],
+            "missing_skills": [
+              "Kubernetes",
+              "System Design"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 5 of 7 required skill(s) with 5 of 4 required year(s) of experience. Missing skills: Kubernetes, System Design.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 5,
+              "credited_experience_years": 5,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 2
+          }
+        ],
+        "classification": {
+          "configured_review": {
+            "evaluated_pairs": 16,
+            "unresolved_pairs_pending_reviewer": 2,
+            "shortlist_threshold": 50,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 1,
+              "TN": 9,
+              "FN": 0
+            },
+            "precision": 0.8571,
+            "recall": 1.0,
+            "f1_score": 0.9231
+          },
+          "configured_shortlist": {
+            "evaluated_pairs": 16,
+            "unresolved_pairs_pending_reviewer": 2,
+            "shortlist_threshold": 70,
+            "confusion_matrix": {
+              "TP": 4,
+              "FP": 0,
+              "TN": 10,
+              "FN": 2
+            },
+            "precision": 1.0,
+            "recall": 0.6667,
+            "f1_score": 0.8
+          },
+          "pilot_selected": {
+            "evaluated_pairs": 16,
+            "unresolved_pairs_pending_reviewer": 2,
+            "shortlist_threshold": 50,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 1,
+              "TN": 9,
+              "FN": 0
+            },
+            "precision": 0.8571,
+            "recall": 1.0,
+            "f1_score": 0.9231
+          }
+        },
+        "stability": {
+          "rounds": 30,
+          "all_scores_identical": true,
+          "all_full_results_identical": true,
+          "observed_rank_change_rounds": 0,
+          "observed_pair_order_reversals_vs_first_round": 0,
+          "ranking_consistency_rate": 1.0,
+          "max_reported_score_population_stddev": 0.0,
+          "per_pair_score_stats": {
+            "pair-001": {
+              "rule_score": {
+                "min": 92,
+                "max": 92,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 78,
+                "max": 78,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-002": {
+              "rule_score": {
+                "min": 74,
+                "max": 74,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 65,
+                "max": 65,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-003": {
+              "rule_score": {
+                "min": 37,
+                "max": 37,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 42,
+                "max": 42,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-004": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 21,
+                "max": 21,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-005": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-006": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-007": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-008": {
+              "rule_score": {
+                "min": 87,
+                "max": 87,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 72,
+                "max": 72,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-009": {
+              "rule_score": {
+                "min": 60,
+                "max": 60,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 56,
+                "max": 56,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-010": {
+              "rule_score": {
+                "min": 53,
+                "max": 53,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 52,
+                "max": 52,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-011": {
+              "rule_score": {
+                "min": 40,
+                "max": 40,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 44,
+                "max": 44,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-012": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-013": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 80,
+                "max": 80,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-014": {
+              "rule_score": {
+                "min": 64,
+                "max": 64,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 58,
+                "max": 58,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-015": {
+              "rule_score": {
+                "min": 52,
+                "max": 52,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 51,
+                "max": 51,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-016": {
+              "rule_score": {
+                "min": 12,
+                "max": 12,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 27,
+                "max": 27,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-017": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              }
+            },
+            "pair-018": {
+              "rule_score": {
+                "min": 83,
+                "max": 83,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 70,
+                "max": 70,
+                "population_stddev": 0.0
+              }
+            }
+          }
+        }
+      },
+      "holdout": {
+        "ranking": {
+          "total_pairs_evaluated": 15,
+          "total_jobs_evaluated": 3,
+          "pairwise_ranking": {
+            "total_comparable_pairs": 30,
+            "total_concordant_pairs": 26,
+            "total_discordant_pairs": 1,
+            "total_tie_pairs": 3,
+            "formula": "(concordant + 0.5 * ties) / comparable",
+            "pooled_pairwise_accuracy": 0.9167,
+            "macro_pairwise_accuracy": 0.9167
+          },
+          "mean_ndcg_at_3": 1.0,
+          "mean_ndcg_at_3_expected": 0.9294
+        },
+        "score_separation": {
+          "Grade_0": {
+            "count": 3,
+            "mean_score": 19.3,
+            "min_score": 18,
+            "max_score": 20
+          },
+          "Grade_1": {
+            "count": 3,
+            "mean_score": 30.0,
+            "min_score": 19,
+            "max_score": 39
+          },
+          "Grade_2": {
+            "count": 3,
+            "mean_score": 56.7,
+            "min_score": 50,
+            "max_score": 64
+          },
+          "Grade_3": {
+            "count": 3,
+            "mean_score": 80.0,
+            "min_score": 80,
+            "max_score": 80
+          },
+          "Grade_4": {
+            "count": 3,
+            "mean_score": 80.0,
+            "min_score": 80,
+            "max_score": 80
+          }
+        },
+        "per_job_metrics": [
+          {
+            "job_id": "holdout-en-platform",
+            "candidate_count": 5,
+            "comparable_pairs": 10,
+            "concordant_pairs": 9,
+            "discordant_pairs": 0,
+            "tie_pairs": 1,
+            "pairwise_accuracy": 0.95,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 0.9294,
+            "has_top_k_ties": true
+          },
+          {
+            "job_id": "holdout-vi-qa",
+            "candidate_count": 5,
+            "comparable_pairs": 10,
+            "concordant_pairs": 9,
+            "discordant_pairs": 0,
+            "tie_pairs": 1,
+            "pairwise_accuracy": 0.95,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 0.9294,
+            "has_top_k_ties": true
+          },
+          {
+            "job_id": "holdout-mixed-frontend",
+            "candidate_count": 5,
+            "comparable_pairs": 10,
+            "concordant_pairs": 8,
+            "discordant_pairs": 1,
+            "tie_pairs": 1,
+            "pairwise_accuracy": 0.85,
+            "ndcg_at_3": 1.0,
+            "ndcg_at_3_expected": 0.9294,
+            "has_top_k_ties": true
+          }
+        ],
+        "per_pair_results": [
+          {
+            "pair_id": "holdout-01",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-01",
+            "relevance_grade": 4,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 50.6,
+            "hybrid_score": 80,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 3 required skill(s) with 5 of 4 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 5,
+              "credited_experience_years": 5,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "holdout-02",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-02",
+            "relevance_grade": 3,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 50.7,
+            "hybrid_score": 80,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 3 required skill(s) with 4 of 4 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "holdout-03",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-03",
+            "relevance_grade": 2,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 60,
+            "skills_score": 33,
+            "experience_score": 100,
+            "semantic_score": 49.2,
+            "hybrid_score": 56,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [
+              "Terraform"
+            ],
+            "missing_skills": [
+              "AWS",
+              "Kubernetes"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 1 of 3 required skill(s) with 5 of 4 required year(s) of experience. Missing skills: AWS, Kubernetes.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 5,
+              "credited_experience_years": 5,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "holdout-04",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-04",
+            "relevance_grade": 1,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 20,
+            "skills_score": 33,
+            "experience_score": 0,
+            "semantic_score": 50.1,
+            "hybrid_score": 32,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [
+              "Terraform"
+            ],
+            "missing_skills": [
+              "AWS",
+              "Kubernetes"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 1 of 3 required skill(s). Credited 0 of 9 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: AWS, Kubernetes.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 9,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "holdout-05",
+            "jd_id": "holdout-en-platform",
+            "cv_id": "holdout-cv-05",
+            "relevance_grade": 0,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": 0,
+            "semantic_score": 44.1,
+            "hybrid_score": 18,
+            "required_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "AWS",
+              "Kubernetes",
+              "Terraform"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 3 required skill(s). Credited 0 of 8 reported year(s) toward 4 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: AWS, Kubernetes, Terraform.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 8,
+              "credited_experience_years": 0,
+              "required_experience_years": 4
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "holdout-06",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-06",
+            "relevance_grade": 4,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 49.8,
+            "hybrid_score": 80,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [
+              "Git",
+              "Python"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 2 required skill(s) with 4 of 3 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 4,
+              "credited_experience_years": 4,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "holdout-07",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-07",
+            "relevance_grade": 3,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": 100,
+            "semantic_score": 50.0,
+            "hybrid_score": 80,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [
+              "Git",
+              "Python"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 2 required skill(s) with 3 of 3 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 3,
+              "credited_experience_years": 3,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "holdout-08",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-08",
+            "relevance_grade": 2,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 73,
+            "skills_score": 100,
+            "experience_score": 33,
+            "semantic_score": 50.2,
+            "hybrid_score": 64,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [
+              "Git",
+              "Python"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 2 required skill(s) with 1 of 3 required year(s) of experience.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "skill_linked_duration",
+              "candidate_experience_years": 1,
+              "credited_experience_years": 1,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "holdout-09",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-09",
+            "relevance_grade": 1,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 30,
+            "skills_score": 50,
+            "experience_score": 0,
+            "semantic_score": 51.3,
+            "hybrid_score": 39,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [
+              "Git"
+            ],
+            "missing_skills": [
+              "Python"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 1 of 2 required skill(s). Credited 0 of 7 reported year(s) toward 3 required year(s); the remaining duration was not supported by relevant skill evidence. Missing skills: Python.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unverified_scope",
+              "candidate_experience_years": 7,
+              "credited_experience_years": 0,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 4
+          },
+          {
+            "pair_id": "holdout-10",
+            "jd_id": "holdout-vi-qa",
+            "cv_id": "holdout-cv-10",
+            "relevance_grade": 0,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": null,
+            "semantic_score": 49.8,
+            "hybrid_score": 20,
+            "required_skills": [
+              "Git",
+              "Python"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "Git",
+              "Python"
+            ],
+            "experience_gated": true,
+            "rationale": "Candidate matches 0 of 2 required skill(s) (0% verified match). Required experience (3 year(s)) could not be verified from CV. Missing skills: Git, Python.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "unknown",
+              "credited_experience_years": null,
+              "required_experience_years": 3
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "holdout-11",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-11",
+            "relevance_grade": 4,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": null,
+            "semantic_score": 51.0,
+            "hybrid_score": 80,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 4 required skill(s) (experience duration unspecified in CV).",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 1
+          },
+          {
+            "pair_id": "holdout-12",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-12",
+            "relevance_grade": 3,
+            "expected_relative_order": null,
+            "shortlist_eligible": true,
+            "rule_score": 100,
+            "skills_score": 100,
+            "experience_score": null,
+            "semantic_score": 49.8,
+            "hybrid_score": 80,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "missing_skills": [],
+            "experience_gated": false,
+            "rationale": "Candidate matches all 4 required skill(s) (experience duration unspecified in CV).",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 2
+          },
+          {
+            "pair_id": "holdout-13",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-13",
+            "relevance_grade": 2,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 50,
+            "skills_score": 50,
+            "experience_score": null,
+            "semantic_score": 50.1,
+            "hybrid_score": 50,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [
+              "CSS",
+              "HTML"
+            ],
+            "missing_skills": [
+              "TypeScript",
+              "Vue.js"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 2 of 4 required skill(s) (experience duration unspecified in CV). Missing skills: TypeScript, Vue.js.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 3
+          },
+          {
+            "pair_id": "holdout-14",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-14",
+            "relevance_grade": 1,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": null,
+            "semantic_score": 48.6,
+            "hybrid_score": 19,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 0 of 4 required skill(s) (experience duration unspecified in CV). Missing skills: CSS, HTML, TypeScript, Vue.js.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 5
+          },
+          {
+            "pair_id": "holdout-15",
+            "jd_id": "holdout-mixed-frontend",
+            "cv_id": "holdout-cv-15",
+            "relevance_grade": 0,
+            "expected_relative_order": null,
+            "shortlist_eligible": false,
+            "rule_score": 0,
+            "skills_score": 0,
+            "experience_score": null,
+            "semantic_score": 50.2,
+            "hybrid_score": 20,
+            "required_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "matched_skills": [],
+            "missing_skills": [
+              "CSS",
+              "HTML",
+              "TypeScript",
+              "Vue.js"
+            ],
+            "experience_gated": false,
+            "rationale": "Candidate matches 0 of 4 required skill(s) (experience duration unspecified in CV). Missing skills: CSS, HTML, TypeScript, Vue.js.",
+            "rule_details": {
+              "algorithm_version": "baseline-rule-v1.1.0",
+              "normalizer_version": "normalizer-v1.1.0",
+              "experience_basis": "not_required",
+              "credited_experience_years": null
+            },
+            "predicted_rank": 4
+          }
+        ],
+        "classification": {
+          "configured_review": {
+            "evaluated_pairs": 15,
+            "unresolved_pairs_pending_reviewer": 0,
+            "shortlist_threshold": 50,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 3,
+              "TN": 6,
+              "FN": 0
+            },
+            "precision": 0.6667,
+            "recall": 1.0,
+            "f1_score": 0.8
+          },
+          "configured_shortlist": {
+            "evaluated_pairs": 15,
+            "unresolved_pairs_pending_reviewer": 0,
+            "shortlist_threshold": 70,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 0,
+              "TN": 9,
+              "FN": 0
+            },
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1_score": 1.0
+          },
+          "pilot_selected": {
+            "evaluated_pairs": 15,
+            "unresolved_pairs_pending_reviewer": 0,
+            "shortlist_threshold": 50,
+            "confusion_matrix": {
+              "TP": 6,
+              "FP": 3,
+              "TN": 6,
+              "FN": 0
+            },
+            "precision": 0.6667,
+            "recall": 1.0,
+            "f1_score": 0.8
+          }
+        },
+        "stability": {
+          "rounds": 30,
+          "all_scores_identical": true,
+          "all_full_results_identical": true,
+          "observed_rank_change_rounds": 0,
+          "observed_pair_order_reversals_vs_first_round": 0,
+          "ranking_consistency_rate": 1.0,
+          "max_reported_score_population_stddev": 0.0,
+          "per_pair_score_stats": {
+            "holdout-01": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 80,
+                "max": 80,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-02": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 80,
+                "max": 80,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-03": {
+              "rule_score": {
+                "min": 60,
+                "max": 60,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 56,
+                "max": 56,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-04": {
+              "rule_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 32,
+                "max": 32,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-05": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 18,
+                "max": 18,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-06": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 80,
+                "max": 80,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-07": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 80,
+                "max": 80,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-08": {
+              "rule_score": {
+                "min": 73,
+                "max": 73,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 64,
+                "max": 64,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-09": {
+              "rule_score": {
+                "min": 30,
+                "max": 30,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 39,
+                "max": 39,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-10": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-11": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 80,
+                "max": 80,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-12": {
+              "rule_score": {
+                "min": 100,
+                "max": 100,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 80,
+                "max": 80,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-13": {
+              "rule_score": {
+                "min": 50,
+                "max": 50,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 50,
+                "max": 50,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-14": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 19,
+                "max": 19,
+                "population_stddev": 0.0
+              }
+            },
+            "holdout-15": {
+              "rule_score": {
+                "min": 0,
+                "max": 0,
+                "population_stddev": 0.0
+              },
+              "reported_score": {
+                "min": 20,
+                "max": 20,
+                "population_stddev": 0.0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
