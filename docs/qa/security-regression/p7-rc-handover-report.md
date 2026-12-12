@@ -1,12 +1,15 @@
 # MatchaJob – P7-11, P7-12, P7-13, P7-18 & RC Security Handover Report
 
-- **Ngày báo cáo:** 2026-12-12 (Cập nhật kết quả CI PostgreSQL 16, FE & AI Worker cho kiểm chéo RC)
+- **Ngày báo cáo:** 2026-12-12 (Cập nhật đối soát SHA, danh sách owner & Draft PR cho kiểm chéo RC)
 - **Người thực hiện:** Phúc Khang
 - **Nhánh Git:** Local `feat/auth-role-seed-security-regression-erd` / Remote `feat/p7-auth-otp-oidc-media-rc`
-- **Base SHA:** `8d81b58` (`origin/main`) → **Code Commit SHA:** `66f92e3` (chuỗi commit: `fe40bf2`, `b0fe711`, `66f92e3`)
-- **CI Run (SHA `66f92e3`):** GitHub Actions [`Demo checks #48951531556`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951531556) (**PASS cả 4 job:** `backend`, `frontend`, `ai-worker`, `compose-config`)
-- **Link tạo PR:** `https://github.com/vietkhang06/se347_smart_recruitment_platform/pull/new/feat/p7-auth-otp-oidc-media-rc`
-- **Trạng thái bàn giao tổng thể:** **INCOMPLETE** *(Toàn bộ Unit/Fixture/PostgreSQL 16 IT đã **PASS** trên CI SHA `66f92e3`; còn thiếu test Live SMTP, Live Google Test User và xác nhận chéo Producer/Consumer từ các module owners)*
+- **Chuỗi Commit & Diff Audit:**
+  - Base `origin/main`: `8d81b58`
+  - Code SHA: `66f92e3` (chuỗi: `fe40bf2` -> `b0fe711` -> `66f92e3`) — CI [`Demo checks #48951531556`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951531556) (**4/4 PASS**)
+  - Docs SHA: `3238819` (diff `66f92e3..3238819` chỉ sửa 2 file docs `+54/-35`: `RC_CONTRACT_MATRIX.md`, `p7-rc-handover-report.md`) — CI [`Demo checks #48951842740`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951842740) (**4/4 PASS**)
+- **PR hiện tại:** Chưa tạo PR trên GitHub (`gh pr list --head feat/p7-auth-otp-oidc-media-rc` = `[]`)
+- **Link tạo Draft PR (base `main`):** `https://github.com/vietkhang06/se347_smart_recruitment_platform/pull/new/feat/p7-auth-otp-oidc-media-rc`
+- **Trạng thái bàn giao tổng thể:** **INCOMPLETE** *(Unit/Fixture/PostgreSQL 16 IT đã **PASS** trên CI SHA `66f92e3` & `3238819`; còn thiếu Live SMTP `PK-03`, Live Google Test User `PK-06`, và xác nhận chéo Producer/Consumer trong `RC_CONTRACT_MATRIX.md`)*
 
 > **Lưu ý về Checklist gốc (`PK-01–12`):** Không tìm thấy tệp checklist `PK-01–12` trong repository (`batch_search` trả 0 kết quả). Các ca `PK-01` đến `PK-12` bên dưới được ánh xạ theo hành vi chuẩn của Auth/OTP/Password/Google/Profile/Media/RBAC/DB-resilience. Không có secret hay token thật nào được ghi vào repository hoặc báo cáo này. `run-security-tests.sh` được giữ nguyên trạng thái untracked và nguyên nội dung.
 
@@ -82,19 +85,33 @@
 
 | Mục | Tài nguyên / Điều kiện còn thiếu | Owner hỗ trợ | Ca bị ảnh hưởng |
 | :--- | :--- | :--- | :--- |
-| **BL-01** | Biến môi trường SMTP thực (`APP_MAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`) + hộp thư test | Gia Khang (Mail Pipeline) | `PK-03` (nhận email OTP/reset thật) |
-| **BL-02** | Google Cloud OAuth 2.0 Web Client ID (`GOOGLE_OAUTH_CLIENT_ID`) + Authorized Origins/Redirect URIs + tài khoản Google Test User | Project Owner / QA | `PK-06` (Google OIDC E2E thật + `GET /api/v1/users/me` sau reload) |
-| **BL-03** | Xác nhận chéo Producer/Consumer cho các module ngoài P7-11/12/13/18 và kiểm chéo quyền Candidate / Employer / Admin trên RC | BE/AI/FE Owners + Gia Khang (12/12) | Chốt `RC_CONTRACT_MATRIX.md` trước merge |
+| **BL-01** | `PK-03` Live SMTP Delivery: cần `APP_MAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` + hộp thư test | Gia Khang (Mail Pipeline) | `PK-03` (verify/resend OTP & forgot password qua SMTP thật; ghi `request_id`/`mail_id`, che OTP/reset link/creds) |
+| **BL-02** | `PK-06` Live Google OAuth E2E: cần `GOOGLE_OAUTH_CLIENT_ID` + Authorized Origins/Redirect URIs + tài khoản Google Test User | Project Owner / QA | `PK-06 Live` theo [`GOOGLE_OAUTH_RUNBOOK.md`](../../GOOGLE_OAUTH_RUNBOOK.md) (xác nhận tạo user/profile, login lại cùng `google_sub`, tên trên `GET /api/v1/users/me` sau reload; tách riêng với `GoogleOAuthIT` 4/4 PASS trên CI) |
+| **BL-03** | Xác nhận chéo Producer/Consumer theo từng owner & đóng mismatch **MM-03**, **MM-05** (phối hợp VK-09) | BE/AI/FE Owners + Việt Khang + Gia Khang | Chốt `RC_CONTRACT_MATRIX.md` trước khi bỏ trạng thái `INCOMPLETE` |
 
 ---
 
-## 5. Nội dung PR Đề xuất (Sẵn sàng Review)
+## 5. Draft PR Đề xuất (Base: `main` ← Head: `feat/p7-auth-otp-oidc-media-rc`)
 
-- **Branch:** `feat/auth-role-seed-security-regression-erd` -> `main`
-- **PR Title:** `feat(auth,security,docs): implement P7-11/12/13/18 OTP, session revocation, Google OIDC, media binding & RC contract matrix`
-- **PR Description:**
-  - **P7-11:** Thêm `email_verification_otps` (`V13`), `EmailVerificationService` (SHA-256 OTP hash, TTL, cooldown, rate limit `429`, atomic single-use consume, invalidate OTP cũ khi resend), tích hợp `AuthMailSender` (`SmtpAuthMailSender` / `NoopAuthMailSender`), đồng bộ `frontend/src/services/authService.js` và bổ sung `EmailVerificationServiceTest`.
-  - **P7-12:** Thêm `users.token_version` + claim `tv` trong `JwtTokenProvider` và kiểm tra trong `JwtAuthenticationFilter` để thu hồi tức thì JWT cũ khi `reset-password` hoặc `change-password`; tiêu thụ reset token atomic trong `PasswordResetTokenRepository` + rate limit `429`.
-  - **P7-13:** Triển khai `POST /api/v1/auth/google` (`JwksGoogleIdentityVerifier`, `GoogleAuthService`) hỗ trợ ID Token (RS256 JWKS, `iss`/`aud`/`exp`/`nonce`) & Auth Code + PKCE, chặn collision email (`409`), không cấp `ADMIN` từ client, kèm [`docs/GOOGLE_OAUTH_RUNBOOK.md`](../../GOOGLE_OAUTH_RUNBOOK.md) và `GoogleAuthServiceTest`.
-  - **P7-18 & RC Matrix:** Thêm `media_assets` (`MediaController`), hỗ trợ bind/clear/replace media + kiểm tra ownership cho User/Company (`MediaAndProfileBindingTest`), cập nhật `ERD_v2.md`, `SECURITY_RBAC_AND_JWT_FLOW.md`, `Auth_API_Contract_v2.md`, tạo [`docs/contracts/RC_CONTRACT_MATRIX.md`](../../contracts/RC_CONTRACT_MATRIX.md) và [`docs/qa/security-regression/p7-rc-handover-report.md`](./p7-rc-handover-report.md).
-  - **Verification:** Surefire non-DB suite pass **498/498** (`0 failures, 0 errors, 0 skipped`). Các suite `*IT` (PostgreSQL `5433`), `JobQueryPerformanceAndStatsTest`, live SMTP và live Google Test User đang `BLOCKED` do thiếu hạ tầng/credentials trên máy local; RC giữ trạng thái **INCOMPLETE**.
+- **PR Title:** `feat(auth,security,docs): implement P7-11/12/13/18 OTP, session revocation, Google OIDC, media binding & RC handover`
+- **PR Description (Ready to paste):**
+  ```markdown
+  ## Summary (P7-11, P7-12, P7-13, P7-18)
+  - **P7-11 (Email OTP Verify & Resend):** Added `email_verification_otps` (`V13`), `EmailVerificationService` (SHA-256 OTP hash, TTL, cooldown, rate limit `429`, `noRollbackFor` on wrong-attempt counter, atomic single-use consumption, invalidate prior OTPs on resend), `AuthMailSender` (`SmtpAuthMailSender` / `NoopAuthMailSender`), and aligned `frontend/src/services/authService.js`.
+  - **P7-12 (Forgot/Reset/Change Password & Session Revocation):** Added `users.token_version` + JWT `tv` claim check in `JwtTokenProvider` and `JwtAuthenticationFilter` for instant revocation of prior JWTs on password reset/change, atomic single-use reset token consumption, and rate limit `429`.
+  - **P7-13 (Google OAuth/OIDC):** Added `POST /api/v1/auth/google` (`GoogleAuthService`, `JwksGoogleIdentityVerifier` verifying RS256 JWKS, `iss`, `aud`, `exp`, `nonce`/PKCE), email collision guard (`409`), client `ADMIN` role rejection (`400`), transactional user/profile creation, and `docs/GOOGLE_OAUTH_RUNBOOK.md`.
+  - **P7-18 & RC Docs:** Added `media_assets` (`MediaController`, `MediaService`), registered `com.matchajob.media` in `MatchaJobApplication`, enabled User/Company media bind/replace/clear + ownership checks (`UserService`, `CompanyService`), updated `ERD_v2.md`, `SECURITY_RBAC_AND_JWT_FLOW.md`, `Auth_API_Contract_v2.md`, and added `docs/contracts/RC_CONTRACT_MATRIX.md` & `docs/qa/security-regression/p7-rc-handover-report.md`.
+
+  ## Verification & CI Evidence
+  - **CI (`Demo checks` on code SHA `66f92e3`):** https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951531556 (**4/4 PASS**)
+    - `backend` (`mvn -B verify` on `pgvector/pgvector:pg16`): Surefire **500/500 PASS** (incl. `JobQueryPerformanceAndStatsTest` 2/2), Failsafe **238/238 PASS** (`EmailVerificationOtpIT` 5/5, `PasswordResetAndSessionIT` 4/4, `GoogleOAuthIT` 4/4, `ProfileCompanyMediaBindingIT` 2/2, plus all security/ownership/concurrency `*IT`).
+    - `frontend`: `npm ci && npm run lint && npm test` (**33/33 files, 258/258 tests PASS** locally; **33/33 files PASS** on CI) + `npm run build` PASS.
+    - `ai-worker`: `pytest -q tests` (`AI_PROVIDER=deterministic`) **98 passed, 2 warnings**.
+    - `compose-config`: `docker compose --env-file .env.example config -q` PASS.
+  - **CI (`Demo checks` on docs SHA `3238819`):** https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951842740 (**4/4 PASS**)
+
+  ## Open / Blocked Items (RC Status: INCOMPLETE)
+  - `PK-03` Live SMTP delivery: **BLOCKED** pending SMTP test credentials & test mailbox (Gia Khang).
+  - `PK-06` Live Google OAuth Test User E2E: **BLOCKED** pending `GOOGLE_OAUTH_CLIENT_ID` & Google Test User (Project Owner / QA).
+  - Cross-module `RC_CONTRACT_MATRIX.md` sign-offs (`Pending confirmation` by module owners & VK-09).
+  ```

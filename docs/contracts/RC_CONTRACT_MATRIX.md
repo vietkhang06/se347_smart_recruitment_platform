@@ -1,8 +1,7 @@
 # MatchaJob – Full RC Contract Matrix & Mismatch Register
 
 > **RC Candidate Branch:** `feat/p7-auth-otp-oidc-media-rc` (local `feat/auth-role-seed-security-regression-erd`)  
-> **Code Commit SHA:** `66f92e3` (base `8d81b58` + P7 commits `fe40bf2` -> `b0fe711` -> `66f92e3`)  
-> **CI Evidence:** GitHub Actions [`Demo checks #48951531556`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951531556) — **ALL 4 JOBS GREEN**  
+> **Code Commit SHA:** `66f92e3` (CI [`#48951531556`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951531556) — 4/4 PASS) | **Docs Commit SHA:** `3238819` (CI [`#48951842740`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951842740) — 4/4 PASS)  
 > **Context Path (Backend):** `server.servlet.context-path: /api` (`application.yml`)  
 > **Coordinator / Matrix Compiler:** Phúc Khang (P7-11, P7-12, P7-13, P7-18)  
 > **Evidence Policy:** Chỉ đánh dấu `Confirmed` khi có bằng chứng xác nhận từ owner hoặc kiểm chứng runtime trên RC; các mục chưa có xác nhận chéo hoặc chưa chạy live SMTP/Google Test User được ghi rõ `CI Verified / Pending confirmation`.
@@ -80,3 +79,20 @@
   - CI (Python 3.11, `run #48951531556`): **98 passed, 2 warnings in 1.03s** (máy local Windows không cài Python).
 - **Compose Config (`docker compose --env-file .env.example config -q`):** CI `run #48951531556` **PASS** (5s).
 - **Live External Pipelines (SMTP & Google OAuth Test User):** **BLOCKED** — Chờ cấp `SMTP_*` credentials / hộp thư test từ **Gia Khang** và `GOOGLE_OAUTH_CLIENT_ID` + Google Test User từ **Project Owner / QA**. Cross-module Producer/Consumer ngoài P7-11/12/13/18 giữ trạng thái `Pending confirmation`.
+
+---
+
+## 5. Owner Sign-off Checklist (`Pending confirmation` theo Owner & VK-09)
+
+> Nguồn phân công tham chiếu: [`docs/OWNER_CONTRACT_MATRIX.md`](../OWNER_CONTRACT_MATRIX.md). Không tự đánh dấu `Confirmed` khi chưa có phản hồi của owner trên đúng SHA RC (`66f92e3`+).
+
+| Owner | Vai trò | Phạm vi Endpoint / Module cần xác nhận | Trạng thái hiện tại |
+| :--- | :--- | :--- | :---: |
+| **Phúc Khang** | BE Producer (Auth/OTP/OIDC/User/Company/Media) | P7-11, P7-12, P7-13, P7-18 (`/v1/auth/*`, `/v1/users/me*`, `/v1/candidates/profile`, `/v1/companies*`, `/v1/media/*`) | `CI Verified (66f92e3)` / Chờ Live SMTP & Google |
+| **Vua Thanh Hóa – Aka HGK** | BE Producer (Jobs & Taxonomies) | `GET /v1/jobs*`, `/v1/employer/jobs/**`, `/v1/categories`, `/v1/skills`, `/api/v1/recruitment/taxonomies/**`, `/api/v1/recruitment/stats/**` (kể cả **MM-03** double `/api/api`) | `Pending confirmation` |
+| **Đại Hưng** (+ **Tiểu pro** CV storage) | BE Producer (CV, Processing, Application, Interview, SavedJob, Matching) | `/v1/candidates/{cid}/cv/**`, `/v1/processing-jobs/{id}`, `/v1/applications/**`, `/v1/interviews/**`, `/v1/saved-jobs/**`, `/v1/applications/{id}/match` | `Pending confirmation` |
+| **Khải Vạn** | AI Worker Producer | `/health*`, `/api/v1/cv/extract`, `/api/v1/embeddings`, `/api/v1/match/score`, `/api/v1/match/rank` | `Pending confirmation` |
+| **PN Thông (Nguyễn Thông)** | Candidate FE Consumer | Xác nhận caller & fixture Candidate (`authService.js`, `profileService.js`, `EmailVerificationPage.jsx`, `ForgotPasswordPage.jsx`, `ResetPasswordPage.jsx`, `GoogleAuthButton.jsx`, Job/CV/Application adapters) | `Pending confirmation` |
+| **Khanh** | Recruiter FE Consumer | Xác nhận caller & fixture Employer/Admin (`apiCompanyService.js`, `companyMapper.js`, `apiAdminService.js`, Job/Ranking/Billing adapters) | `Pending confirmation` |
+| **Việt Khang** | VK-09 Contract Coordinator | Rà soát & đóng mismatch register (**MM-03**, **MM-05**) trước merge | `Pending confirmation` |
+| **Gia Khang** | RC Keeper / QA / Mail Pipeline | Cấp SMTP test (`PK-03`), tổ chức kiểm chéo quyền trên RC, nghiệm thu PR | `Pending confirmation` |
