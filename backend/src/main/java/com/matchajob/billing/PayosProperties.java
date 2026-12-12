@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConfigurationProperties(prefix = "app.billing.payos")
+@ConfigurationProperties(prefix = "matchajob.billing.payos")
 public class PayosProperties {
     private boolean enabled;
     private String baseUrl = "https://api-merchant.payos.vn";

@@ -45,7 +45,8 @@ public class BillingQuotaService {
                 .optional()
                 .orElseThrow(() -> new IllegalStateException("No active billing subscription is available."));
 
-        if (usage.jobsUsed() >= usage.quota()) {
+        int effectiveQuota = resolveEffectiveQuota(companyId, usage.quota());
+        if (usage.jobsUsed() >= effectiveQuota) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The active job quota for this plan has been reached.");
         }
         jdbcClient.sql("""
@@ -57,12 +58,39 @@ public class BillingQuotaService {
                 .update();
     }
 
+    private int resolveEffectiveQuota(UUID companyId, int companySubscriptionQuota) {
+        return jdbcClient.sql("""
+                SELECT CASE LOWER(plan_code)
+                           WHEN 'scale' THEN 999
+                           WHEN 'growth' THEN 15
+                           ELSE 2
+                       END AS quota
+                FROM employer_subscriptions
+                WHERE company_id = ?
+                  AND status IN ('active', 'cancelled_at_period_end')
+                  AND (current_period_end IS NULL OR current_period_end > now())
+                LIMIT 1
+                """)
+                .param(companyId)
+                .query(Integer.class)
+                .optional()
+                .map(employerQuota -> Math.max(companySubscriptionQuota, employerQuota))
+                .orElse(companySubscriptionQuota);
+    }
+
     @Transactional
     public void releaseActiveJob(UUID companyId) {
         ensureActiveSubscription(companyId);
         jdbcClient.sql("""
                 UPDATE company_subscriptions
-                SET jobs_used = GREATEST(jobs_used - 1, 0), updated_at = now()
+                SET jobs_used = GREATEST((
+                    SELECT COUNT(*)::INTEGER
+                    FROM jobs
+                    WHERE jobs.company_id = company_subscriptions.company_id
+                      AND jobs.deleted_at IS NULL
+                      AND LOWER(jobs.status) = 'active'
+                ) - 1, 0),
+                    updated_at = now()
                 WHERE company_id = ?
                   AND status = 'active'
                   AND (expires_at IS NULL OR expires_at > now())

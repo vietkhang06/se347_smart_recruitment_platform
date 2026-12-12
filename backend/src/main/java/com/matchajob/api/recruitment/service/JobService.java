@@ -432,10 +432,13 @@ public class JobService {
         if (jobIds.isEmpty()) {
             return Map.of();
         }
-        return jobRepository.findCompanyNamesByJobIds(jobIds).stream()
-                .collect(java.util.stream.Collectors.toMap(
-                        row -> (UUID) row[0],
-                        row -> (String) row[1]));
+        Map<UUID, String> names = new HashMap<>();
+        for (Object[] row : jobRepository.findCompanyNamesByJobIds(jobIds)) {
+            if (row[0] instanceof UUID jobId && row[1] instanceof String name) {
+                names.put(jobId, name);
+            }
+        }
+        return names;
     }
 
     private String generateUniqueSlug(String title) {

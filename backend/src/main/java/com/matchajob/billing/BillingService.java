@@ -51,7 +51,12 @@ public class BillingService {
         quotaService.ensureActiveSubscription(companyId);
 
         CurrentUsage current = jdbcClient.sql("""
-                SELECT plan.id, plan.quota, subscription.jobs_used
+                SELECT plan.id, plan.quota,
+                       (SELECT COUNT(*)::INTEGER
+                        FROM jobs
+                        WHERE jobs.company_id = subscription.company_id
+                          AND jobs.deleted_at IS NULL
+                          AND LOWER(jobs.status) = 'active') AS jobs_used
                 FROM company_subscriptions subscription
                 JOIN billing_plans plan ON plan.id = subscription.plan_id
                 WHERE subscription.company_id = ?
