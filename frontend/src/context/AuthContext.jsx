@@ -65,6 +65,11 @@ export function AuthProvider({ children }) {
 
     const restore = async (background = false) => {
       const ticket = ++generation;
+      // Token this restore belongs to. A login that writes a newer token while the
+      // request is in flight makes this result stale, whatever its status.
+      const startedToken = localStorage.getItem(TOKEN_KEY);
+      const isCurrent = () =>
+        alive && ticket === generation && localStorage.getItem(TOKEN_KEY) === startedToken;
       if (!background) {
         setLoading(true);
         setUser(null);
@@ -72,14 +77,14 @@ export function AuthProvider({ children }) {
       setError("");
       try {
         const next = await authService.restore();
-        if (alive && ticket === generation) {
+        if (isCurrent()) {
           if (next) {
             expireHandledRef.current = false;
           }
           setUser(next);
         }
       } catch (err) {
-        if (alive && ticket === generation) {
+        if (isCurrent()) {
           if ([401, 403].includes(err?.status)) {
             handleSessionExpired(
               formatAuthHttpError(err, { context: "restore" })

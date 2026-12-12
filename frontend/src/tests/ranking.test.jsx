@@ -136,9 +136,16 @@ describe("RankingView Component", () => {
     const spy = vi.spyOn(applicationService, "getJobRanking").mockResolvedValue(mockRankingItems);
     render(<RankingView jobs={mockJobs} />);
 
+    // API mode adds { signal } so a stale ranking request can be aborted; mock mode
+    // passes the job id only. Assert the job id and, when present, a real AbortSignal.
     await waitFor(() => {
-      expect(spy).toHaveBeenCalledWith("JOB-1");
+      expect(spy).toHaveBeenCalled();
     });
+    const [jobId, options] = spy.mock.calls.at(-1);
+    expect(jobId).toBe("JOB-1");
+    if (options !== undefined) {
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+    }
 
     const elements = await screen.findAllByText("Trần Bảo Long");
     expect(elements.length).toBeGreaterThan(0);

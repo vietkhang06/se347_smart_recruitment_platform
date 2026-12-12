@@ -6,7 +6,7 @@ import Badge from "react-bootstrap/Badge";
 import RecruitmentTrendChart from "../../../components/charts/RecruitmentTrendChart";
 import { formatPercent } from "../../../utils/formatUtils";
 
-export default function OverviewView({ employerData, onOpenComposer, onOpenCandidate, onNavigateTab }) {
+export default function OverviewView({ employerData, onOpenCandidate, onNavigateTab }) {
   const metrics = Array.isArray(employerData?.metrics) ? employerData.metrics : [];
   const candidates = Array.isArray(employerData?.candidates) ? employerData.candidates : [];
   const interviews = Array.isArray(employerData?.interviews) ? employerData.interviews : [];

@@ -1,26 +1,38 @@
 import DataModeNotice from "./components/common/DataModeNotice";
 import { Routes, Route, useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import Header from "./components/common/Header";
 import Footer from "./components/common/Footer";
 import HomePage from "./pages/public/HomePage";
-import JobsPage from "./pages/public/JobsPage";
-import JobDetailPage from "./pages/public/JobDetailPage";
-import CompaniesPage from "./pages/public/CompaniesPage";
-import GuidesPage from "./pages/public/GuidesPage";
-import RoleSelectPage from "./pages/auth/RoleSelectPage";
-import LoginPage from "./pages/auth/LoginPage";
-import RegisterPage from "./pages/auth/RegisterPage";
-import EmailVerificationPage from "./pages/auth/EmailVerificationPage";
-import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
-import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
-import ProfilePage from "./pages/candidate/ProfilePage";
-import SavedJobsPage from "./pages/candidate/SavedJobsPage";
-import ApplicationsPage from "./pages/candidate/ApplicationsPage";
-import EmployerPortal from "./pages/employer/EmployerPortal";
-import AdminPortal from "./pages/admin/AdminPortal";
 import RequireRole from "./components/auth/RequireRole";
-import NotFoundPage from "./pages/public/NotFoundPage";
+
+// P7-26: routes are split into their own chunks so the landing page does not ship
+// the portals, charts and auth flows (the single bundle was 1.38 MB before).
+const JobsPage = lazy(() => import("./pages/public/JobsPage"));
+const JobDetailPage = lazy(() => import("./pages/public/JobDetailPage"));
+const CompaniesPage = lazy(() => import("./pages/public/CompaniesPage"));
+const GuidesPage = lazy(() => import("./pages/public/GuidesPage"));
+const RoleSelectPage = lazy(() => import("./pages/auth/RoleSelectPage"));
+const LoginPage = lazy(() => import("./pages/auth/LoginPage"));
+const RegisterPage = lazy(() => import("./pages/auth/RegisterPage"));
+const EmailVerificationPage = lazy(() => import("./pages/auth/EmailVerificationPage"));
+const ForgotPasswordPage = lazy(() => import("./pages/auth/ForgotPasswordPage"));
+const ResetPasswordPage = lazy(() => import("./pages/auth/ResetPasswordPage"));
+const ProfilePage = lazy(() => import("./pages/candidate/ProfilePage"));
+const SavedJobsPage = lazy(() => import("./pages/candidate/SavedJobsPage"));
+const ApplicationsPage = lazy(() => import("./pages/candidate/ApplicationsPage"));
+const EmployerPortal = lazy(() => import("./pages/employer/EmployerPortal"));
+const AdminPortal = lazy(() => import("./pages/admin/AdminPortal"));
+const NotFoundPage = lazy(() => import("./pages/public/NotFoundPage"));
+
+function RouteFallback() {
+  return (
+    <div className="container py-5 d-flex align-items-center gap-2 text-muted" role="status">
+      <span className="spinner-border spinner-border-sm" aria-hidden="true" />
+      <span>Đang tải trang…</span>
+    </div>
+  );
+}
 import { useAuth } from "./context/AuthContext";
 import { authService } from "./services/authService";
 import { TOKEN_KEY } from "./services/dataMode";
@@ -67,6 +79,7 @@ export default function App() {
       {!isAuthStandalone && <Header />}
       {!isAuthStandalone && <DataModeNotice />}
       <main className={isAuthStandalone ? "flex-grow-1 d-flex flex-column" : "flex-grow-1"}>
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<HomePage />} />
@@ -98,6 +111,7 @@ export default function App() {
           {/* Fallback */}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </Suspense>
       </main>
       {!isAuthStandalone && <Footer />}
     </div>

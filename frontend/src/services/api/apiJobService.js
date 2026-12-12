@@ -14,35 +14,118 @@ function normalizeJobStatusCode(status) {
   return raw;
 }
 
+// BE JobService.MAX_PAGE_SIZE: larger sizes are silently clamped to 50.
+export const EMPLOYER_JOB_PAGE_SIZE = 50;
+// Safety bound for reading every page (200 × 50 = 10,000 jobs per company set).
+export const MAX_EMPLOYER_JOB_PAGES = 200;
+const PAGE_FETCH_CONCURRENCY = 4;
+
+function buildEmployerJobParams(companyId, filters) {
+  const params = {};
+  if (companyId && UUID_REGEX.test(String(companyId).trim())) {
+    params.companyId = String(companyId).trim();
+  }
+  if (filters.status && filters.status !== "all" && filters.status !== "Tất cả") {
+    params.status = normalizeJobStatusCode(filters.status);
+  }
+  return params;
+}
+
+function toEmployerJobPage(response, requestedPage, requestedSize) {
+  const content = response?.content || (Array.isArray(response) ? response : []);
+  const items = content.map(toJobViewModel);
+  const totalElements = Number(response?.totalElements ?? response?.total_elements ?? items.length);
+  const size = Number(response?.size ?? requestedSize) || requestedSize;
+  const totalPages = Number(
+    response?.totalPages ?? response?.total_pages ?? (totalElements > 0 ? Math.ceil(totalElements / size) : 0)
+  );
+  return {
+    items,
+    page: Number(response?.page ?? response?.number ?? requestedPage),
+    size,
+    totalElements: Number.isFinite(totalElements) ? totalElements : items.length,
+    totalPages: Number.isFinite(totalPages) ? totalPages : 1,
+    last: response?.last ?? requestedPage + 1 >= totalPages
+  };
+}
+
+function filterJobsByKeyword(jobs, keyword) {
+  const kw = String(keyword || "").toLowerCase().trim();
+  if (!kw) return jobs;
+  return jobs.filter(
+    (j) =>
+      j.title.toLowerCase().includes(kw) ||
+      j.department.toLowerCase().includes(kw) ||
+      j.skills.some((s) => s.toLowerCase().includes(kw))
+  );
+}
+
 /**
  * apiJobService (Strict API mode — không fallback sang mock khi lỗi/mất mạng)
  */
 export const apiJobService = {
-  async getEmployerJobs(companyId = "", filters = {}) {
-    const params = {};
-    if (companyId && UUID_REGEX.test(String(companyId).trim())) {
-      params.companyId = String(companyId).trim();
-    }
-    if (filters.status && filters.status !== "all" && filters.status !== "Tất cả") {
-      params.status = normalizeJobStatusCode(filters.status);
-    }
-    params.page = filters.page ?? 0;
-    params.size = filters.size ?? 50;
+  /** One server page with its totals (Page contract of GET /v1/employer/jobs). */
+  async getEmployerJobsPage(companyId = "", filters = {}, options = {}) {
+    const page = Math.max(0, Number(filters.page ?? 0) || 0);
+    const size = Math.min(EMPLOYER_JOB_PAGE_SIZE, Math.max(1, Number(filters.size ?? EMPLOYER_JOB_PAGE_SIZE) || EMPLOYER_JOB_PAGE_SIZE));
+    const params = { ...buildEmployerJobParams(companyId, filters), page, size };
+    const response = await httpClient.get("/v1/employer/jobs", { params, ...options });
+    const result = toEmployerJobPage(response, page, size);
+    return { ...result, items: filterJobsByKeyword(result.items, filters.keyword) };
+  },
 
-    const response = await httpClient.get("/v1/employer/jobs", { params });
-    const content = response?.content || (Array.isArray(response) ? response : []);
-    let jobs = content.map(toJobViewModel);
+  /**
+   * Every job of the employer, read page by page. N7-01: KPI and the jobs table were
+   * computed from the first page only, so counts stopped at 50.
+   * TODO(P7-04): switch KPI counts to the BE Page/aggregate endpoint once it lands;
+   * only this adapter and getEmployerStatistics need to change.
+   */
+  async getAllEmployerJobs(companyId = "", filters = {}, options = {}) {
+    const baseFilters = { ...filters, keyword: "", size: EMPLOYER_JOB_PAGE_SIZE };
+    const first = await apiJobService.getEmployerJobsPage(companyId, { ...baseFilters, page: 0 }, options);
+    const pageCount = Math.min(first.totalPages, MAX_EMPLOYER_JOB_PAGES);
+    const pages = [first];
+    const remaining = [];
+    for (let page = 1; page < pageCount; page += 1) remaining.push(page);
 
-    if (filters.keyword && filters.keyword.trim()) {
-      const kw = filters.keyword.toLowerCase().trim();
-      jobs = jobs.filter(
-        (j) =>
-          j.title.toLowerCase().includes(kw) ||
-          j.department.toLowerCase().includes(kw) ||
-          j.skills.some((s) => s.toLowerCase().includes(kw))
+    for (let i = 0; i < remaining.length; i += PAGE_FETCH_CONCURRENCY) {
+      const batch = remaining.slice(i, i + PAGE_FETCH_CONCURRENCY);
+      pages.push(
+        ...(await Promise.all(
+          batch.map((page) => apiJobService.getEmployerJobsPage(companyId, { ...baseFilters, page }, options))
+        ))
       );
     }
-    return jobs;
+
+    // A job created/deleted between page reads can shift rows; keep one copy per id.
+    const seen = new Set();
+    const items = [];
+    pages.forEach((page) =>
+      page.items.forEach((job) => {
+        const key = String(job.id);
+        if (!seen.has(key)) {
+          seen.add(key);
+          items.push(job);
+        }
+      })
+    );
+
+    return {
+      items: filterJobsByKeyword(items, filters.keyword),
+      totalElements: first.totalElements,
+      truncated: first.totalPages > MAX_EMPLOYER_JOB_PAGES
+    };
+  },
+
+  /**
+   * Compatible list API. With an explicit `page` it returns that page only; otherwise
+   * it returns every job so callers (KPI, ranking, pipeline) see the full set.
+   */
+  async getEmployerJobs(companyId = "", filters = {}, options = {}) {
+    if (filters.page !== undefined && filters.page !== null) {
+      return (await apiJobService.getEmployerJobsPage(companyId, filters, options)).items;
+    }
+    return (await apiJobService.getAllEmployerJobs(companyId, filters, options)).items;
   },
 
   async getJobById(jobId) {

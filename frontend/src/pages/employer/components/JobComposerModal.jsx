@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import Modal from "react-bootstrap/Modal";
 import Button from "react-bootstrap/Button";
 import Row from "react-bootstrap/Row";
@@ -148,17 +148,27 @@ export default function JobComposerModal({
   const [salarySingle, setSalarySingle] = useState(template.salarySingle);
 
   // Deadline logic: >= today + 7 days
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const minDate = new Date(today);
-  minDate.setDate(today.getDate() + 7);
+  // Read the clock once per modal instance instead of on every render.
+  const [today] = useState(() => {
+    const value = new Date();
+    value.setHours(0, 0, 0, 0);
+    return value;
+  });
+  const minDate = useMemo(() => {
+    const value = new Date(today);
+    value.setDate(today.getDate() + 7);
+    return value;
+  }, [today]);
 
   const pad = (n) => String(n).padStart(2, "0");
   const formatDateString = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 
   // Default deadline is today + 30 days
-  const defaultDeadlineDate = new Date(today);
-  defaultDeadlineDate.setDate(today.getDate() + 30);
+  const defaultDeadlineDate = useMemo(() => {
+    const value = new Date(today);
+    value.setDate(today.getDate() + 30);
+    return value;
+  }, [today]);
   const [deadline, setDeadline] = useState(formatDateString(defaultDeadlineDate));
   const [experience, setExperience] = useState(template.experience);
 
@@ -329,7 +339,7 @@ export default function JobComposerModal({
     }
 
     setHrProfile(mockStore.getEmployerProfile());
-  }, [show, mode, jobToEdit]);
+  }, [show, mode, jobToEdit, defaultDeadlineDate]);
 
   // Gom toàn bộ thông tin form hiện tại (ngoại trừ thông tin HR) để lưu nháp
   const getCurrentFormDataWithoutHr = () => {
