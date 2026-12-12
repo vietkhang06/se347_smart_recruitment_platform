@@ -1,0 +1,48 @@
+package com.matchajob.media;
+
+import com.matchajob.security.SecurityUtils;
+import org.springframework.core.io.Resource;
+import org.springframework.http.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/v1/media")
+public class MediaController {
+    private final MediaService service;
+    public MediaController(MediaService service) { this.service = service; }
+
+    @PostMapping(consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('CANDIDATE','EMPLOYER')")
+    public ResponseEntity<Map<String,Object>> upload(Authentication auth, @RequestParam String purpose, @RequestParam MultipartFile file) throws IOException {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.upload(SecurityUtils.extractUserId(auth), purpose, file).response());
+    }
+    @GetMapping("/{id}")
+    public Map<String,Object> metadata(@PathVariable UUID id, Authentication auth) {
+        return service.metadata(id, SecurityUtils.extractUserId(auth)).response();
+    }
+    @GetMapping("/{id}/content")
+    public ResponseEntity<Resource> content(@PathVariable UUID id) throws IOException {
+        var object = service.find(id, false);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(object.mimeType()))
+                .contentLength(object.sizeBytes()).cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .body(service.content(id));
+    }
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('CANDIDATE','EMPLOYER')")
+    public ResponseEntity<Void> delete(@PathVariable UUID id, Authentication auth) {
+        service.delete(id, SecurityUtils.extractUserId(auth));
+        return ResponseEntity.noContent().build();
+    }
+    @ExceptionHandler(MediaException.class)
+    public ResponseEntity<ProblemDetail> error(MediaException e) {
+        return ResponseEntity.status(e.status()).body(ProblemDetail.forStatusAndDetail(e.status(),e.getMessage()));
+    }
+}

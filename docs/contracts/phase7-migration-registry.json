@@ -1,0 +1,97 @@
+{
+  "last_version": 13,
+  "migrations": [
+    {
+      "version": 1,
+      "file": "V1__init_extensions.sql",
+      "owner": "existing immutable migration",
+      "sha256": "d8bf40e6ebbd02d39c98ff8749ac239664b593720201e45ac7f4548291127b32",
+      "flyway_crc32": 1169204930
+    },
+    {
+      "version": 2,
+      "file": "V2__baseline_schema.sql",
+      "owner": "existing immutable migration",
+      "sha256": "3e0ad280bf173e37d174844c6ad4da3f7d33d6b144756ff06a12fb254ccfe3da",
+      "flyway_crc32": -799995238
+    },
+    {
+      "version": 3,
+      "file": "V3__ai_vector_foundation.sql",
+      "owner": "existing immutable migration",
+      "sha256": "6c2fe0a25a7e2e613e9f0c141b35eb3da4c6762686a7c23f007b7a25e66e0943",
+      "flyway_crc32": 1468990199
+    },
+    {
+      "version": 4,
+      "file": "V4__job_category_skill_level.sql",
+      "owner": "existing immutable migration",
+      "sha256": "3323258e73795e7faeb1ee5f4511292df534ee003a2d897350e8ba6fb0a81d32",
+      "flyway_crc32": -213659669
+    },
+    {
+      "version": 5,
+      "file": "V5__application_status_history.sql",
+      "owner": "existing immutable migration",
+      "sha256": "35ecdfdc376efe4fbca45524f3b7d8af6bb1e8e5f0e8c6cc73690f50ba734bd1",
+      "flyway_crc32": -1951282484
+    },
+    {
+      "version": 6,
+      "file": "V6__cv_active_version.sql",
+      "owner": "existing immutable migration",
+      "sha256": "abda0626f49e3ac6374216deb66ee936be58aa074609c1f919faaf94e80d9f8a",
+      "flyway_crc32": 1852373379
+    },
+    {
+      "version": 7,
+      "file": "V7__job_performance_and_stats_indexes.sql",
+      "owner": "existing immutable migration",
+      "sha256": "4174ad92efabcb7efd424b87bfd85ad8d54f4ef4eacb08936feac857911fcf83",
+      "flyway_crc32": 1971385371
+    },
+    {
+      "version": 8,
+      "file": "V8__seed_demo_data.sql",
+      "owner": "existing immutable migration",
+      "sha256": "ff635eeee643cd290cb5dc8fec4047b0e96446e7933d3581d682f2ae552965e5",
+      "flyway_crc32": 1720217923
+    },
+    {
+      "version": 9,
+      "file": "V9__password_reset_and_billing.sql",
+      "owner": "existing immutable migration",
+      "sha256": "3559faa125cf690cfabc46652fcd194811102d4e6730f0792658b263140f5078",
+      "flyway_crc32": 1477548532
+    },
+    {
+      "version": 10,
+      "file": "V10__employer_subscriptions.sql",
+      "owner": "existing immutable migration",
+      "sha256": "b9b4c0b70df9dd0aba088b8af38ae1ea4b8bdcd224103e53531ae08801207674",
+      "flyway_crc32": 840121566
+    },
+    {
+      "version": 11,
+      "file": "V11__add_job_filter_indexes.sql",
+      "owner": "existing immutable migration",
+      "sha256": "c06e0974689696c957531aff0e3ace630b2519d6b7e12a9764fa861f1e7f3689",
+      "flyway_crc32": 1239621580
+    },
+    {
+      "version": 12,
+      "file": "V12__embedding_provenance.sql",
+      "owner": "existing immutable migration",
+      "sha256": "362b598c653686de25357a48e11762f072d3c0c10f103fe67edc08c544a0f09e",
+      "flyway_crc32": 1419700222
+    },
+    {
+      "version": 13,
+      "file": "V13__media_objects.sql",
+      "owner": "Phạm Ngọc Gia Khang",
+      "sha256": "77b50905ceef317301ec1e219a5d10eef5006560d4aba203376bc951d1fb3b9d",
+      "flyway_crc32": 303524044
+    }
+  ],
+  "next_versions": "Unallocated. Other owners must register their migrations before merge; do not edit V1–V13 after application."
+}

@@ -1,0 +1,55 @@
+# Standalone demo/acceptance stack. Run with -f compose.demo.yaml, not as an overlay.
+services:
+  database:
+    extends:
+      file: compose.yaml
+      service: database
+  ai-worker:
+    extends:
+      file: compose.yaml
+      service: ai-worker
+  backend:
+    extends:
+      file: compose.yaml
+      service: backend
+  mailpit:
+    extends:
+      file: compose.yaml
+      service: mailpit
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_DATA_SOURCE: ${VITE_DATA_SOURCE:-api}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8081/api}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_HOST_PORT:-5173}:${FRONTEND_CONTAINER_PORT:-5173}"
+    environment:
+      PORT: ${FRONTEND_CONTAINER_PORT:-5173}
+      VITE_DATA_SOURCE: ${VITE_DATA_SOURCE:-api}
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8081/api}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null http://127.0.0.1:$${PORT}/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    networks:
+      - matchajob_network
+
+volumes:
+  postgres_data:
+  cv_storage:
+  media_storage:
+networks:
+  matchajob_network:
+    driver: bridge

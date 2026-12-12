@@ -67,6 +67,8 @@ public class SecurityConfig {
 
                     // Public plan catalog so guests and registering users can inspect plan details
                     auth.requestMatchers(HttpMethod.GET, "/v1/billing/plans").permitAll();
+                    // Only validated image bytes are public. CV endpoints remain authenticated.
+                    auth.requestMatchers(HttpMethod.GET, "/v1/media/*/content").permitAll();
 
                     // Public container health probes (liveness, readiness, health check)
                     auth.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll();
