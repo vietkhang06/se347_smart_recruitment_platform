@@ -30,6 +30,7 @@ public class InterviewService {
     private final ApplicationRepository applicationRepository;
     private final ResourceOwnershipService resourceOwnershipService;
     private final JdbcClient jdbcClient;
+    private final ApplicationService applicationService;
 
     /**
      * Map any status (English or Vietnamese) to valid DB constraint value:
@@ -369,12 +370,15 @@ public class InterviewService {
             Optional<ApplicationEntity> appOpt = applicationRepository.findById(applicationId);
             if (appOpt.isPresent()) {
                 ApplicationEntity app = appOpt.get();
-                if ("new".equalsIgnoreCase(app.getStage()) ||
-                    "screening".equalsIgnoreCase(app.getStage()) ||
-                    "testing".equalsIgnoreCase(app.getStage())) {
-                    app.setStage("interview");
-                    app.setUpdatedAt(Instant.now());
-                    applicationRepository.save(app);
+                String currentStage = app.getStage().toLowerCase();
+                if ("new".equals(currentStage) ||
+                    "screening".equals(currentStage) ||
+                    "testing".equals(currentStage)) {
+                    ApplicationStageUpdateRequest stageRequest = ApplicationStageUpdateRequest.builder()
+                            .toStage("interview")
+                            .reason("Interview scheduled")
+                            .build();
+                    applicationService.updateStage(applicationId, userId, stageRequest);
                 }
             }
         } catch (Exception ex) {

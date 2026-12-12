@@ -174,15 +174,40 @@ public class RecruitmentRouteSecurityIT {
     class JobDetailPolicy {
 
         @Test
-        @DisplayName("GET /v1/jobs/{id} without authentication is rejected with 401 Unauthorized per project owner decision")
-        void getJobDetail_anonymous_rejectedWith401() throws Exception {
+        @DisplayName("GET /v1/jobs/{id} without authentication is permitted (200 OK) for public active jobs")
+        void getJobDetail_anonymous_activeJob_permitted() throws Exception {
             UUID jobId = UUID.randomUUID();
+            JobDetailResponse jobDetail = JobDetailResponse.builder()
+                    .id(jobId)
+                    .title("Public Active Engineer")
+                    .status("active")
+                    .build();
+            when(jobService.getJobDetail(jobId)).thenReturn(jobDetail);
+
+            mockMvc.perform(get("/v1/jobs/" + jobId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(jobId.toString()))
+                    .andExpect(jsonPath("$.title").value("Public Active Engineer"));
+
+            verify(jobService, times(1)).getJobDetail(jobId);
+        }
+
+        @Test
+        @DisplayName("GET /v1/jobs/{id} without authentication is rejected with 401 for non-active (draft/paused/closed) jobs")
+        void getJobDetail_anonymous_nonActiveJob_rejectedWith401() throws Exception {
+            UUID jobId = UUID.randomUUID();
+            JobDetailResponse draftJob = JobDetailResponse.builder()
+                    .id(jobId)
+                    .title("Internal Draft Job")
+                    .status("draft")
+                    .build();
+            when(jobService.getJobDetail(jobId)).thenReturn(draftJob);
 
             mockMvc.perform(get("/v1/jobs/" + jobId))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.status").value(401));
 
-            verifyNoInteractions(jobService);
+            verify(jobService, times(1)).getJobDetail(jobId);
         }
 
         @Test

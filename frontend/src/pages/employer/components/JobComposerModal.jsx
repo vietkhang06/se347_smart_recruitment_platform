@@ -9,7 +9,9 @@ import InputGroup from "react-bootstrap/InputGroup";
 import Spinner from "react-bootstrap/Spinner";
 import { useToast } from "../../../context/ToastContext";
 import HRContactCard from "../../../components/common/HRContactCard";
+import MatchaSelect from "../../../components/common/MatchaSelect";
 import { jobService } from "../../../services";
+import { formatAuthHttpError } from "../../../services/authPolicy";
 
 import {
   DEFAULT_REQ_SUGGESTIONS,
@@ -277,10 +279,10 @@ export default function JobComposerModal({
       setHasDraft(false);
 
       setTimeout(() => {
-        if (descRef.current && jobToEdit.description) descRef.current.innerHTML = jobToEdit.description;
-        if (reqRef.current && jobToEdit.requirements) reqRef.current.innerHTML = jobToEdit.requirements;
-        if (benefitsRef.current && jobToEdit.benefits) benefitsRef.current.innerHTML = jobToEdit.benefits;
-        if (scheduleRef.current && jobToEdit.schedule) scheduleRef.current.innerHTML = jobToEdit.schedule;
+        if (descRef.current) descRef.current.innerHTML = jobToEdit.description || "";
+        if (reqRef.current) reqRef.current.innerHTML = jobToEdit.requirements || "";
+        if (benefitsRef.current) benefitsRef.current.innerHTML = jobToEdit.benefits || "";
+        if (scheduleRef.current) scheduleRef.current.innerHTML = jobToEdit.schedule || "";
       }, 50);
     } else {
       // Mode create: tự động nạp bản nháp đã lưu (nếu có)
@@ -654,13 +656,13 @@ export default function JobComposerModal({
         }
       }
 
-      // 5. Hạn nộp hồ sơ: >= 7 ngày từ hôm nay
+      // 5. Hạn nộp hồ sơ: >= 7 ngày từ hôm nay (khi tạo tin mới)
       if (!deadline.trim()) {
         setActiveTab("edit");
         showToast("Vui lòng chọn hạn nộp hồ sơ");
         return;
       }
-      if (/^\d{2}\/\d{2}\/\d{4}$/.test(deadline.trim())) {
+      if (mode !== "edit" && /^\d{2}\/\d{2}\/\d{4}$/.test(deadline.trim())) {
         const [d, m, y] = deadline.trim().split("/").map(Number);
         const checkDate = new Date(y, m - 1, d, 0, 0, 0, 0);
         if (checkDate < minDate) {
@@ -677,8 +679,8 @@ export default function JobComposerModal({
         return;
       }
 
-      // 7. Thẻ Tags (Yêu cầu & Chuyên môn)
-      if (reqTags.length === 0) {
+      // 7. Thẻ Tags (Yêu cầu & Chuyên môn) — Backend chỉ lưu skills (specTags), nên không ép reqTags khi edit
+      if (mode !== "edit" && reqTags.length === 0) {
         setActiveTab("edit");
         showToast("Vui lòng chọn hoặc thêm ít nhất 1 thẻ Yêu cầu");
         return;
@@ -836,7 +838,7 @@ export default function JobComposerModal({
       }
       onHide();
     } catch (err) {
-      showToast(err?.message || "Có lỗi xảy ra khi lưu tin tuyển dụng.", "danger");
+      showToast(formatAuthHttpError(err) || "Có lỗi xảy ra khi lưu tin tuyển dụng.", "danger");
     } finally {
       setIsSubmitting(false);
     }
@@ -986,35 +988,46 @@ export default function JobComposerModal({
                   </Col>
 
                   <Col md={5}>
-                    <Form.Label className="small fw-semibold">
-                      Ngành nghề / Taxonomy <span className="text-danger">*</span>
-                    </Form.Label>
-                    <Form.Select
+                    <MatchaSelect
+                      id="composer-category"
+                      label="Ngành nghề / Taxonomy"
+                      icon="bi-grid"
+                      size="sm"
+                      inline
+                      required
+                      showRequiredMark
+                      placeholder="Chọn danh mục ngành nghề"
                       value={categoryId}
-                      onChange={(e) => setCategoryId(e.target.value)}
-                    >
-                      <option value="">-- Chọn danh mục ngành nghề --</option>
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </Form.Select>
+                      onChange={setCategoryId}
+                      options={categories.map((c) => ({
+                        value: String(c.id),
+                        label: c.name
+                      }))}
+                    />
                   </Col>
 
                   <Col sm={6}>
-                    <Form.Label className="small fw-semibold">
-                      Tỉnh / Thành phố <span className="text-danger">*</span>
-                    </Form.Label>
-                    <Form.Select value={city} onChange={(e) => setCity(e.target.value)}>
-                      <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-                      <option value="Hà Nội">Hà Nội</option>
-                      <option value="Đà Nẵng">Đà Nẵng</option>
-                      <option value="Hải Phòng">Hải Phòng</option>
-                      <option value="Cần Thơ">Cần Thơ</option>
-                      <option value="Bình Dương">Bình Dương</option>
-                      <option value="Toàn quốc">Toàn quốc (Remote)</option>
-                    </Form.Select>
+                    <MatchaSelect
+                      id="composer-city"
+                      label="Tỉnh / Thành phố"
+                      icon="bi-geo-alt"
+                      size="sm"
+                      inline
+                      required
+                      showRequiredMark
+                      placeholder="Chọn tỉnh / thành phố"
+                      value={city}
+                      onChange={setCity}
+                      options={[
+                        { value: "TP. Hồ Chí Minh", label: "TP. Hồ Chí Minh" },
+                        { value: "Hà Nội", label: "Hà Nội" },
+                        { value: "Đà Nẵng", label: "Đà Nẵng" },
+                        { value: "Hải Phòng", label: "Hải Phòng" },
+                        { value: "Cần Thơ", label: "Cần Thơ" },
+                        { value: "Bình Dương", label: "Bình Dương" },
+                        { value: "Toàn quốc", label: "Toàn quốc (Remote)" }
+                      ]}
+                    />
                   </Col>
 
                   <Col sm={6}>
@@ -1026,51 +1039,79 @@ export default function JobComposerModal({
                       placeholder="VD: Tòa nhà FPT Tân Thuận, Quận 7, TP.HCM"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
+                      style={{ height: "42px", borderRadius: "10px" }}
                     />
                   </Col>
 
                   <Col sm={4}>
-                    <Form.Label className="small fw-semibold">Cấp bậc</Form.Label>
-                    <Form.Select value={jobLevel} onChange={(e) => setJobLevel(e.target.value)}>
-                      <option value="Thực tập sinh">Thực tập sinh</option>
-                      <option value="Thực tập">Thực tập</option>
-                      <option value="Fresher">Fresher</option>
-                      <option value="Junior">Junior</option>
-                      <option value="Nhân viên">Nhân viên</option>
-                      <option value="Middle">Middle</option>
-                      <option value="Senior">Senior</option>
-                      <option value="Trưởng nhóm">Trưởng nhóm</option>
-                      <option value="Trưởng/Phó phòng">Trưởng/Phó phòng</option>
-                      <option value="Quản lý / Giám sát">Quản lý / Giám sát</option>
-                      <option value="Trưởng chi nhánh">Trưởng chi nhánh</option>
-                      <option value="Phó giám đốc">Phó giám đốc</option>
-                      <option value="Giám đốc">Giám đốc</option>
-                    </Form.Select>
+                    <MatchaSelect
+                      id="composer-level"
+                      label="Cấp bậc"
+                      icon="bi-award"
+                      size="sm"
+                      inline
+                      placeholder="Chọn cấp bậc"
+                      value={jobLevel}
+                      onChange={setJobLevel}
+                      options={[
+                        "Thực tập sinh",
+                        "Thực tập",
+                        "Fresher",
+                        "Junior",
+                        "Nhân viên",
+                        "Middle",
+                        "Senior",
+                        "Trưởng nhóm",
+                        "Trưởng/Phó phòng",
+                        "Quản lý / Giám sát",
+                        "Trưởng chi nhánh",
+                        "Phó giám đốc",
+                        "Giám đốc"
+                      ]}
+                    />
                   </Col>
 
                   <Col sm={4}>
-                    <Form.Label className="small fw-semibold">Loại hình làm việc</Form.Label>
-                    <Form.Select value={workType} onChange={(e) => setWorkType(e.target.value)}>
-                      <option value="Toàn thời gian">Toàn thời gian</option>
-                      <option value="Bán thời gian">Bán thời gian</option>
-                      <option value="Hybrid">Hybrid</option>
-                      <option value="Từ xa">Từ xa</option>
-                      <option value="Thực tập">Thực tập</option>
-                      <option value="Hợp đồng">Hợp đồng</option>
-                      <option value="Khác">Khác</option>
-                    </Form.Select>
+                    <MatchaSelect
+                      id="composer-work-type"
+                      label="Loại hình làm việc"
+                      icon="bi-briefcase"
+                      size="sm"
+                      inline
+                      placeholder="Chọn loại hình"
+                      value={workType}
+                      onChange={setWorkType}
+                      options={[
+                        "Toàn thời gian",
+                        "Bán thời gian",
+                        "Hybrid",
+                        "Từ xa",
+                        "Thực tập",
+                        "Hợp đồng",
+                        "Khác"
+                      ]}
+                    />
                   </Col>
 
                   <Col sm={4}>
-                    <Form.Label className="small fw-semibold">Khối / Phòng ban</Form.Label>
-                    <Form.Select value={team} onChange={(e) => setTeam(e.target.value)}>
-                      <option value="Engineering">Engineering</option>
-                      <option value="Product">Product</option>
-                      <option value="Design">Design</option>
-                      <option value="Sales">Sales & BD</option>
-                      <option value="Data">Data & AI</option>
-                      <option value="People">People / HR</option>
-                    </Form.Select>
+                    <MatchaSelect
+                      id="composer-team"
+                      label="Khối / Phòng ban"
+                      icon="bi-diagram-3"
+                      size="sm"
+                      inline
+                      placeholder="Chọn phòng ban"
+                      value={team}
+                      onChange={setTeam}
+                      options={[
+                        { value: "Engineering", label: "Engineering" },
+                        { value: "Product", label: "Product" },
+                        { value: "Design", label: "Design" },
+                        { value: "Sales", label: "Sales & BD" },
+                        { value: "Data", label: "Data & AI" },
+                        { value: "People", label: "People / HR" }
+                      ]}
+                    />
                   </Col>
                 </Row>
               </div>
@@ -1088,22 +1129,31 @@ export default function JobComposerModal({
                 </h6>
                 <Row className="g-3">
                   <Col md={5}>
-                    <Form.Label className="small fw-semibold">
-                      Cách thể hiện mức lương <span className="text-danger">*</span>
-                    </Form.Label>
-                    <Form.Select value={salaryMode} onChange={(e) => setSalaryMode(e.target.value)}>
-                      <option value="range">Trong khoảng lương</option>
-                      <option value="from">Mức lương tối thiểu</option>
-                      <option value="under">Mức lương tối đa</option>
-                      <option value="negotiable">Thỏa thuận</option>
-                    </Form.Select>
+                    <MatchaSelect
+                      id="composer-salary-mode"
+                      label="Cách thể hiện mức lương"
+                      icon="bi-cash-stack"
+                      size="sm"
+                      inline
+                      required
+                      showRequiredMark
+                      placeholder="Chọn cách thể hiện"
+                      value={salaryMode}
+                      onChange={setSalaryMode}
+                      options={[
+                        { value: "range", label: "Trong khoảng lương" },
+                        { value: "from", label: "Mức lương tối thiểu" },
+                        { value: "under", label: "Mức lương tối đa" },
+                        { value: "negotiable", label: "Thỏa thuận" }
+                      ]}
+                    />
                   </Col>
 
                   <Col md={7}>
                     <Form.Label className="small fw-semibold">
                       Số tiền & Loại tiền tệ {salaryMode !== "negotiable" && <span className="text-danger">*</span>}
                     </Form.Label>
-                    <div className="d-flex gap-2">
+                    <div className="d-flex gap-2 align-items-center">
                       {salaryMode === "range" && (
                         <>
                           <Form.Control
@@ -1111,6 +1161,7 @@ export default function JobComposerModal({
                             placeholder="Tối thiểu (VD: 15,000,000)"
                             value={salaryMin}
                             onChange={handleSalaryMinChange}
+                            style={{ height: "42px", borderRadius: "10px" }}
                           />
                           <span className="d-flex align-items-center text-muted">-</span>
                           <Form.Control
@@ -1118,6 +1169,7 @@ export default function JobComposerModal({
                             placeholder="Tối đa (VD: 25,000,000)"
                             value={salaryMax}
                             onChange={handleSalaryMaxChange}
+                            style={{ height: "42px", borderRadius: "10px" }}
                           />
                         </>
                       )}
@@ -1127,21 +1179,29 @@ export default function JobComposerModal({
                           placeholder="Số tiền (VD: 20,000,000)"
                           value={salarySingle}
                           onChange={handleSalarySingleChange}
+                          style={{ height: "42px", borderRadius: "10px" }}
                         />
                       )}
                       {salaryMode === "negotiable" && (
-                        <Form.Control type="text" disabled value="Lương thỏa thuận khi phỏng vấn" />
+                        <Form.Control
+                          type="text"
+                          disabled
+                          value="Lương thỏa thuận khi phỏng vấn"
+                          style={{ height: "42px", borderRadius: "10px" }}
+                        />
                       )}
-                      <Form.Select
-                        style={{ maxWidth: 135 }}
+                      <MatchaSelect
+                        id="composer-salary-currency"
+                        ariaLabel="Đơn vị tiền tệ"
+                        size="sm"
+                        inline
+                        className="flex-shrink-0"
+                        style={{ width: 138 }}
                         value={salaryCurrency}
-                        onChange={(e) => setSalaryCurrency(e.target.value)}
+                        onChange={setSalaryCurrency}
                         disabled={salaryMode === "negotiable"}
-                      >
-                        <option value="Triệu VNĐ">Triệu VNĐ</option>
-                        <option value="VNĐ">VNĐ</option>
-                        <option value="USD ($)">USD ($)</option>
-                      </Form.Select>
+                        options={["Triệu VNĐ", "VNĐ", "USD ($)"]}
+                      />
                     </div>
                   </Col>
 

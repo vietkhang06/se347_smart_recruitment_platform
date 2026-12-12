@@ -163,5 +163,33 @@ class SecurityFilterChainMockMvcTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
     }
+
+    @Test
+    @DisplayName("10. Saved Jobs endpoints enforce CANDIDATE role (401 anon, 403 employer/admin, pass candidate)")
+    void savedJobsEndpoints_enforceCandidateRole() throws Exception {
+        mockMvc.perform(get("/v1/saved-jobs"))
+                .andExpect(status().isUnauthorized());
+
+        UUID employerId = UUID.randomUUID();
+        String employerToken = jwtTokenProvider.generateToken(employerId, "emp@example.com", "employer");
+        when(userRepository.findById(employerId)).thenReturn(Optional.of(
+                User.builder().id(employerId).email("emp@example.com").role("employer").status("active").isVerified(true).build()));
+        mockMvc.perform(get("/v1/saved-jobs").header("Authorization", "Bearer " + employerToken))
+                .andExpect(status().isForbidden());
+
+        UUID adminId = UUID.randomUUID();
+        String adminToken = jwtTokenProvider.generateToken(adminId, "admin@example.com", "admin");
+        when(userRepository.findById(adminId)).thenReturn(Optional.of(
+                User.builder().id(adminId).email("admin@example.com").role("admin").status("active").isVerified(true).build()));
+        mockMvc.perform(get("/v1/saved-jobs").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+
+        UUID candidateId = UUID.randomUUID();
+        String candidateToken = jwtTokenProvider.generateToken(candidateId, "cand@example.com", "candidate");
+        when(userRepository.findById(candidateId)).thenReturn(Optional.of(
+                User.builder().id(candidateId).email("cand@example.com").role("candidate").status("active").isVerified(true).build()));
+        mockMvc.perform(get("/v1/saved-jobs").header("Authorization", "Bearer " + candidateToken))
+                .andExpect(status().isNotFound());
+    }
 }
 

@@ -8,8 +8,15 @@ import Badge from "react-bootstrap/Badge";
 import InputGroup from "react-bootstrap/InputGroup";
 import Spinner from "react-bootstrap/Spinner";
 import Modal from "react-bootstrap/Modal";
+import Alert from "react-bootstrap/Alert";
 import { useToast } from "../../../context/ToastContext";
 import { companyService } from "../../../services";
+import { formatAuthHttpError } from "../../../services/authPolicy";
+import {
+  COMPANY_SIZE_API_OPTIONS,
+  normalizeCompanySizeForApi
+} from "../../../mappers/companyMapper";
+import MatchaSelect from "../../../components/common/MatchaSelect";
 
 const BANNER_PRESETS = [
   {
@@ -29,58 +36,48 @@ const BANNER_PRESETS = [
 export default function CompanyView({ companyData, onCompanyUpdated }) {
   const { showToast } = useToast();
 
-  const [name, setName] = useState(companyData?.name || "FPT Digital Talent");
-  const [industry, setIndustry] = useState(companyData?.industry || "Công nghệ & Sản phẩm số");
-  const [size, setSize] = useState(companyData?.size || "500-1000");
-  const [location, setLocation] = useState(companyData?.location || "TP. Hồ Chí Minh");
-  const [address, setAddress] = useState(
-    companyData?.address || "Tòa nhà FPT Tân Thuận, Đường số 8, KCX Tân Thuận, Quận 7, TP.HCM"
-  );
-  const [website, setWebsite] = useState(companyData?.website || "https://fptsoftware.com");
-  const [email, setEmail] = useState(companyData?.email || "talent@fpt.com");
-  const [phone, setPhone] = useState(companyData?.phone || "028 7300 7373");
-  const [taxCode, setTaxCode] = useState(companyData?.taxCode || "0101248141");
-  const [about, setAbout] = useState(
-    companyData?.about ||
-      "Đội ngũ công nghệ phát triển các sản phẩm số có tác động tích cực đến hàng triệu người dùng. Môi trường làm việc năng động, tôn trọng sáng tạo và khuyến khích học hỏi liên tục."
+  const [name, setName] = useState(companyData?.name || "");
+  const [industry, setIndustry] = useState(companyData?.industry || "");
+  const [size, setSize] = useState(companyData?.size || "50-150");
+  const [location, setLocation] = useState(companyData?.location || "");
+  const [address, setAddress] = useState(companyData?.address || "");
+  const [website, setWebsite] = useState(companyData?.website || "");
+  const [email, setEmail] = useState(companyData?.email || "");
+  const [phone, setPhone] = useState(companyData?.phone || "");
+  const [taxCode, setTaxCode] = useState(companyData?.taxCode || "");
+  const [about, setAbout] = useState(companyData?.about || "");
+
+  const [logoUrl, setLogoUrl] = useState(companyData?.logoUrl || "");
+  const [coverImageUrl, setCoverImageUrl] = useState(
+    companyData?.coverImageUrl || companyData?.coverImage || ""
   );
 
-  const [logoUrl, setLogoUrl] = useState(companyData?.logoUrl || companyData?.logo || "");
-  const [coverImageUrl, setCoverImageUrl] = useState(companyData?.coverImageUrl || companyData?.coverImage || "");
-
-  const [perks, setPerks] = useState(
-    companyData?.perks || [
-      "Làm việc Hybrid linh hoạt (2 ngày remote/tuần)",
-      "Bảo hiểm sức khỏe FPT Care toàn diện cho bản thân & gia đình",
-      "Ngân sách tài trợ học tập & chứng chỉ quốc tế định kỳ",
-      "Thưởng hiệu suất kinh doanh & Lương tháng 13",
-      "Teambuilding hàng quý, du lịch nghỉ dưỡng hàng năm"
-    ]
-  );
+  const [perks, setPerks] = useState(Array.isArray(companyData?.perks) ? companyData.perks : []);
 
   const [newPerk, setNewPerk] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
+  const [saveError, setSaveError] = useState("");
   const [showMediaModal, setShowMediaModal] = useState(false);
   const [tempLogo, setTempLogo] = useState("");
   const [tempCover, setTempCover] = useState("");
 
   useEffect(() => {
-    if (companyData) {
-      if (companyData.name) setName(companyData.name);
-      if (companyData.industry) setIndustry(companyData.industry);
-      if (companyData.size) setSize(companyData.size);
-      if (companyData.location) setLocation(companyData.location);
-      if (companyData.address) setAddress(companyData.address);
-      if (companyData.website) setWebsite(companyData.website);
-      if (companyData.email) setEmail(companyData.email);
-      if (companyData.phone) setPhone(companyData.phone);
-      if (companyData.taxCode) setTaxCode(companyData.taxCode);
-      if (companyData.about) setAbout(companyData.about);
-      if (companyData.perks && companyData.perks.length > 0) setPerks(companyData.perks);
-      if (companyData.logoUrl || companyData.logo) setLogoUrl(companyData.logoUrl || companyData.logo);
-      if (companyData.coverImageUrl || companyData.coverImage) setCoverImageUrl(companyData.coverImageUrl || companyData.coverImage);
-    }
+    if (!companyData) return;
+    setName(companyData.name ?? "");
+    setIndustry(companyData.industry ?? "");
+    setSize(companyData.size || "50-150");
+    setLocation(companyData.location ?? "");
+    setAddress(companyData.address ?? "");
+    setWebsite(companyData.website ?? "");
+    setEmail(companyData.email ?? "");
+    setPhone(companyData.phone ?? "");
+    setTaxCode(companyData.taxCode ?? "");
+    setAbout(companyData.about ?? "");
+    setPerks(Array.isArray(companyData.perks) ? companyData.perks : []);
+    setLogoUrl(companyData.logoUrl ?? "");
+    setCoverImageUrl(companyData.coverImageUrl ?? companyData.coverImage ?? "");
+    setSaveError("");
   }, [companyData]);
 
   const handleOpenMediaModal = () => {
@@ -157,11 +154,12 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
     }
 
     setIsSaving(true);
-    const companyId = companyData?.id || "COMP-01";
+    setSaveError("");
+    const companyId = companyData?.id || "";
     const updated = {
       id: companyId,
       name: name.trim(),
-      shortName: name.trim().split(" ")[0] || "FPT",
+      shortName: name.trim().split(/\s+/)[0] || name.trim().slice(0, 10),
       industry: industry.trim(),
       size,
       location: location.trim(),
@@ -176,7 +174,7 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
       coverImageUrl: coverImageUrl.trim(),
       coverImage: coverImageUrl.trim(),
       perks,
-      verified: companyData?.verified ?? true
+      verified: Boolean(companyData?.verified)
     };
 
     try {
@@ -184,7 +182,9 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
       if (onCompanyUpdated) onCompanyUpdated(result || updated);
       showToast("Đã lưu thông tin hồ sơ doanh nghiệp thành công vào CSDL!");
     } catch (err) {
-      showToast(err.message || "Không thể cập nhật hồ sơ doanh nghiệp.", "danger");
+      const message = formatAuthHttpError(err) || "Không thể cập nhật hồ sơ doanh nghiệp.";
+      setSaveError(message);
+      showToast(message, "danger");
     } finally {
       setIsSaving(false);
     }
@@ -220,10 +220,16 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
         </Button>
       </div>
 
+      {saveError && (
+        <Alert variant="danger" dismissible onClose={() => setSaveError("")} className="mb-3">
+          {saveError}
+        </Alert>
+      )}
+
       <Row className="g-4">
         {/* Left: Edit Form */}
         <Col lg={7}>
-          <Card className="matcha-card border-0 shadow-sm overflow-hidden mb-4">
+          <Card className="matcha-card border-0 shadow-sm mb-4" style={{ overflow: "visible" }}>
             {/* Banner Cover with Avatar */}
             <div
               className="company-banner d-flex align-items-end justify-content-end p-3 position-relative"
@@ -232,6 +238,8 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
                 backgroundImage: coverImageUrl ? `url(${coverImageUrl})` : "linear-gradient(135deg, #10b981 0%, #047857 100%)",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
+                borderTopLeftRadius: "inherit",
+                borderTopRightRadius: "inherit",
                 borderBottom: "1px solid var(--border)"
               }}
             >
@@ -298,14 +306,17 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
                   </Col>
 
                   <Col md={6}>
-                    <Form.Label className="small fw-semibold">Quy mô nhân sự</Form.Label>
-                    <Form.Select value={size} onChange={(e) => setSize(e.target.value)}>
-                      <option value="1-49">Dưới 50 nhân sự (1-49)</option>
-                      <option value="50-150">50 - 150 nhân sự</option>
-                      <option value="150-500">150 - 500 nhân sự</option>
-                      <option value="500-1000">500 - 1.000 nhân sự</option>
-                      <option value="1000+">1.000+ nhân sự</option>
-                    </Form.Select>
+                    <MatchaSelect
+                      id="company-size"
+                      label="Quy mô nhân sự"
+                      icon="bi-people"
+                      size="sm"
+                      inline
+                      placeholder="Chọn quy mô nhân sự"
+                      options={COMPANY_SIZE_API_OPTIONS}
+                      value={normalizeCompanySizeForApi(size) || "50-150"}
+                      onChange={setSize}
+                    />
                   </Col>
 
                   <Col md={6}>
@@ -479,9 +490,15 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
                 <div className="small text-muted text-truncate">
                   {industry} · {location}
                 </div>
-                <Badge bg="success" className="bg-opacity-10 text-success border mt-1">
-                  <i className="bi bi-patch-check-fill me-1"></i>Doanh nghiệp đã xác minh
-                </Badge>
+                {companyData?.verified ? (
+                  <Badge bg="success" className="bg-opacity-10 text-success border mt-1">
+                    <i className="bi bi-patch-check-fill me-1"></i>Doanh nghiệp đã xác minh
+                  </Badge>
+                ) : (
+                  <Badge bg="secondary" className="bg-opacity-10 text-secondary border mt-1">
+                    Chưa xác minh
+                  </Badge>
+                )}
               </div>
             </div>
           </Card>

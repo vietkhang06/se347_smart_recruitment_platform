@@ -1,0 +1,106 @@
+{
+  "applicationId": "04293a21-a34b-4c33-81fb-d2dd5d76b0b9",
+  "jobId": "3fb373bc-306c-463e-9a13-fe7a0ccf8ec8",
+  "cvVersionId": "9470ac8f-50dd-4b06-917d-6e14e3a4fcda",
+  "status": "COMPLETED",
+  "overallScore": 20,
+  "skillsScore": 0,
+  "experienceScore": 0,
+  "criteriaScores": {
+    "skills": 0,
+    "experience": 0
+  },
+  "matchedSkills": [],
+  "missingSkills": [
+    "AWS",
+    "Docker",
+    "Java",
+    "Kubernetes",
+    "PostgreSQL",
+    "Spring Boot"
+  ],
+  "breakdown": {
+    "provider": "deterministic",
+    "rule_score": 0,
+    "rule_weight": 0.6,
+    "algorithm_id": "hybrid-rule-semantic-v1",
+    "cv_embedding": {
+      "model": "deterministic-sha256-1536d-v1",
+      "source": "deterministic_sha256",
+      "provider": "deterministic",
+      "dimension": 1536,
+      "vector_space": "deterministic-sha256-1536d-v1",
+      "fallback_used": false
+    },
+    "scoring_mode": "hybrid",
+    "fallback_used": false,
+    "job_embedding": {
+      "model": "deterministic-sha256-1536d-v1",
+      "source": "deterministic_sha256",
+      "provider": "deterministic",
+      "dimension": 1536,
+      "vector_space": "deterministic-sha256-1536d-v1",
+      "fallback_used": false
+    },
+    "matchedSkills": [],
+    "missingSkills": [
+      "AWS",
+      "Docker",
+      "Java",
+      "Kubernetes",
+      "PostgreSQL",
+      "Spring Boot"
+    ],
+    "config_version": "v1.0-hybrid-60-40",
+    "missing_skills": [
+      "AWS",
+      "Docker",
+      "Java",
+      "Kubernetes",
+      "PostgreSQL",
+      "Spring Boot"
+    ],
+    "requiredSkills": [
+      "AWS",
+      "Docker",
+      "Java",
+      "Kubernetes",
+      "PostgreSQL",
+      "Spring Boot"
+    ],
+    "scoring_source": "deterministic_rule_engine",
+    "semantic_score": 49,
+    "cosine_distance": 1.0206,
+    "embedding_model": "deterministic-sha256-1536d-v1",
+    "required_skills": [
+      "AWS",
+      "Docker",
+      "Java",
+      "Kubernetes",
+      "PostgreSQL",
+      "Spring Boot"
+    ],
+    "semantic_source": "deterministic_sha256_synthetic",
+    "semantic_weight": 0.4,
+    "embedding_source": "deterministic_sha256",
+    "experience_gated": true,
+    "review_threshold": 50,
+    "algorithm_version": "baseline-rule-v1.0.0",
+    "embedding_provider": "deterministic",
+    "semantic_similarity": 49.0,
+    "shortlist_threshold": 70,
+    "embedding_compatible": true,
+    "embedding_fallback_used": false,
+    "required_skills_matched": [],
+    "required_experience_years": 4,
+    "candidate_experience_years": 3
+  },
+  "explanation": "Candidate matches 0 of 6 required skill(s). Experience credit (3 of 4 year(s)) is gated to 0% because no required technical skills were verified. Missing skills: AWS, Docker, Java, Kubernetes, PostgreSQL, Spring Boot. (Hybrid: rule 0% [60% wt], semantic 49% [40% wt] -> overall 20%)",
+  "processingJobId": null,
+  "evaluatedAt": "2026-12-04T12:12:15.747253Z",
+  "message": "Matching result is complete.",
+  "retryable": false,
+  "retryAfter": null,
+  "attemptCount": null,
+  "maxAttempts": null
+}

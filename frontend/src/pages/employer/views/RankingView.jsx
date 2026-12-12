@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { IS_API } from "../../../services/dataMode";
 import Card from "react-bootstrap/Card";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
@@ -9,8 +10,11 @@ import Spinner from "react-bootstrap/Spinner";
 import Alert from "react-bootstrap/Alert";
 import ProgressBar from "react-bootstrap/ProgressBar";
 import { applicationService } from "../../../services";
+import { formatAuthHttpError } from "../../../services/authPolicy";
 import { formatNumber, formatPercent } from "../../../utils/formatUtils";
+import { getMatchingProvenance } from "../../../utils/matchingProvenance";
 import { useToast } from "../../../context/ToastContext";
+import MatchaSelect from "../../../components/common/MatchaSelect";
 
 export function exportRankingCSV(items, jobTitle = "vi-tri") {
   const cell = (val) => {
@@ -89,7 +93,8 @@ export default function RankingView({
   jobs = [],
   candidates = [],
   onOpenCandidate,
-  onInviteCandidate
+  onInviteCandidate,
+  refreshTrigger = 0
 }) {
   const { showToast } = useToast();
   const [selectedJobId, setSelectedJobId] = useState(() => pickDefaultRankingJobId(jobs));
@@ -99,6 +104,8 @@ export default function RankingView({
   const [stageFilter, setStageFilter] = useState("all");
   const [minScoreFilter, setMinScoreFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const rankingSeqRef = useRef(0);
+  const rankingAbortRef = useRef(null);
 
   // Sync selectedJobId khi danh sách jobs thay đổi
   useEffect(() => {
@@ -108,20 +115,29 @@ export default function RankingView({
   }, [jobs, selectedJobId]);
 
   const loadRanking = useCallback(async (jobId) => {
+    rankingAbortRef.current?.abort();
+    const controller = new AbortController();
+    rankingAbortRef.current = controller;
+    const seq = ++rankingSeqRef.current;
     if (!jobId) {
       setRankingList([]);
+      setLoading(false);
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      const data = await applicationService.getJobRanking(jobId);
+      const data = IS_API
+        ? await applicationService.getJobRanking(jobId, { signal: controller.signal })
+        : await applicationService.getJobRanking(jobId);
+      if (seq !== rankingSeqRef.current || controller.signal.aborted) return;
       setRankingList(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err?.message || "Không thể tải bảng xếp hạng AI cho vị trí này.");
+      if (seq !== rankingSeqRef.current || controller.signal.aborted) return;
+      setError(formatAuthHttpError(err) || "Không thể tải bảng xếp hạng AI cho vị trí này.");
       setRankingList([]);
     } finally {
-      setLoading(false);
+      if (seq === rankingSeqRef.current) setLoading(false);
     }
   }, []);
 
@@ -129,7 +145,11 @@ export default function RankingView({
     if (selectedJobId) {
       loadRanking(selectedJobId);
     }
-  }, [selectedJobId, loadRanking]);
+    return () => {
+      rankingAbortRef.current?.abort();
+      rankingSeqRef.current += 1;
+    };
+  }, [selectedJobId, refreshTrigger, loadRanking]);
 
   const currentJob = jobs.find((j) => String(j.id) === String(selectedJobId));
 
@@ -151,23 +171,46 @@ export default function RankingView({
     return matchName && matchStage && matchMinScore;
   });
 
+  const findMatchingCandidate = (rankingItem) => {
+    if (rankingItem.applicationId) {
+      return candidates.find(
+        (c) =>
+          String(c.applicationId) === String(rankingItem.applicationId) ||
+          String(c.id) === String(rankingItem.applicationId)
+      );
+    }
+    if (!rankingItem.candidateId || !selectedJobId) return undefined;
+    const matches = candidates.filter(
+      (c) =>
+        String(c.candidateId) === String(rankingItem.candidateId) &&
+        String(c.jobId || c.appliedJobId || "") === String(selectedJobId)
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+  };
+
   const handleOpenCandidateModal = (rankingItem) => {
     if (!onOpenCandidate) return;
-    const fullCandidate = candidates.find(
-      (c) =>
-        String(c.id) === String(rankingItem.candidateId) ||
-        String(c.applicationId) === String(rankingItem.applicationId) ||
-        String(c.id) === String(rankingItem.applicationId)
-    );
+    const fullCandidate = findMatchingCandidate(rankingItem);
+    if (!rankingItem.applicationId && !fullCandidate) {
+      showToast("Không xác định được đúng hồ sơ ứng tuyển cho vị trí này.", "danger");
+      return;
+    }
     onOpenCandidate(
       fullCandidate || {
-        id: rankingItem.applicationId || rankingItem.candidateId,
+        id: rankingItem.applicationId,
+        applicationId: rankingItem.applicationId,
+        candidateId: rankingItem.candidateId || "",
         candidateName: rankingItem.candidateName,
         name: rankingItem.candidateName,
         stage: rankingItem.stage,
+        appliedJobId: selectedJobId,
+        jobId: selectedJobId,
         appliedJobTitle: currentJob?.title || "Vị trí tuyển dụng",
         matchScore: rankingItem.overallScore,
         match: rankingItem.overallScore,
+        skillsScore: rankingItem.skillsScore,
+        experienceScore: rankingItem.experienceScore,
+        matchRationale: rankingItem.rationale,
         skills: []
       }
     );
@@ -175,20 +218,23 @@ export default function RankingView({
 
   const handleInviteCandidateAction = (rankingItem) => {
     if (!onInviteCandidate) return;
-    const fullCandidate = candidates.find(
-      (c) =>
-        String(c.id) === String(rankingItem.candidateId) ||
-        String(c.applicationId) === String(rankingItem.applicationId) ||
-        String(c.id) === String(rankingItem.applicationId)
-    );
+    const fullCandidate = findMatchingCandidate(rankingItem);
+    if (!rankingItem.applicationId && !fullCandidate) {
+      showToast("Không xác định được đúng hồ sơ ứng tuyển cho vị trí này.", "danger");
+      return;
+    }
     onInviteCandidate(
       fullCandidate || {
-        id: rankingItem.applicationId || rankingItem.candidateId,
+        id: rankingItem.applicationId,
+        applicationId: rankingItem.applicationId,
+        candidateId: rankingItem.candidateId || "",
         candidateName: rankingItem.candidateName,
         name: rankingItem.candidateName,
         stage: rankingItem.stage,
+        appliedJobId: selectedJobId,
+        jobId: selectedJobId,
         appliedJobTitle: currentJob?.title || "Vị trí tuyển dụng",
-        email: "ungvien@example.com"
+        email: ""
       }
     );
   };
@@ -244,75 +290,82 @@ export default function RankingView({
       </div>
 
       {/* Control Strip: Chọn Job và Bộ lọc */}
-      <Card className="matcha-card p-3 border-0 shadow-sm mb-4">
-        <Row className="g-2 align-items-center">
+      <Card className="matcha-card p-3 border-0 shadow-sm mb-4" style={{ overflow: "visible" }}>
+        <Row className="g-3 align-items-end">
           {/* Chọn Job */}
           <Col xs={12} md={4} lg={4}>
-            <Form.Group>
-              <Form.Label className="small text-muted fw-semibold mb-1">Vị trí tuyển dụng cần xếp hạng:</Form.Label>
-              <Form.Select
-                size="sm"
-                value={selectedJobId}
-                onChange={(e) => setSelectedJobId(e.target.value)}
-                disabled={loading || jobs.length === 0}
-              >
-                {jobs.length === 0 && <option value="">Không có tin tuyển dụng nào</option>}
-                {jobs.map((job) => (
-                  <option key={job.id} value={job.id}>
-                    {job.title} ({job.department || "Toàn công ty"})
-                  </option>
-                ))}
-              </Form.Select>
-            </Form.Group>
+            <MatchaSelect
+              id="ranking-job-select"
+              label="Vị trí tuyển dụng cần xếp hạng"
+              icon="bi-briefcase"
+              size="sm"
+              inline
+              placeholder="Không có tin tuyển dụng nào"
+              value={selectedJobId}
+              onChange={setSelectedJobId}
+              disabled={jobs.length === 0}
+              options={jobs.map((job) => ({
+                value: String(job.id),
+                label: `${job.title} (${job.department || "Toàn công ty"})`
+              }))}
+            />
           </Col>
 
           {/* Tìm kiếm nhanh */}
           <Col xs={12} sm={6} md={3} lg={3}>
             <Form.Group>
-              <Form.Label className="small text-muted fw-semibold mb-1">Tìm ứng viên:</Form.Label>
+              <Form.Label className="fw-semibold mb-1" style={{ fontSize: "13px" }}>
+                Tìm ứng viên
+              </Form.Label>
               <Form.Control
-                size="sm"
                 placeholder="Tên ứng viên hoặc từ khóa..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                style={{ height: "42px", borderRadius: "10px", fontSize: "13.5px" }}
               />
             </Form.Group>
           </Col>
 
           {/* Lọc theo Giai đoạn */}
           <Col xs={6} sm={3} md={2} lg={2}>
-            <Form.Group>
-              <Form.Label className="small text-muted fw-semibold mb-1">Giai đoạn:</Form.Label>
-              <Form.Select
-                size="sm"
-                value={stageFilter}
-                onChange={(e) => setStageFilter(e.target.value)}
-              >
-                <option value="all">Tất cả giai đoạn</option>
-                <option value="Mới">Mới</option>
-                <option value="Sàng lọc">Sàng lọc</option>
-                <option value="Bài kiểm tra">Bài kiểm tra</option>
-                <option value="Phỏng vấn">Phỏng vấn</option>
-                <option value="Đề nghị">Đề nghị</option>
-              </Form.Select>
-            </Form.Group>
+            <MatchaSelect
+              id="ranking-stage-filter"
+              label="Giai đoạn"
+              icon="bi-funnel"
+              size="sm"
+              inline
+              highlightActive
+              value={stageFilter}
+              onChange={setStageFilter}
+              options={[
+                { value: "all", label: "Tất cả giai đoạn" },
+                { value: "Mới", label: "Mới" },
+                { value: "Sàng lọc", label: "Sàng lọc" },
+                { value: "Bài kiểm tra", label: "Bài kiểm tra" },
+                { value: "Phỏng vấn", label: "Phỏng vấn" },
+                { value: "Đề nghị", label: "Đề nghị" }
+              ]}
+            />
           </Col>
 
           {/* Lọc theo Mức điểm AI */}
           <Col xs={6} sm={3} md={3} lg={3}>
-            <Form.Group>
-              <Form.Label className="small text-muted fw-semibold mb-1">Mức điểm phù hợp:</Form.Label>
-              <Form.Select
-                size="sm"
-                value={minScoreFilter}
-                onChange={(e) => setMinScoreFilter(e.target.value)}
-              >
-                <option value="all">Tất cả mức điểm</option>
-                <option value="85">Từ 85% (Rất phù hợp)</option>
-                <option value="70">Từ 70% (Phù hợp)</option>
-                <option value="50">Từ 50% (Cân nhắc)</option>
-              </Form.Select>
-            </Form.Group>
+            <MatchaSelect
+              id="ranking-score-filter"
+              label="Mức điểm phù hợp"
+              icon="bi-stars"
+              size="sm"
+              inline
+              highlightActive
+              value={minScoreFilter}
+              onChange={setMinScoreFilter}
+              options={[
+                { value: "all", label: "Tất cả mức điểm" },
+                { value: "85", label: "Từ 85% (Rất phù hợp)" },
+                { value: "70", label: "Từ 70% (Phù hợp)" },
+                { value: "50", label: "Từ 50% (Cân nhắc)" }
+              ]}
+            />
           </Col>
         </Row>
       </Card>
@@ -376,6 +429,7 @@ export default function RankingView({
             <Row className="g-3 mb-4">
               {filteredRankings.slice(0, 3).map((item) => {
                 const medal = getMedalBadge(item.ranking);
+                const podiumProvenance = getMatchingProvenance(item);
                 return (
                   <Col md={4} key={item.applicationId || item.candidateId}>
                     <Card className="matcha-card p-3 border-0 shadow-sm h-100 position-relative overflow-hidden">
@@ -384,7 +438,7 @@ export default function RankingView({
                           <i className={`bi ${medal.icon} me-1`} />
                           {medal.label}
                         </span>
-                        <div className="fs-4 fw-bold text-success">{formatPercent(item.overallScore)}</div>
+                        <div className="fs-4 fw-bold text-success">{formatPercent(item.overallScore, 1, "—")}</div>
                       </div>
 
                       <div className="d-flex align-items-center gap-2 mb-2">
@@ -396,9 +450,17 @@ export default function RankingView({
                         </div>
                         <div className="overflow-hidden">
                           <strong className="d-block text-truncate small">{item.candidateName}</strong>
-                          <span className="badge bg-secondary bg-opacity-10 text-body" style={{ fontSize: "11px" }}>
-                            {item.stage}
-                          </span>
+                          <div className="d-flex flex-wrap gap-1 mt-1">
+                            <span className="badge bg-secondary bg-opacity-10 text-body" style={{ fontSize: "11px" }}>
+                              {item.stage}
+                            </span>
+                            {podiumProvenance.scoringLabel && <Badge bg={podiumProvenance.scoringBadgeVariant} text="dark" className="text-wrap text-break text-start" style={{ fontSize: "10px" }}>{podiumProvenance.scoringLabel}</Badge>}
+                            {podiumProvenance.sourceLabel && (
+                              <Badge bg={podiumProvenance.badgeVariant} text={podiumProvenance.badgeVariant === "secondary" ? undefined : "dark"} className="text-wrap text-break text-start" style={{ fontSize: "10px" }}>
+                                {podiumProvenance.sourceLabel}
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -408,7 +470,7 @@ export default function RankingView({
 
                       <div className="d-flex justify-content-between align-items-center pt-2 border-top mt-auto">
                         <span className="small text-muted" style={{ fontSize: "11px" }}>
-                          Kỹ năng: <strong>{formatPercent(item.skillsScore)}</strong>
+                          Kỹ năng: <strong>{formatPercent(item.skillsScore, 1, "—")}</strong>
                         </span>
                         <Button
                           variant="link"
@@ -438,7 +500,14 @@ export default function RankingView({
             <div className="d-flex flex-column gap-3">
               {filteredRankings.map((item) => {
                 const medal = getMedalBadge(item.ranking);
-                const scoreVariant = item.overallScore >= 85 ? "success" : item.overallScore >= 70 ? "info" : "warning";
+                const scoreVariant = item.overallScore == null
+                  ? "secondary"
+                  : item.overallScore >= 85
+                  ? "success"
+                  : item.overallScore >= 70
+                  ? "info"
+                  : "warning";
+                const provenance = getMatchingProvenance(item);
 
                 return (
                   <div
@@ -456,7 +525,15 @@ export default function RankingView({
                         </div>
                         <div className="overflow-hidden">
                           <h6 className="fw-bold mb-0 text-truncate">{item.candidateName}</h6>
-                          <span className="badge bg-secondary bg-opacity-25 text-body small mt-1">{item.stage}</span>
+                          <div className="d-flex flex-wrap gap-1 mt-1">
+                            <span className="badge bg-secondary bg-opacity-25 text-body small">{item.stage}</span>
+                            {provenance.scoringLabel && <Badge bg={provenance.scoringBadgeVariant} text="dark" className="text-wrap text-break text-start" style={{ fontSize: "10px" }}>{provenance.scoringLabel}</Badge>}
+                            {provenance.sourceLabel && (
+                              <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} className="text-wrap text-break text-start" style={{ fontSize: "10px" }}>
+                                {provenance.sourceLabel}
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </Col>
 
@@ -464,17 +541,17 @@ export default function RankingView({
                       <Col xs={12} sm={5} md={4}>
                         <div className="d-flex justify-content-between align-items-center mb-1">
                           <span className="small text-muted">Độ phù hợp tổng thể:</span>
-                          <span className="small fw-bold text-success">{formatPercent(item.overallScore)}</span>
+                          <span className="small fw-bold text-success">{formatPercent(item.overallScore, 1, "—")}</span>
                         </div>
                         <ProgressBar
-                          now={item.overallScore}
+                          now={item.overallScore ?? 0}
                           variant={scoreVariant}
                           style={{ height: "6px" }}
                           className="mb-2"
                         />
                         <div className="d-flex justify-content-between text-muted" style={{ fontSize: "11px" }}>
-                          <span>Kỹ năng: <strong className="text-body">{formatPercent(item.skillsScore)}</strong></span>
-                          <span>Kinh nghiệm: <strong className="text-body">{formatPercent(item.experienceScore)}</strong></span>
+                          <span>Kỹ năng: <strong className="text-body">{formatPercent(item.skillsScore, 1, "—")}</strong></span>
+                          <span>Kinh nghiệm: <strong className="text-body">{formatPercent(item.experienceScore, 1, "—")}</strong></span>
                         </div>
                       </Col>
 

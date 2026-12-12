@@ -1,0 +1,287 @@
+/* ==========================================================================
+   MATCHAJOB JOBS FILTER SIDEBAR & SORT TOOLBAR
+   Đồng bộ hoàn toàn với MatchaJob Design System (MatchaSelect, Inter, #128052)
+   ========================================================================== */
+
+.jobs-filter-card {
+  --jf-primary: #128052;
+  --jf-primary-hover: #0e6b44;
+  --jf-primary-light: #e8f4ed;
+  --jf-primary-ring: rgba(18, 128, 82, 0.16);
+  --jf-surface: #ffffff;
+  --jf-surface-subtle: #f3f6f4;
+  --jf-text: #26352e;
+  --jf-text-secondary: #64746c;
+  --jf-border: #dce3df;
+  --jf-border-hover: #b8c7bf;
+
+  background-color: var(--jf-surface);
+  border: 1px solid var(--jf-border);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 8px 24px rgba(38, 53, 46, 0.05);
+  overflow: visible;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body.dark .jobs-filter-card,
+[data-bs-theme="dark"] .jobs-filter-card {
+  --jf-primary: #2ea873;
+  --jf-primary-hover: #3bc085;
+  --jf-primary-light: rgba(18, 128, 82, 0.2);
+  --jf-primary-ring: rgba(63, 185, 120, 0.24);
+  --jf-surface: #141c18;
+  --jf-surface-subtle: #1a241f;
+  --jf-text: #ecf2ef;
+  --jf-text-secondary: #98a9a0;
+  --jf-border: #28362f;
+  --jf-border-hover: #3a4f44;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+
+.jobs-filter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 13px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid var(--jf-border);
+}
+
+.jobs-filter-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.jobs-filter-title-icon {
+  color: var(--jf-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.jobs-filter-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--jf-text);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.jobs-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background-color: var(--jf-primary);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.jobs-filter-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--jf-border);
+  background-color: var(--jf-surface-subtle);
+  color: var(--jf-text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.jobs-filter-reset-btn > i {
+  font-size: 13px;
+  transition: transform 0.22s ease;
+}
+
+.jobs-filter-reset-btn.is-active {
+  border-color: rgba(18, 128, 82, 0.3);
+  background-color: var(--jf-primary-light);
+  color: var(--jf-primary);
+}
+
+.jobs-filter-reset-btn:hover {
+  border-color: var(--jf-primary);
+  background-color: var(--jf-primary-light);
+  color: var(--jf-primary);
+}
+
+.jobs-filter-reset-btn:hover > i {
+  transform: rotate(-35deg);
+}
+
+.jobs-filter-reset-btn:focus-visible {
+  outline: none;
+  border-color: var(--jf-primary);
+  box-shadow: 0 0 0 3px var(--jf-primary-ring);
+}
+
+.jobs-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.jobs-filter-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--jf-text);
+  line-height: 1.4;
+}
+
+.jobs-filter-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.jobs-filter-input-icon {
+  position: absolute;
+  left: 13px;
+  z-index: 1;
+  color: var(--jf-text-secondary);
+  font-size: 14.5px;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+  transition: color 0.18s ease;
+}
+
+.jobs-filter-input-wrap:focus-within .jobs-filter-input-icon {
+  color: var(--jf-primary);
+}
+
+.jobs-filter-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 34px 0 39px;
+  border: 1px solid var(--jf-border);
+  border-radius: 10px;
+  background-color: var(--jf-surface);
+  color: var(--jf-text);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.jobs-filter-input::placeholder {
+  color: var(--jf-text-secondary);
+  opacity: 0.78;
+}
+
+.jobs-filter-input:hover:not(:focus) {
+  border-color: var(--jf-border-hover);
+}
+
+.jobs-filter-input:focus {
+  border-color: var(--jf-primary);
+  box-shadow: 0 0 0 3px var(--jf-primary-ring);
+}
+
+.jobs-filter-clear-btn {
+  position: absolute;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--jf-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.jobs-filter-clear-btn:hover {
+  background-color: var(--jf-surface-subtle);
+  color: var(--jf-text);
+}
+
+.jobs-filter-card .mj-select-field:last-child {
+  margin-bottom: 0;
+}
+
+.jobs-filter-category-err {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -6px 0 14px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: rgba(220, 69, 69, 0.08);
+  color: #c82e2e;
+  font-size: 12.5px;
+}
+
+.jobs-filter-retry-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Sort toolbar above job results */
+.jobs-results-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.jobs-results-count {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--jf-text-secondary, #64746c);
+}
+
+.jobs-sort-control {
+  min-width: 210px;
+}
+
+@media (max-width: 575.98px) {
+  .jobs-sort-control {
+    width: 100%;
+    min-width: 0;
+  }
+}

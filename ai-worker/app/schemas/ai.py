@@ -71,6 +71,10 @@ class EmbeddingsResponse(BaseModel):
     embeddings: List[List[float]]
     dimension: int = 1536
     model: str
+    source: Optional[str] = None
+    provider: Optional[str] = None
+    fallback_used: Optional[bool] = None
+    vector_space: Optional[str] = None
 
 
 class MatchScoreRequest(BaseModel):
@@ -98,3 +102,42 @@ class MatchScoreResponse(BaseModel):
             if key in value and (not isinstance(value[key], list) or any(not isinstance(item, str) or not item.strip() for item in value[key])):
                 raise ValueError(f"{key} must be an array of nonempty strings")
         return value
+
+
+class RankCandidateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    candidate_id: StrictStr = Field(..., min_length=1)
+    cv_text: StrictStr = Field(..., min_length=1)
+    candidate_skills: Optional[List[StrictStr]] = Field(default_factory=list)
+
+
+class MatchRankRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    job_id: Optional[str] = None
+    job_title: StrictStr = Field(..., min_length=1)
+    job_description: Optional[str] = ""
+    job_requirements: Optional[str] = ""
+    candidates: List[RankCandidateInput] = Field(..., min_length=1, max_length=100)
+
+
+class RankedCandidateResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rank: StrictInt = Field(..., ge=1)
+    candidate_id: StrictStr
+    overall_score: StrictInt = Field(..., ge=0, le=100)
+    skills_score: Optional[StrictInt] = Field(None, ge=0, le=100)
+    experience_score: Optional[StrictInt] = Field(None, ge=0, le=100)
+    breakdown: Dict[str, Any] = Field(default_factory=dict)
+    rationale: Optional[StrictStr] = None
+
+
+class MatchRankResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    job_id: Optional[str] = None
+    job_title: StrictStr
+    total_candidates: StrictInt = Field(..., ge=1)
+    provider: StrictStr
+    scoring_source: StrictStr
+    fallback_used: bool
+    algorithm_version: StrictStr
+    ranked_candidates: List[RankedCandidateResult]

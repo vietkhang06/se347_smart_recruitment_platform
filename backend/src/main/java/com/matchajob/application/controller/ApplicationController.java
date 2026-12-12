@@ -161,10 +161,14 @@ public class ApplicationController {
             @PathVariable UUID jobId,
             Authentication authentication,
             @RequestParam(value = "stage", required = false) String stage,
-            @RequestParam(value = "minScore", required = false) Integer minScore) {
+            @RequestParam(value = "minScore", required = false) Integer minScore,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "size", required = false) Integer size) {
 
         UUID userId = authentication != null ? SecurityUtils.extractUserId(authentication) : null;
-        ApplicationRankingResponse ranking = applicationService.getJobRankings(jobId, userId, stage, minScore);
+        ApplicationRankingResponse ranking = (page == null && size == null)
+                ? applicationService.getJobRankings(jobId, userId, stage, minScore)
+                : applicationService.getJobRankings(jobId, userId, stage, minScore, page, size);
         return ResponseEntity.ok(ranking);
     }
 

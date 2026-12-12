@@ -994,7 +994,7 @@ export const mockStore = {
           "30 hồ sơ/tháng",
           "1 thành viên"
         ],
-        current: false,
+        current: true,
         quota: 2
       },
       {
@@ -1008,7 +1008,7 @@ export const mockStore = {
           "5 thành viên",
           "Báo cáo nâng cao"
         ],
-        current: true,
+        current: false,
         quota: 15
       },
       {

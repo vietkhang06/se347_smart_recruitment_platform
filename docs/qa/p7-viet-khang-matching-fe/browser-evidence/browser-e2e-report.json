@@ -1,0 +1,235 @@
+{
+  "frontendUrl": "http://localhost:15174",
+  "apiBase": "http://127.0.0.1:18083/api",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "apiCalls": [
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:18083/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/users/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/users/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/jobs?page=0&size=8",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/users/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/users/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/applications?page=0&size=10",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/applications/7e3ae68f-9c0a-4e49-9f5f-f37ad9738551",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/applications/7e3ae68f-9c0a-4e49-9f5f-f37ad9738551/history",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/applications/7e3ae68f-9c0a-4e49-9f5f-f37ad9738551/match",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/applications/dec728a5-a038-40af-9a72-0b4630502aa1",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/applications/dec728a5-a038-40af-9a72-0b4630502aa1/history",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/applications/dec728a5-a038-40af-9a72-0b4630502aa1/match",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:18083/api/v1/auth/login",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/users/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/users/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/interviews?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/companies/9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/interviews?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/employer/applications?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/companies/9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/employer/jobs?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf&page=0&size=50",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/employer/applications?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/employer/jobs?companyId=9c815c6d-a022-42e9-91c0-9b14a8e2b6bf&page=0&size=50",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/categories",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/skills",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/categories",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/skills",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/jobs/09da2307-0a59-4633-917c-105e7b8f2dd9/applications/ranking",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/jobs/f5579f1b-eaf4-471f-a0ac-60230f1623db/applications/ranking",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/applications/7e3ae68f-9c0a-4e49-9f5f-f37ad9738551/history",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:18083/api/v1/applications/7e3ae68f-9c0a-4e49-9f5f-f37ad9738551/match",
+      "status": 200
+    }
+  ],
+  "checks": [
+    {
+      "check": "candidate_app1_docx",
+      "applicationId": "7e3ae68f-9c0a-4e49-9f5f-f37ad9738551",
+      "hasScore80": true,
+      "provenanceText": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)\nChấm điểm: deterministic_rule_engine\nProvider: deterministic\nbaseline-rule-v1.0.0"
+    },
+    {
+      "check": "viewport_candidate_app1_1366x900",
+      "scrollWidth": 1366,
+      "innerWidth": 1366,
+      "overflow": false
+    },
+    {
+      "check": "viewport_candidate_app1_390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflow": false
+    },
+    {
+      "check": "candidate_app2_switch",
+      "applicationId": "dec728a5-a038-40af-9a72-0b4630502aa1",
+      "hasScore62": true,
+      "detailHas80": false
+    },
+    {
+      "check": "recruiter_ranking_order",
+      "jobId": "f5579f1b-eaf4-471f-a0ac-60230f1623db",
+      "has80": true,
+      "has51": true,
+      "ordered80Before51": true
+    },
+    {
+      "check": "viewport_recruiter_ranking_1366x900",
+      "scrollWidth": 1366,
+      "innerWidth": 1366,
+      "overflow": false
+    },
+    {
+      "check": "viewport_recruiter_ranking_768x1024",
+      "scrollWidth": 768,
+      "innerWidth": 768,
+      "overflow": false
+    },
+    {
+      "check": "viewport_recruiter_ranking_390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "overflow": false
+    },
+    {
+      "check": "recruiter_detail_modal",
+      "hasScoreInModal": true,
+      "modalProvenance": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)\nChấm điểm: deterministic_rule_engine\nProvider: deterministic\nbaseline-rule-v1.0.0",
+      "redundantRefetchesOnModalOpen": 0
+    }
+  ],
+  "screenshots": [
+    "docs\\qa\\p7-viet-khang-matching-fe\\browser-evidence\\candidate-app1-1366.png",
+    "docs\\qa\\p7-viet-khang-matching-fe\\browser-evidence\\candidate-app1-390.png",
+    "docs\\qa\\p7-viet-khang-matching-fe\\browser-evidence\\candidate-app2-1366.png",
+    "docs\\qa\\p7-viet-khang-matching-fe\\browser-evidence\\recruiter-ranking-1366.png",
+    "docs\\qa\\p7-viet-khang-matching-fe\\browser-evidence\\recruiter-ranking-768.png",
+    "docs\\qa\\p7-viet-khang-matching-fe\\browser-evidence\\recruiter-ranking-390.png",
+    "docs\\qa\\p7-viet-khang-matching-fe\\browser-evidence\\recruiter-modal-390.png",
+    "docs\\qa\\p7-viet-khang-matching-fe\\browser-evidence\\recruiter-modal-1366.png"
+  ]
+}

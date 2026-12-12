@@ -1,0 +1,487 @@
+/* ==========================================================================
+   IN-APP EMPLOYER FIRST-TIME COMPANY SETUP (Cổng Nhà tuyển dụng)
+   Thiết kế hòa hợp trực tiếp với giao diện bên trong ứng dụng (Employer Portal)
+   thay vì layout Auth 2-panel bên ngoài. Hỗ trợ đầy đủ Light & Dark Mode.
+   ========================================================================== */
+
+.emp-setup-page {
+  --es-primary: #128052;
+  --es-primary-hover: #0e6b44;
+  --es-primary-light: #e8f4ed;
+  --es-primary-ring: rgba(18, 128, 82, 0.16);
+  --es-surface: #ffffff;
+  --es-surface-subtle: #f5f8f6;
+  --es-text: #26352e;
+  --es-text-secondary: #64746c;
+  --es-border: #dce3df;
+  --es-border-hover: #b8c7bf;
+  --es-error: #dc4545;
+  --es-error-text: #c82e2e;
+  --es-error-soft: #fef2f2;
+  --es-error-ring: rgba(220, 69, 69, 0.14);
+
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--es-text);
+}
+
+body.dark .emp-setup-page,
+[data-bs-theme="dark"] .emp-setup-page {
+  --es-primary: #2ea873;
+  --es-primary-hover: #36bc82;
+  --es-primary-light: rgba(18, 128, 82, 0.2);
+  --es-primary-ring: rgba(63, 185, 120, 0.24);
+  --es-surface: #141c18;
+  --es-surface-subtle: #1a241f;
+  --es-text: #ecf2ef;
+  --es-text-secondary: #98a9a0;
+  --es-border: #28362f;
+  --es-border-hover: #3a4f44;
+  --es-error: #f06565;
+  --es-error-text: #f87171;
+  --es-error-soft: rgba(220, 69, 69, 0.14);
+}
+
+.emp-setup-page-header {
+  margin-bottom: 24px;
+}
+
+.emp-setup-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background-color: var(--es-primary-light);
+  border: 1px solid rgba(18, 128, 82, 0.2);
+  color: var(--es-primary);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.emp-setup-heading {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--es-text);
+}
+
+.emp-setup-desc {
+  margin: 0;
+  max-width: 720px;
+  font-size: 14px;
+  line-height: 1.58;
+  color: var(--es-text-secondary);
+}
+
+/* Form Card (Left — 8 cols) */
+.emp-setup-card {
+  background-color: var(--es-surface);
+  border: 1px solid var(--es-border);
+  border-radius: 16px;
+  padding: 28px;
+  box-shadow: 0 6px 20px rgba(38, 53, 46, 0.05);
+  overflow: visible;
+}
+
+body.dark .emp-setup-card,
+[data-bs-theme="dark"] .emp-setup-card {
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34);
+}
+
+.emp-setup-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: var(--es-error-soft);
+  border: 1px solid rgba(220, 69, 69, 0.28);
+  color: var(--es-error-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.emp-setup-alert > i {
+  font-size: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.emp-setup-section {
+  padding-top: 20px;
+  margin-top: 8px;
+  border-top: 1px solid var(--es-border);
+}
+
+.emp-setup-section:first-of-type {
+  padding-top: 0;
+  margin-top: 0;
+  border-top: none;
+}
+
+.emp-setup-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.emp-setup-section-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background-color: var(--es-primary-light);
+  color: var(--es-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.emp-setup-section-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--es-text);
+}
+
+.emp-setup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.emp-setup-full {
+  grid-column: 1 / -1;
+}
+
+.emp-setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.emp-setup-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--es-text);
+  line-height: 1.4;
+}
+
+.emp-setup-required {
+  color: var(--es-error);
+  margin-left: 2px;
+}
+
+.emp-setup-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.emp-setup-input-icon {
+  position: absolute;
+  left: 13px;
+  z-index: 1;
+  color: var(--es-text-secondary);
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+  transition: color 0.18s ease;
+}
+
+.emp-setup-input-wrap:focus-within .emp-setup-input-icon {
+  color: var(--es-primary);
+}
+
+.emp-setup-input-wrap:has(.emp-setup-input.is-error) .emp-setup-input-icon {
+  color: var(--es-error);
+}
+
+.emp-setup-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px 0 40px;
+  border: 1px solid var(--es-border);
+  border-radius: 10px;
+  background-color: var(--es-surface);
+  color: var(--es-text);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.emp-setup-input::placeholder {
+  color: var(--es-text-secondary);
+  opacity: 0.78;
+}
+
+.emp-setup-input:hover:not(:disabled):not(:focus) {
+  border-color: var(--es-border-hover);
+}
+
+.emp-setup-input:focus {
+  border-color: var(--es-primary);
+  box-shadow: 0 0 0 3px var(--es-primary-ring);
+}
+
+.emp-setup-input.is-error {
+  border-color: var(--es-error);
+}
+
+.emp-setup-input.is-error:focus {
+  border-color: var(--es-error);
+  box-shadow: 0 0 0 3px var(--es-error-ring);
+}
+
+.emp-setup-input:disabled {
+  background-color: var(--es-surface-subtle);
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.emp-setup-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--es-error-text);
+}
+
+.emp-setup-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 18px;
+  margin-top: 8px;
+  border-top: 1px solid var(--es-border);
+}
+
+.emp-setup-footnote {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--es-text-secondary);
+  max-width: 360px;
+  line-height: 1.45;
+}
+
+.emp-setup-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 10px;
+  border: 1px solid #128052;
+  background-color: #128052;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.emp-setup-submit:hover:not(:disabled) {
+  background-color: #0e6b44;
+  border-color: #0e6b44;
+}
+
+.emp-setup-submit:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--es-primary-ring);
+}
+
+.emp-setup-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.emp-setup-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  animation: emp-setup-spin 0.65s linear infinite;
+}
+
+@keyframes emp-setup-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Sticky In-App Preview Column (Right — 4 cols) */
+.emp-setup-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 88px;
+}
+
+.emp-setup-preview-card {
+  background-color: var(--es-surface);
+  border: 1px solid var(--es-border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 6px 20px rgba(38, 53, 46, 0.05);
+}
+
+.emp-setup-preview-cover {
+  height: 76px;
+  background: linear-gradient(135deg, #128052 0%, #1d9a65 100%);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 10px 14px;
+}
+
+.emp-setup-preview-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  background-color: rgba(0, 0, 0, 0.18);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.emp-setup-preview-body {
+  padding: 0 20px 20px;
+}
+
+.emp-setup-monogram {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  margin-top: -28px;
+  margin-bottom: 12px;
+  position: relative;
+  z-index: 1;
+  background-color: var(--es-surface);
+  border: 2px solid var(--es-border);
+  color: var(--es-primary);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(38, 53, 46, 0.1);
+}
+
+.emp-setup-preview-name {
+  margin: 0 0 3px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--es-text);
+  word-break: break-word;
+}
+
+.emp-setup-preview-industry {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--es-text-secondary);
+}
+
+.emp-setup-preview-meta {
+  list-style: none;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--es-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emp-setup-preview-meta li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--es-text-secondary);
+  word-break: break-word;
+}
+
+.emp-setup-preview-meta li > i {
+  color: var(--es-primary);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.emp-setup-tips-card {
+  background-color: var(--es-surface);
+  border: 1px solid var(--es-border);
+  border-radius: 16px;
+  padding: 18px 20px;
+}
+
+.emp-setup-tips-title {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--es-text);
+}
+
+.emp-setup-tips-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.emp-setup-tips-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--es-text-secondary);
+}
+
+.emp-setup-tips-list li > i {
+  color: var(--es-primary);
+  font-size: 14px;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 991.98px) {
+  .emp-setup-sidebar {
+    position: static;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .emp-setup-card {
+    padding: 20px 16px;
+  }
+
+  .emp-setup-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .emp-setup-submit {
+    width: 100%;
+  }
+}

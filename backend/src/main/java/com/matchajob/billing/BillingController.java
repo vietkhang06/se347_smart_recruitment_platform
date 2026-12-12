@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-@RestController
+@RestController("employerBillingController")
 @RequestMapping("/v1/employer/billing")
 @RequiredArgsConstructor
 public class BillingController {

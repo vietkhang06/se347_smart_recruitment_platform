@@ -1,4 +1,9 @@
 import { TOKEN_KEY } from "./dataMode";
+import {
+  AUTH_EVENTS,
+  DEFAULT_FORBIDDEN_MESSAGE,
+  DEFAULT_SESSION_EXPIRED_MESSAGE
+} from "./authPolicy";
 
 export class HttpError extends Error {
   constructor(message, status, data = null) {
@@ -8,6 +13,9 @@ export class HttpError extends Error {
     this.name = "HttpError";
     this.status = status;
     this.data = data;
+    this.isUnauthorized = status === 401;
+    this.isForbidden = status === 403;
+    this.isNetworkError = status === 0;
   }
 }
 
@@ -122,15 +130,6 @@ async function request(
     }
 
     if (!response.ok) {
-      // Do not expire a newer session because this response belongs to an old token.
-      if (
-        response.status === 401 &&
-        token &&
-        localStorage.getItem(TOKEN_KEY) === token
-      ) {
-        window.dispatchEvent(new Event("matchajob:session-expired"));
-      }
-
       const fields =
         data?.errors && typeof data.errors === "object"
           ? Object.values(data.errors)
@@ -138,15 +137,51 @@ async function request(
               .join("; ")
           : "";
 
-      throw new HttpError(
+      const fallbackMessage =
+        response.status === 401
+          ? DEFAULT_SESSION_EXPIRED_MESSAGE
+          : response.status === 403
+            ? DEFAULT_FORBIDDEN_MESSAGE
+            : `Yêu cầu thất bại (${response.status}).`;
+
+      const errorMessage =
         fields ||
-          data?.detail ||
-          data?.message ||
-          data?.title ||
-          `Yêu cầu thất bại (${response.status}).`,
-        response.status,
-        data
-      );
+        data?.detail ||
+        data?.message ||
+        data?.title ||
+        fallbackMessage;
+
+      // Do not expire a newer session because this response belongs to an old token.
+      if (
+        response.status === 401 &&
+        token &&
+        localStorage.getItem(TOKEN_KEY) === token
+      ) {
+        window.dispatchEvent(
+          new CustomEvent(AUTH_EVENTS.SESSION_EXPIRED, {
+            detail: {
+              status: 401,
+              code: data?.code || "UNAUTHORIZED",
+              message: errorMessage,
+              endpoint
+            }
+          })
+        );
+      } else if (response.status === 403 && auth && token) {
+        // 403 keeps the current session alive; notify observers without logging out.
+        window.dispatchEvent(
+          new CustomEvent(AUTH_EVENTS.ACCESS_DENIED, {
+            detail: {
+              status: 403,
+              code: data?.code || "FORBIDDEN",
+              message: errorMessage,
+              endpoint
+            }
+          })
+        );
+      }
+
+      throw new HttpError(errorMessage, response.status, data);
     }
 
     return data;

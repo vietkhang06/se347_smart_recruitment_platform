@@ -7,8 +7,11 @@ from app.schemas.ai import (
     CVExtractResponse,
     EmbeddingsRequest,
     EmbeddingsResponse,
+    MatchRankRequest,
+    MatchRankResponse,
     MatchScoreRequest,
     MatchScoreResponse,
+    RankedCandidateResult,
 )
 from app.services.extractor import MAX_FILE_SIZE_BYTES, extract_cv_text
 from app.services.providers import get_ai_provider
@@ -77,8 +80,8 @@ async def generate_embeddings(request: EmbeddingsRequest):
 
     provider = get_ai_provider()
     try:
-        embeddings, active_model = await run_in_threadpool(
-            provider.generate_embeddings_with_model,
+        response = await run_in_threadpool(
+            provider.generate_embeddings_with_provenance,
             request.texts,
         )
     except RuntimeError as e:
@@ -87,11 +90,7 @@ async def generate_embeddings(request: EmbeddingsRequest):
             detail=str(e),
         ) from e
 
-    return EmbeddingsResponse(
-        embeddings=embeddings,
-        dimension=len(embeddings[0]) if embeddings else 1536,
-        model=active_model,
-    )
+    return response
 
 
 @router.post(
@@ -109,3 +108,80 @@ async def calculate_match_score(request: MatchScoreRequest):
 
     provider = get_ai_provider()
     return await run_in_threadpool(provider.calculate_match, request)
+
+
+def _score_and_rank_candidates(provider, request: MatchRankRequest) -> MatchRankResponse:
+    scored = []
+    for candidate in request.candidates:
+        score_req = MatchScoreRequest(
+            job_id=request.job_id,
+            job_title=request.job_title,
+            job_description=request.job_description,
+            job_requirements=request.job_requirements,
+            cv_text=candidate.cv_text,
+            candidate_skills=candidate.candidate_skills,
+        )
+        res = provider.calculate_match(score_req)
+        scored.append((candidate.candidate_id, res))
+
+    scored.sort(
+        key=lambda item: (
+            -item[1].overall_score,
+            item[0],
+        )
+    )
+
+    first_breakdown = scored[0][1].breakdown or {}
+    ranked_candidates = [
+        RankedCandidateResult(
+            rank=idx,
+            candidate_id=cand_id,
+            overall_score=res.overall_score,
+            skills_score=res.skills_score,
+            experience_score=res.experience_score,
+            breakdown=res.breakdown,
+            rationale=res.rationale,
+        )
+        for idx, (cand_id, res) in enumerate(scored, start=1)
+    ]
+
+    return MatchRankResponse(
+        job_id=request.job_id,
+        job_title=request.job_title,
+        total_candidates=len(ranked_candidates),
+        provider=str(first_breakdown.get("provider", "deterministic")),
+        scoring_source=str(first_breakdown.get("scoring_source", "deterministic_rule_engine")),
+        fallback_used=bool(first_breakdown.get("fallback_used", False)),
+        algorithm_version=str(first_breakdown.get("algorithm_version", "baseline-rule-v1.0.0")),
+        ranked_candidates=ranked_candidates,
+    )
+
+
+@router.post(
+    "/match/rank",
+    response_model=MatchRankResponse,
+    summary="Rank multiple candidate CVs for a single job description",
+)
+async def rank_candidates_for_job(request: MatchRankRequest):
+    """Score and deterministically rank multiple CVs against one job description."""
+    seen_ids = set()
+    for candidate in request.candidates:
+        if not candidate.candidate_id.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Candidate ID cannot be blank.",
+            )
+        if candidate.candidate_id in seen_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Duplicate candidate_id '{candidate.candidate_id}' in ranking request.",
+            )
+        seen_ids.add(candidate.candidate_id)
+        if not candidate.cv_text.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"CV text cannot be empty for candidate '{candidate.candidate_id}'.",
+            )
+
+    provider = get_ai_provider()
+    return await run_in_threadpool(_score_and_rank_candidates, provider, request)

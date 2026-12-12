@@ -56,9 +56,18 @@ public class SecurityConfig {
                     // Preflight CORS OPTIONS requests from frontend origins
                     auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
 
-                    // Public authentication endpoints for Phase 3
-                    auth.requestMatchers(HttpMethod.POST, "/v1/auth/register", "/v1/auth/login").permitAll();
+                    // Public authentication endpoints
+                    auth.requestMatchers(
+                            HttpMethod.POST,
+                            "/v1/auth/register",
+                            "/v1/auth/login",
+                            "/v1/auth/forgot-password",
+                            "/v1/auth/reset-password"
+                    ).permitAll();
+
+                    // Public payment webhook & plan catalog
                     auth.requestMatchers(HttpMethod.POST, "/v1/billing/webhooks/payos").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/v1/billing/plans").permitAll();
 
                     // Public container health probes (liveness, readiness, health check)
                     auth.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll();
@@ -68,8 +77,9 @@ public class SecurityConfig {
                         auth.requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
                     }
 
-                    // Public Recruitment endpoints (evidence: guest job search and categories/skills in frontend)
-                    auth.requestMatchers(HttpMethod.GET, "/v1/jobs").permitAll();
+                    // Public Recruitment endpoints (active job search/detail and categories/skills;
+                    // non-active job details are enforced with 401/403 inside JobController)
+                    auth.requestMatchers(HttpMethod.GET, "/v1/jobs", "/v1/jobs/{id:[0-9a-fA-F\\-]+}").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/v1/categories", "/v1/categories/**").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/v1/skills", "/v1/skills/**").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/recruitment/taxonomies", "/api/v1/recruitment/taxonomies/**").permitAll();
@@ -86,6 +96,7 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.GET, "/v1/jobs/*/applications", "/v1/jobs/*/applications/**").hasRole("EMPLOYER");
                     auth.requestMatchers(HttpMethod.GET, "/v1/jobs/*/applications/ranking").hasRole("EMPLOYER");
                     auth.requestMatchers("/v1/interviews", "/v1/interviews/**").hasRole("EMPLOYER");
+                    auth.requestMatchers("/v1/billing", "/v1/billing/**").hasRole("EMPLOYER");
 
                     // Role-protected endpoints: Admin (must precede anyRequest)
                     auth.requestMatchers("/v1/admin", "/v1/admin/**").hasRole("ADMIN");
@@ -94,6 +105,7 @@ public class SecurityConfig {
 
                     // Role-protected endpoints: Candidate
                     auth.requestMatchers("/v1/candidates/profile", "/v1/candidates/profile/**").hasRole("CANDIDATE");
+                    auth.requestMatchers("/v1/saved-jobs", "/v1/saved-jobs/**").hasRole("CANDIDATE");
                     auth.requestMatchers(HttpMethod.POST, "/v1/applications").hasRole("CANDIDATE");
                     auth.requestMatchers(HttpMethod.POST, "/v1/candidates/*/cv").hasRole("CANDIDATE");
                     auth.requestMatchers(HttpMethod.GET, "/v1/candidates/*/cv").hasRole("CANDIDATE");

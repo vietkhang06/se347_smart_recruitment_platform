@@ -12,6 +12,7 @@ import com.matchajob.api.recruitment.repository.JobRepository;
 import com.matchajob.api.recruitment.repository.JobSpecification;
 import com.matchajob.api.recruitment.repository.SkillRepository;
 import com.matchajob.billing.BillingQuotaService;
+import com.matchajob.common.time.VietnamDatePolicy;
 import com.matchajob.matching.service.JobEmbeddingService;
 import com.matchajob.security.ResourceOwnershipService;
 import org.springframework.data.domain.Page;
@@ -144,7 +145,7 @@ public class JobService {
         if (deadline == null) {
             throw new IllegalArgumentException("Hạn nộp hồ sơ không được để trống khi đăng tin tuyển dụng");
         }
-        LocalDate minAllowed = LocalDate.now().plusDays(7);
+        LocalDate minAllowed = VietnamDatePolicy.todayVn().plusDays(7);
         if (deadline.isBefore(minAllowed)) {
             throw new IllegalArgumentException(
                     "Hạn nộp hồ sơ (" + deadline + ") phải tối thiểu 7 ngày kể từ ngày đăng tin (từ ngày " + minAllowed + " trở đi)"

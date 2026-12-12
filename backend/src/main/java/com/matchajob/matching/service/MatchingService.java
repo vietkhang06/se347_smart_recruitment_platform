@@ -7,9 +7,11 @@ import com.matchajob.api.recruitment.model.Job;
 import com.matchajob.api.recruitment.repository.JobRepository;
 import com.matchajob.application.model.ApplicationEntity;
 import com.matchajob.application.repository.ApplicationRepository;
+import com.matchajob.application.service.ApplicationPipelineMetrics;
 import com.matchajob.cv.model.ApplicationCvSnapshot;
 import com.matchajob.cv.repository.ApplicationCvSnapshotRepository;
 import com.matchajob.matching.dto.MatchingResultResponse;
+import com.matchajob.matching.repository.EmbeddingProvenance;
 import com.matchajob.processing.model.ProcessingJob;
 import com.matchajob.processing.repository.ProcessingJobRepository;
 import com.matchajob.client.dto.MatchScoreRequest;
@@ -54,6 +56,8 @@ public class MatchingService {
     private final EmbeddingRepository embeddingRepository;
     private final JobEmbeddingService jobEmbeddingService;
     private final MatchingScoringProperties scoringProperties;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ApplicationPipelineMetrics pipelineMetrics;
 
     public MatchingService(
             CvVersionRepository cvVersionRepository,
@@ -170,6 +174,8 @@ public class MatchingService {
         validateClaimedLease(lease);
 
         UUID applicationId = lease.getEntityId();
+        long startNs = System.nanoTime();
+        boolean succeeded = false;
 
         try {
             Optional<MatchResult> existing =
@@ -248,7 +254,7 @@ public class MatchingService {
             score = integrateSemanticSimilarity(job.getId(), cv.getId(), score);
             validateScoreResponse(score);
 
-            return persistence.complete(
+            MatchResult completed = persistence.complete(
                     lease,
                     buildResult(
                             applicationId,
@@ -257,12 +263,13 @@ public class MatchingService {
                             score
                     )
             );
+            succeeded = true;
+            return completed;
 
         } catch (RuntimeException exception) {
 
-            boolean retryable =
-                    isRetryableMatchingError(exception)
-                            && hasAttemptsRemaining(lease);
+            boolean temporaryFailure = isRetryableMatchingError(exception);
+            boolean retryable = temporaryFailure && hasAttemptsRemaining(lease);
 
             // One owner, one state transition:
             // MatchingService persists failure once.
@@ -293,7 +300,7 @@ public class MatchingService {
 
                 throw new MatchingException(
                         org.springframework.http.HttpStatus.BAD_GATEWAY,
-                        retryable
+                        temporaryFailure
                                 ? "MATCHING_WORKER_UNAVAILABLE"
                                 : "MATCHING_WORKER_REJECTED",
                         "Matching Worker could not complete this request. Reload status before retrying.",
@@ -325,6 +332,11 @@ public class MatchingService {
             }
 
             throw exception;
+        } finally {
+            if (pipelineMetrics != null) {
+                long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+                pipelineMetrics.recordQueueExecution(lease.getJobType(), durationMs, succeeded);
+            }
         }
     }
 
@@ -484,7 +496,7 @@ public class MatchingService {
                     "Matching is currently being processed.";
 
             case "FAILED" ->
-                    "Matching has no saved result. Check processing status and retry when available.";
+                    "Matching failed after exhausting available attempts. No saved result is available.";
 
             default ->
                     "No matching result is available for this application yet.";
@@ -740,12 +752,34 @@ public class MatchingService {
         }
 
         Optional<Double> distanceOpt = Optional.empty();
+        EmbeddingProvenance cvProvenance = EmbeddingProvenance.unknown();
+        EmbeddingProvenance jobProvenance = EmbeddingProvenance.unknown();
+        boolean compatible = false;
         try {
             // Ensure JD embedding exists if possible
             if (jobEmbeddingService != null && !embeddingRepository.hasEmbedding("job", jobId)) {
                 jobRepository.findById(jobId).ifPresent(jobEmbeddingService::generateAndSaveJobEmbedding);
             }
-            distanceOpt = embeddingRepository.calculateCosineDistance("cv_version", cvVersionId, "job", jobId);
+            cvProvenance = embeddingRepository.findProvenance("cv_version", cvVersionId)
+                    .orElseGet(EmbeddingProvenance::unknown);
+            jobProvenance = embeddingRepository.findProvenance("job", jobId)
+                    .orElseGet(EmbeddingProvenance::unknown);
+            compatible = cvProvenance.isCompatibleWith(jobProvenance);
+            if (compatible) {
+                var scoredPair = embeddingRepository.findCompatibleSimilarity("cv_version", cvVersionId, "job", jobId);
+                if (scoredPair.isPresent()) {
+                    var pair = scoredPair.get();
+                    cvProvenance = pair.cvProvenance();
+                    jobProvenance = pair.jobProvenance();
+                    compatible = cvProvenance.isCompatibleWith(jobProvenance);
+                    if (compatible && Double.isFinite(pair.distance()) && pair.distance() >= 0.0 && pair.distance() <= 2.0) {
+                        distanceOpt = Optional.of(pair.distance());
+                    }
+                } else {
+                    // A concurrent re-embedding may invalidate the preliminary compatibility read.
+                    compatible = false;
+                }
+            }
         } catch (Exception ex) {
             log.warn("Vector cosine distance query failed for cv {} and job {}: {}", cvVersionId, jobId, ex.getMessage());
         }
@@ -754,6 +788,22 @@ public class MatchingService {
         if (baseResponse.getBreakdown() != null) {
             breakdown.putAll(baseResponse.getBreakdown());
         }
+        // Only persisted embedding metadata can establish provenance, never the scoring provider.
+        breakdown.put("cv_embedding", embeddingMetadata(cvProvenance));
+        breakdown.put("job_embedding", embeddingMetadata(jobProvenance));
+        breakdown.put("embedding_compatible", compatible);
+        breakdown.put("semantic_source", !compatible ? "unknown"
+                : "deterministic_sha256".equals(cvProvenance.source())
+                ? "deterministic_sha256_synthetic" : "java_stub".equals(cvProvenance.source())
+                ? "java_stub_synthetic" : "external_embedding_provider");
+        breakdown.put("embedding_source", compatible ? cvProvenance.source() : "unknown");
+        breakdown.put("embedding_model", compatible ? cvProvenance.model() : null);
+        breakdown.put("embedding_provider", compatible ? cvProvenance.provider() : null);
+        Boolean embeddingFallback = Boolean.TRUE.equals(cvProvenance.fallbackUsed())
+                || Boolean.TRUE.equals(jobProvenance.fallbackUsed()) ? Boolean.TRUE
+                : Boolean.FALSE.equals(cvProvenance.fallbackUsed()) && Boolean.FALSE.equals(jobProvenance.fallbackUsed())
+                ? Boolean.FALSE : null;
+        breakdown.put("embedding_fallback_used", embeddingFallback);
 
         if (distanceOpt.isEmpty()) {
             // FALLBACK POLICY:
@@ -766,6 +816,11 @@ public class MatchingService {
             breakdown.put("review_threshold", scoringProperties.getReviewThreshold());
             breakdown.put("semantic_similarity", null);
             breakdown.put("semantic_score", null);
+            breakdown.put("cosine_distance", null);
+            breakdown.remove("rule_weight");
+            breakdown.remove("semantic_weight");
+            breakdown.put("semantic_fallback_reason", compatible
+                    ? "cosine_distance_unavailable" : "embedding_provenance_unknown_or_incompatible");
             breakdown.put("rule_score", baseResponse.getOverallScore());
 
             return MatchScoreResponse.builder()
@@ -789,6 +844,7 @@ public class MatchingService {
         hybridOverallScore = Math.max(0, Math.min(100, hybridOverallScore));
 
         breakdown.put("scoring_mode", "hybrid");
+        breakdown.remove("semantic_fallback_reason");
         breakdown.put("config_version", scoringProperties.getConfigVersion());
         breakdown.put("algorithm_id", scoringProperties.getAlgorithmId());
         breakdown.put("shortlist_threshold", scoringProperties.getShortlistThreshold());
@@ -813,6 +869,17 @@ public class MatchingService {
                 .breakdown(breakdown)
                 .rationale(updatedRationale)
                 .build();
+    }
+
+    private Map<String, Object> embeddingMetadata(EmbeddingProvenance provenance) {
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("model", provenance.model());
+        metadata.put("source", provenance.source());
+        metadata.put("provider", provenance.provider());
+        metadata.put("fallback_used", provenance.fallbackUsed());
+        metadata.put("dimension", provenance.dimension());
+        metadata.put("vector_space", provenance.vectorSpace());
+        return metadata;
     }
 
     @Transactional

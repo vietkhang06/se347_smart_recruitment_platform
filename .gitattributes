@@ -1,3 +1,5 @@
 # Ensure bash scripts always use Unix LF line endings across all platforms
 *.sh text eol=lf
+*.pdf binary
+*.docx binary
 scripts/fixtures/demo-cv.pdf binary

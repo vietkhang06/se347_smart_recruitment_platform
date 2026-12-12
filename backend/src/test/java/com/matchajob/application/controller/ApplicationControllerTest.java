@@ -370,4 +370,63 @@ class ApplicationControllerTest {
                 .andExpect(jsonPath("$[0].toStage").value("new"))
                 .andExpect(jsonPath("$[0].reason").value("Application submitted"));
     }
+
+    // =========================================================================
+    // GET /v1/jobs/{jobId}/applications/ranking
+    // =========================================================================
+
+    @Test
+    @DisplayName("GET /v1/jobs/{jobId}/applications/ranking uses 4-arg overload when page/size are omitted")
+    void getJobRanking_withoutPagination_callsFourArgOverload() throws Exception {
+        UUID jobId = UUID.randomUUID();
+        ApplicationRankingResponse ranking = ApplicationRankingResponse.builder()
+                .jobId(jobId)
+                .totalCandidates(1)
+                .rankingPolicyVersion("ranking-policy-v1")
+                .items(List.of(ApplicationRankingItem.builder()
+                        .ranking(1)
+                        .candidateName("Alice")
+                        .overallScore(90)
+                        .build()))
+                .build();
+
+        when(applicationService.getJobRankings(eq(jobId), eq(userId), eq("new"), eq(70)))
+                .thenReturn(ranking);
+
+        mockMvc.perform(get("/v1/jobs/{jobId}/applications/ranking", jobId)
+                        .param("stage", "new")
+                        .param("minScore", "70")
+                        .principal(authentication))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCandidates").value(1))
+                .andExpect(jsonPath("$.items[0].candidateName").value("Alice"));
+    }
+
+    @Test
+    @DisplayName("GET /v1/jobs/{jobId}/applications/ranking uses 6-arg overload when page/size are supplied")
+    void getJobRanking_withPagination_callsSixArgOverload() throws Exception {
+        UUID jobId = UUID.randomUUID();
+        ApplicationRankingResponse ranking = ApplicationRankingResponse.builder()
+                .jobId(jobId)
+                .totalCandidates(5)
+                .rankingPolicyVersion("ranking-policy-v1")
+                .page(0)
+                .size(2)
+                .totalPages(3)
+                .last(false)
+                .items(List.of())
+                .build();
+
+        when(applicationService.getJobRankings(eq(jobId), eq(userId), eq(null), eq(null), eq(0), eq(2)))
+                .thenReturn(ranking);
+
+        mockMvc.perform(get("/v1/jobs/{jobId}/applications/ranking", jobId)
+                        .param("page", "0")
+                        .param("size", "2")
+                        .principal(authentication))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCandidates").value(5))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2));
+    }
 }

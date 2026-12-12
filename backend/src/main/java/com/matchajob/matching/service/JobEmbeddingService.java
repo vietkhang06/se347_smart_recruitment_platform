@@ -66,7 +66,7 @@ public class JobEmbeddingService {
 
             // Remove any stale or previous chunk embeddings for this job before saving fresh vector
             embeddingRepository.deleteEmbedding("job", job.getId());
-            embeddingRepository.saveEmbedding(UUID.randomUUID(), "job", job.getId(), 0, jdText, vector);
+            embeddingRepository.saveEmbedding(UUID.randomUUID(), "job", job.getId(), 0, jdText, vector, response.provenance());
             log.info("Successfully persisted 1536d embedding for job {}", job.getId());
             return true;
         } catch (Exception ex) {

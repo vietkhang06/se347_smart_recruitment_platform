@@ -46,7 +46,12 @@ class AiWorkerStubTest {
 
         assertThat(response).isNotNull();
         assertThat(response.getDimension()).isEqualTo(1536);
-        assertThat(response.getModel()).isEqualTo("stub-deterministic");
+        assertThat(response.getModel()).isEqualTo("java-stub-sha256-sine-1536d-v1");
+        assertThat(response.getSource()).isEqualTo("java_stub");
+        assertThat(response.getProvider()).isEqualTo("java_stub");
+        assertThat(response.getFallbackUsed()).isFalse();
+        assertThat(response.getVectorSpace()).isEqualTo("java-stub-sha256-sine-1536d-v1");
+        assertThat(response.provenance().isCompatibleWith(stub.generateEmbeddings(List.of("Different text")).provenance())).isTrue();
         assertThat(response.getEmbeddings()).hasSize(2);
 
         for (List<Float> vector : response.getEmbeddings()) {

@@ -1,194 +1,392 @@
-import { IS_API } from "../../services/dataMode";
-import { useState, useEffect } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import Container from "react-bootstrap/Container";
-import Row from "react-bootstrap/Row";
-import Col from "react-bootstrap/Col";
-import Card from "react-bootstrap/Card";
-import Form from "react-bootstrap/Form";
-import Button from "react-bootstrap/Button";
-import ButtonGroup from "react-bootstrap/ButtonGroup";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import {
+  AuthLayout,
+  AuthInput,
+  PasswordInput,
+  AuthButton,
+  GoogleAuthButton,
+  FormNavigation
+} from "../../components/auth";
+import {
+  DEFAULT_INVALID_CREDENTIALS_MESSAGE,
+  DEFAULT_SESSION_EXPIRED_MESSAGE,
+  formatAuthHttpError,
+  getRoleHomePath,
+  isReturnPathAllowedForRole
+} from "../../services/authPolicy";
+import {
+  validateEmail as validateEmailValue,
+  validateLoginPassword as validatePasswordValue
+} from "../../services/authValidation";
+
+export const REMEMBERED_EMAIL_KEY = "matchajob_remembered_email";
+
+function readRememberedEmail() {
+  try {
+    return localStorage.getItem(REMEMBERED_EMAIL_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function persistRememberedEmail(email, shouldRemember) {
+  try {
+    if (shouldRemember && email) {
+      localStorage.setItem(REMEMBERED_EMAIL_KEY, email);
+    } else {
+      localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+    }
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn storage
+  }
+}
+
+function resolveLoginErrorMessage(error) {
+  const status = Number(error?.status);
+  const code = String(error?.code || error?.data?.code || "").trim().toUpperCase();
+  const raw = String(error?.message || "").trim();
+
+  if (
+    code === "ACCOUNT_NOT_ACTIVATED" ||
+    code === "EMAIL_NOT_VERIFIED" ||
+    /chưa.*xác (minh|thực)|not (verified|activated)/i.test(raw)
+  ) {
+    return "Tài khoản chưa được xác thực email. Vui lòng kiểm tra hộp thư và kích hoạt tài khoản trước khi đăng nhập.";
+  }
+
+  if (code === "ACCOUNT_SUSPENDED") {
+    return "Tài khoản của bạn đã bị khóa bởi quản trị viên. Vui lòng liên hệ hỗ trợ.";
+  }
+
+  if (
+    status === 0 ||
+    status >= 500 ||
+    /failed to fetch|networkerror|load failed|kết nối/i.test(raw)
+  ) {
+    return "Không thể kết nối tới máy chủ hoặc hệ thống đang bận. Vui lòng kiểm tra mạng và thử lại.";
+  }
+
+  // Tránh tiết lộ email có tồn tại trong hệ thống hay không
+  if (
+    /chưa có trong danh sách|không tồn tại|user not found|email not found|account not found/i.test(raw)
+  ) {
+    return DEFAULT_INVALID_CREDENTIALS_MESSAGE;
+  }
+
+  return formatAuthHttpError(error, { context: "login" });
+}
+
+function LoginCareerIllustration() {
+  return (
+    <svg
+      viewBox="0 0 240 132"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {/* Briefcase / Career */}
+      <rect x="24" y="42" width="76" height="58" rx="10" strokeOpacity="0.82" />
+      <path d="M48 42v-8a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v8" strokeOpacity="0.82" />
+      <path d="M24 66h76" strokeOpacity="0.45" />
+      <circle cx="62" cy="66" r="4" strokeOpacity="0.9" />
+      {/* Connection path */}
+      <path d="M108 70h24" strokeDasharray="4 4" strokeOpacity="0.7" />
+      <circle cx="120" cy="70" r="10" strokeOpacity="0.92" />
+      <path d="M116 70l2.8 2.8 5.4-5.6" strokeWidth="1.8" />
+      {/* Opportunity / Company card */}
+      <rect x="140" y="30" width="76" height="72" rx="10" strokeOpacity="0.65" />
+      <circle cx="164" cy="52" r="9" strokeOpacity="0.85" />
+      <line x1="180" y1="48" x2="204" y2="48" strokeOpacity="0.85" />
+      <line x1="180" y1="57" x2="198" y2="57" strokeOpacity="0.5" />
+      <line x1="154" y1="76" x2="202" y2="76" strokeOpacity="0.55" />
+      <line x1="154" y1="88" x2="188" y2="88" strokeOpacity="0.38" />
+    </svg>
+  );
+}
 
 export default function LoginPage() {
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { login } = useAuth();
+  const { login, sessionNotice, clearSessionNotice } = useAuth() || {};
 
-  const [role, setRole] = useState(["candidate", "employer", "admin"].includes(searchParams.get("role")) ? searchParams.get("role") : "candidate");
-  const [email, setEmail] = useState(IS_API ? "" : "ankhang@example.com");
+  const prefillEmail = String(location.state?.prefillEmail || "").trim();
+  const initialRegisterNotice = location.state?.registerSuccess
+    ? String(location.state?.registerMessage || "").trim() ||
+      "Đăng ký tài khoản thành công! Vui lòng đăng nhập để tiếp tục."
+    : "";
+
+  const initialRemembered = readRememberedEmail();
+  const [email, setEmail] = useState(prefillEmail || initialRemembered);
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(Boolean(!prefillEmail && initialRemembered));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
+  const [formError, setFormError] = useState("");
+  const [oauthNotice, setOauthNotice] = useState("");
+  const [registerNotice, setRegisterNotice] = useState(initialRegisterNotice);
 
+  const submittingRef = useRef(false);
+  const emailInputRef = useRef(null);
+  const passwordInputRef = useRef(null);
+
+  const expiredNotice =
+    sessionNotice ||
+    (location.state?.sessionExpired
+      ? location.state?.sessionMessage || DEFAULT_SESSION_EXPIRED_MESSAGE
+      : "");
+
+  // Nếu vừa chuyển từ màn hình đăng ký sang kèm email điền sẵn -> tự focus ô mật khẩu để đăng nhập nhanh
   useEffect(() => {
-    const roleParam = searchParams.get("role");
-    if (["candidate", "employer", "admin"].includes(roleParam)) setRole(roleParam);
-  }, [searchParams]);
+    if (prefillEmail && initialRegisterNotice) {
+      passwordInputRef.current?.focus?.();
+    }
+  }, [prefillEmail, initialRegisterNotice]);
 
-    const handleSubmit = async (event) => {
+  // Nếu backend OAuth callback báo tài khoản Google mới chưa có vai trò -> chuyển luồng chọn vai trò
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("oauth") === "select_role") {
+      navigate("/role", { replace: true });
+    }
+  }, [location.search, navigate]);
+
+  const handleEmailChange = (event) => {
+    const nextValue = event.target.value;
+    setEmail(nextValue);
+    if (formError) setFormError("");
+    if (oauthNotice) setOauthNotice("");
+    if (hasSubmitted) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        email: validateEmailValue(nextValue)
+      }));
+    } else if (fieldErrors.email) {
+      setFieldErrors((prev) => ({ ...prev, email: "" }));
+    }
+  };
+
+  const handlePasswordChange = (event) => {
+    const nextValue = event.target.value;
+    setPassword(nextValue);
+    if (formError) setFormError("");
+    if (hasSubmitted) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        password: validatePasswordValue(nextValue)
+      }));
+    } else if (fieldErrors.password) {
+      setFieldErrors((prev) => ({ ...prev, password: "" }));
+    }
+  };
+
+  const focusAndScrollField = (ref) => {
+    const el = ref?.current;
+    if (!el) return;
+    if (typeof el.focus === "function") {
+      el.focus();
+    }
+    if (typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (busy) return;
-    setBusy(true); setError("");
+    if (busy || submittingRef.current) return;
+
+    setHasSubmitted(true);
+    setFormError("");
+    setOauthNotice("");
+    setRegisterNotice("");
+
+    const emailError = validateEmailValue(email);
+    const passwordError = validatePasswordValue(password);
+
+    if (emailError || passwordError) {
+      setFieldErrors({ email: emailError, password: passwordError });
+      focusAndScrollField(emailError ? emailInputRef : passwordInputRef);
+      return;
+    }
+
+    setFieldErrors({ email: "", password: "" });
+    submittingRef.current = true;
+    setBusy(true);
+    clearSessionNotice?.();
 
     try {
-      const user = await login(email, role, password);
+      const normalizedEmail = email.trim();
+      const user = await login(normalizedEmail, null, password);
+      persistRememberedEmail(normalizedEmail, rememberMe);
 
-      const home =
-        user.role === "employer"
-          ? "/employer"
-          : user.role === "admin"
-            ? "/admin"
-            : "/";
-
-      const prefix =
-        user.role === "candidate" ? "/candidate" : home;
-
+      const home = getRoleHomePath(user?.role);
       const from = location.state?.from;
-
-      const canReturn =
-        typeof from === "string" &&
-        (
-          from === prefix ||
-          ["/", "?", "#"].some((suffix) =>
-            from.startsWith(prefix + suffix)
-          )
-        );
+      const canReturn = isReturnPathAllowedForRole(from, user?.role);
 
       navigate(canReturn ? from : home, {
         replace: true
       });
-    } catch (error) {
-      setError(error?.message || "Không đăng nhập được.");
-    } finally { setBusy(false); }
+    } catch (err) {
+      setFormError(resolveLoginErrorMessage(err));
+    } finally {
+      submittingRef.current = false;
+      setBusy(false);
+    }
   };
 
-  const roleImages = {
-    candidate: "/assets/auth-candidate.jpg",
-    employer: "/assets/auth-employer.jpg",
-    admin: "/assets/auth-admin.jpg"
-  };
+  const handleGoogleLogin = () => {
+    if (busy) return;
+    setFormError("");
 
-  const roleNames = {
-    candidate: "Ứng viên tìm việc",
-    employer: "Nhà tuyển dụng (HR)",
-    admin: "Quản trị viên"
+    const configuredOAuthUrl = String(import.meta.env.VITE_GOOGLE_OAUTH_URL || "").trim();
+    if (configuredOAuthUrl && /^https?:\/\//i.test(configuredOAuthUrl)) {
+      const target = new URL(configuredOAuthUrl);
+      if (typeof location.state?.from === "string" && location.state.from.startsWith("/")) {
+        target.searchParams.set("redirect", location.state.from);
+      }
+      window.location.assign(target.toString());
+      return;
+    }
+
+    setOauthNotice(
+      "Đăng nhập bằng Google hiện chưa được kích hoạt trên máy chủ Backend. Vui lòng sử dụng Email và Mật khẩu để đăng nhập."
+    );
   };
 
   return (
-    <Container className="py-5 my-auto">
-      <Row className="justify-content-center">
-        <Col lg={10}>
-          <Card className="matcha-card border-0 shadow-lg overflow-hidden">
-            <Row className="g-0">
-              {/* Visual Banner side */}
-              <Col md={6} className="d-none d-md-block position-relative" style={{ minHeight: "520px" }}>
-                <img 
-                  src={roleImages[role] || roleImages.candidate} 
-                  alt={role} 
-                  className="w-100 h-100 object-fit-cover position-absolute top-0 start-0"
-                  style={{ filter: "brightness(0.85)" }}
-                />
-                <div 
-                  className="position-absolute bottom-0 start-0 w-100 p-4 text-white"
-                  style={{ background: "linear-gradient(to top, rgba(0,0,0,0.85), transparent)" }}
-                >
-                  <h4 className="fw-bold mb-1">Không gian {roleNames[role]}</h4>
-                  <p className="small mb-0 opacity-75">
-                    Hệ thống tuyển dụng thông minh hàng đầu với trải nghiệm tối ưu.
-                  </p>
-                </div>
-              </Col>
+    <AuthLayout
+      eyebrow="MatchaJob"
+      title="Chào mừng trở lại!"
+      subtitle="Đăng nhập để tiếp tục hành trình cùng MatchaJob."
+      brandTitle="Kết nối cơ hội, mở lối thành công."
+      brandDescription="Khám phá công việc phù hợp và kết nối với những doanh nghiệp đang tìm kiếm nhân tài."
+      illustration={<LoginCareerIllustration />}
+      transitionMode="screen"
+      transitionKey="login-screen"
+    >
+      <form onSubmit={handleSubmit} noValidate>
+        {expiredNotice && !formError && (
+          <div
+            className="auth-alert auth-alert--warning"
+            role="alert"
+            data-testid="session-expired-notice"
+          >
+            <i className="bi bi-clock-history" aria-hidden="true" />
+            <span>{expiredNotice}</span>
+          </div>
+        )}
 
-              {/* Form side */}
-              <Col md={6} className="p-4 p-lg-5 d-flex flex-column justify-content-center">
-                <div className="mb-4 text-center text-md-start">
-                  <h3 className="fw-bold mb-1">Đăng nhập tài khoản</h3>
-                  <p className="text-muted small">Chào mừng bạn quay trở lại với MatchaJob</p>
-                </div>
+        {registerNotice && !formError && !expiredNotice && (
+          <div
+            className="auth-alert auth-alert--info"
+            role="status"
+            data-testid="register-success-notice"
+          >
+            <i className="bi bi-check-circle" aria-hidden="true" />
+            <span>{registerNotice}</span>
+          </div>
+        )}
 
-                {/* Role switcher buttons */}
-                <div className="mb-4">
-                  <Form.Label className="small fw-semibold text-muted d-block">Vai trò đăng nhập:</Form.Label>
-                  <ButtonGroup className="w-100">
-                    <Button 
-                      variant={role === "candidate" ? "success" : "outline-secondary"} 
-                      size="sm"
-                      onClick={() => setRole("candidate")}
-                    >
-                      Ứng viên
-                    </Button>
-                    <Button 
-                      variant={role === "employer" ? "primary" : "outline-secondary"} 
-                      size="sm"
-                      onClick={() => setRole("employer")}
-                    >
-                      Nhà tuyển dụng
-                    </Button>
-                  </ButtonGroup>
-                </div>
+        {formError && (
+          <div className="auth-alert auth-alert--error" role="alert">
+            <i className="bi bi-exclamation-circle" aria-hidden="true" />
+            <span>{formError}</span>
+          </div>
+        )}
 
-                <Form onSubmit={handleSubmit}>
-              {!IS_API && <div className="alert alert-info small">
-                <strong>Tài khoản demo</strong><br />Ứng viên: ankhang@example.com<br />HR: talent@fpt.com<br />
-                Mật khẩu mẫu: <strong>Demo123!</strong>. Tài khoản tự đăng ký dùng mật khẩu bạn đã đặt.
-              </div>}
-                  {error && <div className="alert alert-danger" role="alert">{error}</div>}
-                  <Form.Group className="mb-3" controlId="login-email">
-                    <Form.Label className="small fw-semibold">Địa chỉ Email</Form.Label>
-                    <Form.Control aria-label="Email" autoComplete="username" disabled={busy}
-                      type="email" 
-                      required 
-                      value={email} 
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                  </Form.Group>
+        {oauthNotice && (
+          <div className="auth-alert auth-alert--info" role="status">
+            <i className="bi bi-info-circle" aria-hidden="true" />
+            <span>{oauthNotice}</span>
+          </div>
+        )}
 
-                  <Form.Group className="mb-3" controlId="login-password">
-                    <div className="d-flex justify-content-between">
-                      <Form.Label className="small fw-semibold">Mật khẩu</Form.Label>
-                      <Link to="/forgot-password" className="small text-success text-decoration-none">
-                        Quên mật khẩu?
-                      </Link>
-                    </div>
-                    <div className="position-relative">
-                      <Form.Control aria-label="Mật khẩu" autoComplete="current-password" disabled={busy}
-                        type={showPassword ? "text" : "password"} 
-                        required
-                        value={password} 
-                        onChange={(e) => setPassword(e.target.value)}
-                      />
-                      <button 
-                        type="button" 
-                        className="btn btn-link position-absolute end-0 top-50 translate-middle-y text-muted text-decoration-none"
-                        onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                        aria-pressed={showPassword}
-                        disabled={busy}
-                      >
-                        <i className={`bi ${showPassword ? "bi-eye-slash" : "bi-eye"}`}></i>
-                      </button>
-                    </div>
-                  </Form.Group>
+        <AuthInput
+          ref={emailInputRef}
+          id="login-email"
+          label="Địa chỉ Email"
+          aria-label="Email"
+          type="email"
+          icon="bi-envelope"
+          autoComplete="username"
+          placeholder="name@example.com"
+          maxLength={255}
+          required
+          disabled={busy}
+          value={email}
+          error={fieldErrors.email}
+          onChange={handleEmailChange}
+        />
 
-                  <Button disabled={busy} type="submit" variant="success" className="w-100 py-2 fw-bold mb-3">
-                    {busy ? "Đang đăng nhập…" : `Đăng nhập (${roleNames[role]})`}
-                  </Button>
+        <PasswordInput
+          ref={passwordInputRef}
+          id="login-password"
+          label="Mật khẩu"
+          aria-label="Mật khẩu"
+          autoComplete="current-password"
+          placeholder="Nhập mật khẩu của bạn"
+          required
+          disabled={busy}
+          value={password}
+          error={fieldErrors.password}
+          onChange={handlePasswordChange}
+        />
 
-                  <div className="text-center text-muted small">
-                    Chưa có tài khoản?{" "}
-                    <Link to="/register" className="text-success fw-bold text-decoration-none">
-                      Đăng ký ngay
-                    </Link>
-                  </div>
-                </Form>
-              </Col>
-            </Row>
-          </Card>
-        </Col>
-      </Row>
-    </Container>
+        <div className="auth-login-options">
+          <label className="auth-checkbox" htmlFor="login-remember">
+            <input
+              id="login-remember"
+              type="checkbox"
+              checked={rememberMe}
+              disabled={busy}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setRememberMe(checked);
+                if (!checked) {
+                  persistRememberedEmail("", false);
+                }
+              }}
+            />
+            <span>Ghi nhớ đăng nhập</span>
+          </label>
+
+          <Link to="/forgot-password" className="auth-inline-link">
+            Quên mật khẩu?
+          </Link>
+        </div>
+
+        <AuthButton
+          type="submit"
+          variant="primary"
+          fullWidth
+          loading={busy}
+          loadingText="Đang đăng nhập…"
+        >
+          Đăng nhập
+        </AuthButton>
+
+        <div className="auth-divider" role="separator" aria-label="Hoặc">
+          <span>Hoặc</span>
+        </div>
+
+        <GoogleAuthButton
+          label="Tiếp tục với Google"
+          disabled={busy}
+          onClick={handleGoogleLogin}
+        />
+
+        <FormNavigation
+          showActions={false}
+          switchText="Chưa có tài khoản?"
+          switchLinkLabel="Đăng ký ngay"
+          switchLinkTo="/role"
+        />
+      </form>
+    </AuthLayout>
   );
 }

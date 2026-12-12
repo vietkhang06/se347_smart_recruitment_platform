@@ -2,6 +2,8 @@
 
 > Hướng dẫn triển khai, seed/reset và backup/restore đã kiểm chứng: [Deployment Runbook](docs/DEPLOYMENT_RUNBOOK.md). Kết quả quality gate: [Final Acceptance Report](docs/FINAL_ACCEPTANCE_REPORT.md).
 
+> P6-01 (01/12/2026): [Prompt thực thi](docs/P6_01_EXECUTION_PROMPT.txt) · [Kết quả kiểm chứng](docs/P6_01_VERIFICATION.md). Source hiện tại ở `frontend/`, `backend/`, `ai-worker/`; các tên `Frontend_React/`/`Frontend/` trong phần lịch sử bên dưới không dùng cho deployment hiện tại. Làm theo Runbook, không theo hướng dẫn thư mục cũ.
+
 ## Demo Compose (4 service)
 
 Yêu cầu: Docker Desktop (Linux engine), Docker Compose v2, cổng host 5173 và 8081 còn trống. Các service gồm frontend, backend, ai-worker và PostgreSQL/pgvector. DB và AI chỉ nằm trong mạng Compose. Dữ liệu DB và CV nằm ở hai named volume riêng theo project name.
@@ -11,7 +13,7 @@ Trong PowerShell tại thư mục repository:
 ```powershell
 Copy-Item .env.example .env
 # Đổi POSTGRES_PASSWORD và JWT_SECRET trong .env trước khi dùng ngoài máy demo riêng.
-docker compose --env-file .env up -d --build --wait
+docker compose --env-file .env up -d --build --wait --wait-timeout 300
 .\scripts\smoke-demo.ps1
 docker compose --env-file .env ps
 docker compose --env-file .env logs --tail=100 backend ai-worker

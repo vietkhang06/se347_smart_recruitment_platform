@@ -65,7 +65,7 @@ public class BillingPersistenceService {
         PaymentRow payment = findByIdempotencyKey(companyId, idempotencyKey, true)
                 .orElseThrow(() -> new IllegalStateException("New billing payment could not be loaded."));
         jdbcClient.sql("""
-                INSERT INTO billing_invoices
+                INSERT INTO billing_payment_invoices
                     (payment_id, company_id, plan_id, invoice_number, amount, status)
                 VALUES (?, ?, ?, ?, ?, 'pending')
                 """)
@@ -198,7 +198,7 @@ public class BillingPersistenceService {
                 .params(nextStatus, signal.reference(), nextStatus, payment.id())
                 .update();
         jdbcClient.sql("""
-                UPDATE billing_invoices
+                UPDATE billing_payment_invoices
                 SET status = ?, gateway_reference = NULLIF(?, ''), paid_at = CASE WHEN ? = 'paid' THEN now() END
                 WHERE payment_id = ?
                 """)
@@ -215,7 +215,7 @@ public class BillingPersistenceService {
         return jdbcClient.sql("""
                 SELECT invoice.invoice_number, plan.name AS plan_name, invoice.amount,
                        plan.currency, invoice.status, invoice.issued_at, invoice.paid_at
-                FROM billing_invoices invoice
+                FROM billing_payment_invoices invoice
                 JOIN billing_plans plan ON plan.id = invoice.plan_id
                 WHERE invoice.company_id = ?
                 ORDER BY invoice.issued_at DESC, invoice.id DESC
@@ -301,7 +301,7 @@ public class BillingPersistenceService {
                        invoice.invoice_number, plan.name AS plan_name, plan.currency
                 FROM billing_payments payment
                 JOIN billing_plans plan ON plan.id = payment.plan_id
-                LEFT JOIN billing_invoices invoice ON invoice.payment_id = payment.id
+                LEFT JOIN billing_payment_invoices invoice ON invoice.payment_id = payment.id
                 """;
     }
 

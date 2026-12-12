@@ -23,34 +23,48 @@ function read(key) {
   }
 }
 
-function AccountFavorites({ children, account }) {
-  const key = `matchajob-favorites:${account}`;
+function AccountFavorites({ children, account, role }) {
+  const canSave = role === "candidate" && Boolean(account);
+  const key = canSave ? `matchajob-favorites:${account}` : null;
   const { showToast } = useToast();
 
   const [favorites, setFavorites] = useState(
-    () => read(key)
+    () => (key ? read(key) : [])
   );
 
   useEffect(() => {
-    const sync = event => {
+    if (!key) {
+      setFavorites([]);
+      return undefined;
+    }
+
+    const sync = (event) => {
       if (!event.key || event.key === key) {
         setFavorites(read(key));
       }
     };
 
     window.addEventListener("storage", sync);
-
-    return () =>
-      window.removeEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
   }, [key]);
 
-  const toggleFavorite = jobId => {
+  const toggleFavorite = (jobId) => {
+    if (!role) {
+      showToast("Vui lòng đăng nhập tài khoản Ứng viên để lưu việc làm.", "warning");
+      return false;
+    }
+
+    if (!canSave || !key) {
+      showToast("Chỉ tài khoản Ứng viên mới có thể lưu tin yêu thích.", "warning");
+      return false;
+    }
+
     const id = String(jobId);
     const current = read(key);
     const exists = current.includes(id);
 
     const next = exists
-      ? current.filter(value => value !== id)
+      ? current.filter((value) => value !== id)
       : [...current, id];
 
     try {
@@ -62,10 +76,13 @@ function AccountFavorites({ children, account }) {
           ? "Đã bỏ lưu việc làm."
           : "Đã lưu việc làm."
       );
+      return true;
     } catch {
       showToast(
-        "Không lưu được. Kiểm tra bộ nhớ trình duyệt."
+        "Không lưu được. Kiểm tra bộ nhớ trình duyệt.",
+        "danger"
       );
+      return false;
     }
   };
 
@@ -73,8 +90,9 @@ function AccountFavorites({ children, account }) {
     <FavoritesContext.Provider
       value={{
         favorites,
+        canSave,
         toggleFavorite,
-        isFavorite: id => favorites.includes(String(id))
+        isFavorite: (id) => canSave && favorites.includes(String(id))
       }}
     >
       {children}
@@ -85,12 +103,14 @@ function AccountFavorites({ children, account }) {
 export function FavoritesProvider({ children }) {
   const { user } = useAuth();
 
-  const account = user?.email
-    ? `${user.role}:${user.email.trim().toLowerCase()}`
-    : "guest";
+  const role = user?.role || null;
+  const account =
+    role === "candidate" && user?.email
+      ? `${role}:${user.email.trim().toLowerCase()}`
+      : "";
 
   return (
-    <AccountFavorites key={account} account={account}>
+    <AccountFavorites key={account || "anonymous"} account={account} role={role}>
       {children}
     </AccountFavorites>
   );

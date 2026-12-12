@@ -16,6 +16,7 @@ import {
 } from "../../../services/mockStore";
 import { interviewService } from "../../../services";
 import MatchaDatePicker from "../../../components/common/MatchaDatePicker";
+import MatchaSelect from "../../../components/common/MatchaSelect";
 
 // Nút 3 chấm thao tác tùy biến đồng bộ với JobsView và CandidatesView
 const CustomThreeDotsToggle = forwardRef(({ onClick, disabled }, ref) => (
@@ -929,21 +930,24 @@ export default function InterviewsView({
                 </div>
               </div>
 
-              <Form.Group className="mb-3">
-                <Form.Label className="small fw-semibold">Hình thức phỏng vấn</Form.Label>
-                <Form.Select
-                  value={editing.type || ""}
-                  onChange={(e) =>
-                    setEditing({ ...editing, type: e.target.value })
-                  }
-                >
-                  <option value="Google Meet (Trực tuyến)">Google Meet (Trực tuyến)</option>
-                  <option value="Zoom (Trực tuyến)">Zoom (Trực tuyến)</option>
-                  <option value="Microsoft Teams (Trực tuyến)">Microsoft Teams (Trực tuyến)</option>
-                  <option value="Trực tiếp tại văn phòng">Trực tiếp tại văn phòng</option>
-                  <option value="Phỏng vấn qua điện thoại">Phỏng vấn qua điện thoại</option>
-                </Form.Select>
-              </Form.Group>
+              <MatchaSelect
+                id="edit-interview-type"
+                label="Hình thức phỏng vấn"
+                icon="bi-camera-video"
+                size="sm"
+                placeholder="Chọn hình thức phỏng vấn"
+                value={editing.type || ""}
+                onChange={(nextType) =>
+                  setEditing({ ...editing, type: nextType })
+                }
+                options={[
+                  "Google Meet (Trực tuyến)",
+                  "Zoom (Trực tuyến)",
+                  "Microsoft Teams (Trực tuyến)",
+                  "Trực tiếp tại văn phòng",
+                  "Phỏng vấn qua điện thoại"
+                ]}
+              />
 
               <Form.Group className="mb-3">
                 <Form.Label className="small fw-semibold">Link phòng họp (nếu có)</Form.Label>

@@ -1,12 +1,14 @@
 import { Link } from "react-router-dom";
 import Card from "react-bootstrap/Card";
 import Badge from "react-bootstrap/Badge";
-import Button from "react-bootstrap/Button";
+import { useAuth } from "../../context/AuthContext";
 import { useFavorites } from "../../context/FavoritesContext";
 
 export default function JobCard({ job, aosDelay = 0 }) {
+  const { user } = useAuth() || {};
   const { isFavorite, toggleFavorite } = useFavorites();
-  const fav = isFavorite(job.id);
+  const canSaveJob = user?.role === "candidate";
+  const fav = canSaveJob ? isFavorite(job.id) : false;
 
   return (
     <Card 
@@ -37,18 +39,22 @@ export default function JobCard({ job, aosDelay = 0 }) {
           </div>
         </div>
 
-        <button 
-          className={`btn-fav ${fav ? "active" : ""}`} 
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            toggleFavorite(job.id);
-          }}
-          title={fav ? "Bỏ lưu" : "Lưu việc làm"}
-          style={{ zIndex: 2 }}
-        >
-          <i className={`bi ${fav ? "bi-heart-fill text-danger" : "bi-heart"}`}></i>
-        </button>
+        {canSaveJob && (
+          <button
+            type="button"
+            className={`btn-fav ${fav ? "active" : ""}`}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleFavorite(job.id);
+            }}
+            aria-label={fav ? "Bỏ lưu việc làm" : "Lưu việc làm"}
+            title={fav ? "Bỏ lưu" : "Lưu việc làm"}
+            style={{ zIndex: 2 }}
+          >
+            <i className={`bi ${fav ? "bi-heart-fill text-danger" : "bi-heart"}`}></i>
+          </button>
+        )}
       </div>
 
       <div className="d-flex flex-wrap gap-2 my-2">

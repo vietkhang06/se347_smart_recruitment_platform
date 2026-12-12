@@ -17,5 +17,10 @@ public class ApplicationRankingResponse {
 
     private UUID jobId;
     private int totalCandidates;
+    private String rankingPolicyVersion;
+    private Integer page;
+    private Integer size;
+    private Integer totalPages;
+    private Boolean last;
     private List<ApplicationRankingItem> items;
 }

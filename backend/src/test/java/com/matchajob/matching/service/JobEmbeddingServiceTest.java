@@ -66,8 +66,26 @@ class JobEmbeddingServiceTest {
                 eq(jobId),
                 eq(0),
                 contains("Senior Java Developer"),
-                eq(mockVector)
+                eq(mockVector),
+                eq(mockResponse.provenance())
         );
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"external", "deterministic", "fallback"})
+    void persistsActualWorkerProvenance(String mode) {
+        boolean external = "external".equals(mode);
+        boolean fallback = "fallback".equals(mode);
+        var response = EmbeddingsResponse.builder().embeddings(List.of(Collections.nCopies(1536, 0.1f)))
+                .dimension(1536).model(external ? "text-embedding-3-small" : "deterministic-sha256-1536d-v1" + (fallback ? "-fallback" : ""))
+                .source(external ? "external_model" : "deterministic_sha256")
+                .provider(external ? "openai" : "deterministic").fallbackUsed(fallback)
+                .vectorSpace(external ? "openai:text-embedding-3-small:1536" : "deterministic-sha256-1536d-v1").build();
+        var job = Job.builder().id(UUID.randomUUID()).title("Java developer").build();
+        when(aiWorkerClient.generateEmbeddings(any())).thenReturn(response);
+        assertThat(service.generateAndSaveJobEmbedding(job)).isTrue();
+        verify(embeddingRepository).saveEmbedding(any(), eq("job"), eq(job.getId()), eq(0), anyString(),
+                eq(response.getEmbeddings().get(0)), eq(response.provenance()));
     }
 
     @Test

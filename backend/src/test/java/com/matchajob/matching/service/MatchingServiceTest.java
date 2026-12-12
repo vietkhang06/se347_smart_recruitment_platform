@@ -20,6 +20,8 @@ import com.matchajob.processing.repository.ProcessingJobRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -445,8 +447,9 @@ class MatchingServiceTest {
                 .claim(applicationId);
     }
 
-    @Test
-    void evaluatesApplicationMatchOnAiWorkerExceptionMarksClaimFailedAsRetryable() {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void workerConnectionErrorKeepsItsCodeWhenAttemptsAreExhausted(int attempt) {
         UUID applicationId = UUID.randomUUID();
         UUID jobId = UUID.randomUUID();
         UUID cvVersionId = UUID.randomUUID();
@@ -459,7 +462,7 @@ class MatchingServiceTest {
                 .status("PROCESSING")
                 .leaseToken("lease-test-token")
                 .leaseExpiresAt(java.time.Instant.now().plusSeconds(120))
-                .attemptCount(1)
+                .attemptCount(attempt)
                 .maxAttempts(3)
                 .build();
 
@@ -504,14 +507,17 @@ class MatchingServiceTest {
                         "AI Worker connection failed"
                 ));
 
+        boolean retryable = attempt < 3;
         assertThatThrownBy(() -> service.evaluateApplicationMatch(applicationId))
-                .isInstanceOf(MatchingException.class)
-                .hasMessageContaining("Matching Worker could not complete");
+                .isInstanceOfSatisfying(MatchingException.class, error -> {
+                    assertThat(error.getCode()).isEqualTo("MATCHING_WORKER_UNAVAILABLE");
+                    assertThat(error.isRetryable()).isEqualTo(retryable);
+                });
 
         verify(persistence).fail(
                 eq(claimedJob),
                 eq("AI Worker connection failed."),
-                eq(true)
+                eq(retryable)
         );
 
         verify(matchResultRepository, never())

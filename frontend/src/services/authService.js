@@ -78,9 +78,17 @@ function toSession(account, role) {
 function apiSession(data) {
   const role = String(data?.role || "").toLowerCase();
   if (!data?.id || !["candidate", "employer", "admin"].includes(role)) throw new Error("Dữ liệu tài khoản từ máy chủ không hợp lệ.");
-  return { id: data.id, email: normalize(data.email), name: data.full_name || data.fullName || "", role,
-    loggedIn: true, mode: DATA_MODE, companies: data.companies || [],
-    ...(role === "employer" ? { companyId: data.companies?.[0]?.id || null } : {}) };
+  return {
+    id: data.id,
+    email: normalize(data.email),
+    name: data.full_name || data.fullName || "",
+    avatarUrl: data.avatar_url || data.avatarUrl || "",
+    role,
+    loggedIn: true,
+    mode: DATA_MODE,
+    companies: data.companies || [],
+    ...(role === "employer" ? { companyId: data.companies?.[0]?.id || null } : {})
+  };
 }
 function persist(user) {
   storage.setUser(user);
@@ -88,6 +96,30 @@ function persist(user) {
   window.dispatchEvent(new Event("matchajob:auth-changed"));
   return user;
 }
+function createEndpointNotImplementedError(featureName) {
+  const err = new Error(
+    `Chức năng ${featureName} chưa có API phía Backend (AuthController hiện mới hỗ trợ /v1/auth/register và /v1/auth/login).`
+  );
+  err.status = 501;
+  err.code = "ENDPOINT_NOT_IMPLEMENTED";
+  return err;
+}
+
+function readConfiguredAuthPath(envKey) {
+  const raw = String(import.meta.env?.[envKey] || "").trim();
+  return raw.startsWith("/") ? raw : "";
+}
+
+export function getAuthVerificationCapabilities() {
+  return {
+    verifyEmail: Boolean(readConfiguredAuthPath("VITE_AUTH_VERIFY_EMAIL_PATH")),
+    resendOtp: Boolean(readConfiguredAuthPath("VITE_AUTH_RESEND_OTP_PATH")),
+    forgotPassword: true,
+    resetPassword: true,
+    changePassword: true
+  };
+}
+
 export const authService = {
   getUser() {
     const saved = storage.getUser();
@@ -111,12 +143,12 @@ export const authService = {
     storage.setUser(user);
     return user;
   },
-  async loginWithCredentials(email, requestedRole = "candidate", password = "") {
+  async loginWithCredentials(email, requestedRole = null, password = "") {
     if (!IS_API) {
       const account = findAccount(email);
       const role = validateAccount(account);
       await mockAuthService.verify(account, password);
-      if (requestedRole !== role) throw new Error(`Email này thuộc vai trò ${account.role}. Hãy chọn đúng vai trò.`);
+      if (requestedRole && requestedRole !== role) throw new Error(`Email này thuộc vai trò ${account.role}. Hãy chọn đúng vai trò.`);
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem("matchajob_active_candidate_id");
       if (account.candidateId) localStorage.setItem("matchajob_active_candidate_id", String(account.candidateId));
@@ -137,6 +169,54 @@ export const authService = {
     if (password.length < 8 || new TextEncoder().encode(password).length > 72) throw new Error("Mật khẩu cần ít nhất 8 ký tự và tối đa 72 byte UTF-8.");
     if (!IS_API) return mockAuthService.register({ email, password, role, name, companyName });
     return httpClient.post("/v1/auth/register", { email: normalize(email), password, role: role.toUpperCase() }, { auth: false });
+  },
+  async verifyEmailOtp({ email, otp }) {
+    const path = readConfiguredAuthPath("VITE_AUTH_VERIFY_EMAIL_PATH");
+    if (!path) throw createEndpointNotImplementedError("xác thực email bằng OTP");
+    return httpClient.post(path, { email: normalize(email), otp: String(otp || "").trim() }, { auth: false });
+  },
+  async resendEmailOtp({ email }) {
+    const path = readConfiguredAuthPath("VITE_AUTH_RESEND_OTP_PATH");
+    if (!path) throw createEndpointNotImplementedError("gửi lại mã OTP xác thực email");
+    return httpClient.post(path, { email: normalize(email) }, { auth: false });
+  },
+  async requestPasswordReset({ email }) {
+    if (!IS_API) {
+      return mockAuthService.requestPasswordReset({ email: normalize(email) });
+    }
+    const path = readConfiguredAuthPath("VITE_AUTH_FORGOT_PASSWORD_PATH") || "/v1/auth/forgot-password";
+    return httpClient.post(path, { email: normalize(email) }, { auth: false });
+  },
+  async confirmPasswordReset({ token, email = "", otp = "", newPassword }) {
+    if (!IS_API) {
+      return mockAuthService.confirmPasswordReset({ token, email: normalize(email), newPassword });
+    }
+    const path = readConfiguredAuthPath("VITE_AUTH_RESET_PASSWORD_PATH") || "/v1/auth/reset-password";
+    return httpClient.post(
+      path,
+      {
+        token: String(token || "").trim(),
+        ...(email ? { email: normalize(email) } : {}),
+        ...(otp ? { otp: String(otp).trim() } : {}),
+        newPassword
+      },
+      { auth: false }
+    );
+  },
+  async changePassword({ currentPassword, newPassword }) {
+    if (!IS_API) {
+      const currentUser = this.getUser();
+      if (!currentUser?.id) throw new Error("Vui lòng đăng nhập lại để đổi mật khẩu.");
+      return mockAuthService.changePassword({
+        userId: currentUser.id,
+        currentPassword,
+        newPassword
+      });
+    }
+    return httpClient.post("/v1/users/me/change-password", {
+      currentPassword,
+      newPassword
+    });
   },
   login(email, requestedRole = "candidate", password = "") {
     return this.loginWithCredentials(email, requestedRole, password);

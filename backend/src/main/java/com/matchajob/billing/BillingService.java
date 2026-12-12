@@ -22,7 +22,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
-@Service
+@Service("employerBillingService")
 public class BillingService {
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;

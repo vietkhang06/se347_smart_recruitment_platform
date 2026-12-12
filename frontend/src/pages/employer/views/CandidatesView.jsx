@@ -9,6 +9,7 @@ import Badge from "react-bootstrap/Badge";
 import { useToast } from "../../../context/ToastContext";
 import { STAGES_PIPELINE } from "../../../mock";
 import { formatNumber } from "../../../utils/formatUtils";
+import MatchaSelect from "../../../components/common/MatchaSelect";
 
 export function candidateScore(candidate) {
   const raw = candidate.matchScore ?? candidate.match;
@@ -152,62 +153,99 @@ export default function CandidatesView({ candidates = [], onOpenCandidate, onInv
         </div>
       </div>
 
-      {/* Filter Strip: Tinh chỉnh kích thước cân đối, tránh search quá dài và stage quá hẹp */}
+      {/* Filter Strip: Tinh chỉnh kích thước cân đối, dùng MatchaSelect chuẩn dự án */}
       <div className="d-flex flex-wrap align-items-center gap-2 mb-4">
-        {/* Thanh tìm kiếm: Cố định độ rộng tối đa 380px để không lấn át các bộ lọc */}
+        {/* Thanh tìm kiếm: đồng bộ chiều cao 42px với MatchaSelect */}
         <div style={{ flex: "1 1 240px", maxWidth: "380px" }}>
-          <InputGroup size="sm">
-            <InputGroup.Text style={{ backgroundColor: "var(--surface-2)", borderColor: "var(--border)", color: "var(--muted)" }}>
+          <InputGroup>
+            <InputGroup.Text
+              style={{
+                height: "42px",
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--border)",
+                color: "var(--muted)",
+                borderTopLeftRadius: "10px",
+                borderBottomLeftRadius: "10px"
+              }}
+            >
               <i className="bi bi-search" />
             </InputGroup.Text>
             <Form.Control
               placeholder="Tìm theo tên ứng viên, vị trí hoặc kỹ năng..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ backgroundColor: "var(--surface-2)", borderColor: "var(--border)", color: "var(--text)" }}
+              style={{
+                height: "42px",
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--border)",
+                color: "var(--text)",
+                borderTopRightRadius: "10px",
+                borderBottomRightRadius: "10px"
+              }}
             />
           </InputGroup>
         </div>
 
-        {/* Lọc vị trí: linh hoạt theo màn hình */}
+        {/* Lọc vị trí */}
         <div className="filter-select-col">
-          <Form.Select
+          <MatchaSelect
+            id="candidates-job-filter"
+            ariaLabel="Lọc theo vị trí tuyển dụng"
+            icon="bi-briefcase"
             size="sm"
+            inline
+            highlightActive
             value={jobFilter}
-            onChange={(e) => setJobFilter(e.target.value)}
-          >
-            <option value="all">Tất cả vị trí</option>
-            {jobOptions.map((job) => (
-              <option key={job} value={job}>{job}</option>
-            ))}
-          </Form.Select>
+            onChange={setJobFilter}
+            options={[
+              { value: "all", label: "Tất cả vị trí" },
+              ...jobOptions.map((job) => ({ value: job, label: job }))
+            ]}
+          />
         </div>
 
-        {/* Lọc giai đoạn: linh hoạt theo màn hình */}
+        {/* Lọc giai đoạn */}
         <div className="filter-select-col">
-          <Form.Select
+          <MatchaSelect
+            id="candidates-stage-filter"
+            ariaLabel="Lọc theo giai đoạn"
+            icon="bi-funnel"
             size="sm"
+            inline
+            highlightActive
             value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-          >
-            <option value="all">Tất cả giai đoạn</option>
-            {Array.from(new Set([...STAGES_PIPELINE, "Đã rút", "Đã từ chối", ...candidates.map(c => c.stage).filter(Boolean)])).map((stg) => (
-              <option key={stg} value={stg}>{stg}</option>
-            ))}
-          </Form.Select>
+            onChange={setStageFilter}
+            options={[
+              { value: "all", label: "Tất cả giai đoạn" },
+              ...Array.from(
+                new Set([
+                  ...STAGES_PIPELINE,
+                  "Đã rút",
+                  "Đã từ chối",
+                  ...candidates.map((c) => c.stage).filter(Boolean)
+                ])
+              ).map((stg) => ({ value: stg, label: stg }))
+            ]}
+          />
         </div>
 
-        {/* Lọc mức độ phù hợp: linh hoạt theo màn hình */}
+        {/* Lọc mức độ phù hợp */}
         <div className="filter-select-col">
-          <Form.Select
+          <MatchaSelect
+            id="candidates-match-filter"
+            ariaLabel="Lọc theo mức độ phù hợp"
+            icon="bi-stars"
             size="sm"
+            inline
+            highlightActive
             value={matchFilter}
-            onChange={(e) => setMatchFilter(e.target.value)}
-          >
-            <option value="all">Mức phù hợp</option>
-            <option value="90">Từ 90% (Rất cao)</option>
-            <option value="80">Từ 80% đến dưới 90%</option>
-          </Form.Select>
+            onChange={setMatchFilter}
+            options={[
+              { value: "all", label: "Tất cả mức phù hợp" },
+              { value: "90", label: "Từ 90% (Rất cao)" },
+              { value: "80", label: "Từ 80% đến dưới 90%" }
+            ]}
+          />
         </div>
       </div>
 

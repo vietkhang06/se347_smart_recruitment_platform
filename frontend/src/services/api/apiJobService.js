@@ -2,190 +2,100 @@ import { httpClient } from "../httpClient";
 import { toJobViewModel, toJobCreateRequest, toJobUpdateRequest } from "../../mappers/jobMapper";
 import { mockJobService } from "../mock/mockJobService";
 
-/**
- * Helper gọi endpoint linh hoạt xử lý tiền tố /v1 hoặc /api/v1 của Backend
- */
-async function getWithPrefixFallback(path, queryParams = "") {
-  const queryStr = queryParams ? `?${queryParams}` : "";
-  try {
-    return await httpClient.get(`/v1${path}${queryStr}`);
-  } catch (err) {
-    if (err.status === 404) {
-      return await httpClient.get(`/api/v1${path}${queryStr}`);
-    }
-    throw err;
-  }
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function normalizeJobStatusCode(status) {
+  const raw = String(status || "").toLowerCase().trim();
+  if (raw === "đang tuyển") return "active";
+  if (raw === "chờ duyệt") return "pending";
+  if (raw === "tạm dừng") return "paused";
+  if (raw === "đã đóng") return "closed";
+  if (raw === "bản nháp") return "draft";
+  return raw;
 }
 
+/**
+ * apiJobService (Strict API mode — không fallback sang mock khi lỗi/mất mạng)
+ */
 export const apiJobService = {
-  async getEmployerJobs(companyId = "COMP-01", filters = {}) {
-    const params = new URLSearchParams();
-    if (companyId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(companyId)) {
-      params.append("companyId", companyId);
+  async getEmployerJobs(companyId = "", filters = {}) {
+    const params = {};
+    if (companyId && UUID_REGEX.test(String(companyId).trim())) {
+      params.companyId = String(companyId).trim();
     }
     if (filters.status && filters.status !== "all" && filters.status !== "Tất cả") {
-      let st = filters.status.toLowerCase().trim();
-      if (st === "đang tuyển") st = "active";
-      else if (st === "bản nháp") st = "draft";
-      else if (st === "tạm dừng") st = "paused";
-      else if (st === "đã đóng") st = "closed";
-      else if (st === "chờ duyệt") st = "pending";
-      params.append("status", st);
+      params.status = normalizeJobStatusCode(filters.status);
     }
-    params.append("page", String(filters.page || 0));
-    params.append("size", String(filters.size || 50));
+    params.page = filters.page ?? 0;
+    params.size = filters.size ?? 50;
 
-    try {
-      const response = await getWithPrefixFallback("/employer/jobs", params.toString());
-      const content = response?.content || (Array.isArray(response) ? response : []);
-      let jobs = content.map(toJobViewModel);
+    const response = await httpClient.get("/v1/employer/jobs", { params });
+    const content = response?.content || (Array.isArray(response) ? response : []);
+    let jobs = content.map(toJobViewModel);
 
-      // Lọc từ khóa phía client nếu backend chưa hỗ trợ param keyword
-      if (filters.keyword && filters.keyword.trim()) {
-        const kw = filters.keyword.toLowerCase().trim();
-        jobs = jobs.filter(
-          (j) =>
-            j.title.toLowerCase().includes(kw) ||
-            j.department.toLowerCase().includes(kw) ||
-            j.skills.some((s) => s.toLowerCase().includes(kw))
-        );
-      }
-      return jobs;
-    } catch (err) {
-      if (err.status === 401) throw err;
-      console.warn("[apiJobService] Lỗi gọi API /employer/jobs, fallback sang mock:", err.message);
-      return mockJobService.getEmployerJobs(companyId, filters);
+    if (filters.keyword && filters.keyword.trim()) {
+      const kw = filters.keyword.toLowerCase().trim();
+      jobs = jobs.filter(
+        (j) =>
+          j.title.toLowerCase().includes(kw) ||
+          j.department.toLowerCase().includes(kw) ||
+          j.skills.some((s) => s.toLowerCase().includes(kw))
+      );
     }
+    return jobs;
   },
 
   async getJobById(jobId) {
-    try {
-      const response = await getWithPrefixFallback(`/jobs/${jobId}`);
-      return toJobViewModel(response);
-    } catch (err) {
-      if (err.status === 400 || err.status === 401 || err.status === 403) throw err;
-      console.warn(`[apiJobService] Lỗi lấy chi tiết job ${jobId}, fallback sang mock:`, err.message);
-      return mockJobService.getJobById(jobId);
+    const response = await httpClient.get(`/v1/jobs/${encodeURIComponent(jobId)}`);
+    if (!response || !response.id) {
+      throw new Error("Không tìm thấy dữ liệu chi tiết tin tuyển dụng.");
     }
+    return toJobViewModel(response);
   },
 
-  async createJob(jobInput, companyId = "COMP-01") {
+  async createJob(jobInput, companyId = "") {
     const payload = toJobCreateRequest(jobInput, companyId);
-    try {
-      let created;
-      try {
-        created = await httpClient.post("/v1/employer/jobs", payload);
-      } catch (err) {
-        if (err.status === 404) {
-          created = await httpClient.post("/api/v1/employer/jobs", payload);
-        } else {
-          throw err;
-        }
-      }
-      return toJobViewModel(created);
-    } catch (err) {
-      // Nếu là lỗi nghiệp vụ từ backend (400, 403, 409, validation) thì ném ra cho UI xử lý
-      if (err.status === 400 || err.status === 401 || err.status === 403 || err.status === 409 || err.status === 422) {
-        throw err;
-      }
-      console.warn("[apiJobService] Lỗi kết nối tạo job qua API, fallback sang mock:", err.message);
-      return mockJobService.createJob(jobInput, companyId);
-    }
+    const created = await httpClient.post("/v1/employer/jobs", payload);
+    return toJobViewModel(created);
   },
 
   async updateJob(jobId, jobUpdate) {
     const payload = toJobUpdateRequest(jobUpdate);
-    try {
-      let updated;
-      try {
-        updated = await httpClient.put(`/v1/employer/jobs/${jobId}`, payload);
-      } catch (err) {
-        if (err.status === 404) {
-          updated = await httpClient.put(`/api/v1/employer/jobs/${jobId}`, payload);
-        } else {
-          throw err;
-        }
-      }
-      return toJobViewModel(updated);
-    } catch (err) {
-      if (err.status === 400 || err.status === 401 || err.status === 403 || err.status === 409 || err.status === 422) {
-        throw err;
-      }
-      console.warn(`[apiJobService] Lỗi cập nhật job ${jobId}, fallback sang mock:`, err.message);
-      return mockJobService.updateJob(jobId, jobUpdate);
-    }
+    const updated = await httpClient.put(
+      `/v1/employer/jobs/${encodeURIComponent(jobId)}`,
+      payload
+    );
+    return toJobViewModel(updated);
   },
 
   async updateJobStatus(jobId, status) {
-    let statusCode = status.toLowerCase().trim();
-    if (statusCode === "đang tuyển") statusCode = "active";
-    else if (statusCode === "chờ duyệt") statusCode = "pending";
-    else if (statusCode === "tạm dừng") statusCode = "paused";
-    else if (statusCode === "đã đóng") statusCode = "closed";
-    else if (statusCode === "bản nháp") statusCode = "draft";
-
-    try {
-      let updated;
-      const payload = { status: statusCode };
-      try {
-        updated = await httpClient.patch(`/v1/employer/jobs/${jobId}/status`, payload);
-      } catch (err) {
-        if (err.status === 404) {
-          updated = await httpClient.patch(`/api/v1/employer/jobs/${jobId}/status`, payload);
-        } else {
-          throw err;
-        }
-      }
-      return toJobViewModel(updated);
-    } catch (err) {
-      if (err.status === 400 || err.status === 401 || err.status === 403 || err.status === 409 || err.status === 422) {
-        throw err;
-      }
-      console.warn(`[apiJobService] Lỗi đổi status job ${jobId}, fallback sang mock:`, err.message);
-      return mockJobService.updateJobStatus(jobId, status);
-    }
+    const statusCode = normalizeJobStatusCode(status);
+    const updated = await httpClient.patch(
+      `/v1/employer/jobs/${encodeURIComponent(jobId)}/status`,
+      { status: statusCode }
+    );
+    return toJobViewModel(updated);
   },
 
   async deleteJob(jobId) {
-    try {
-      try {
-        await httpClient.delete(`/v1/employer/jobs/${jobId}`);
-      } catch (err) {
-        if (err.status === 404) {
-          await httpClient.delete(`/api/v1/employer/jobs/${jobId}`);
-        } else {
-          throw err;
-        }
-      }
-      return true;
-    } catch (err) {
-      if (err.status === 400 || err.status === 401 || err.status === 403) {
-        throw err;
-      }
-      console.warn(`[apiJobService] Lỗi xóa job ${jobId}, fallback sang mock:`, err.message);
-      return mockJobService.deleteJob(jobId);
-    }
+    await httpClient.delete(`/v1/employer/jobs/${encodeURIComponent(jobId)}`);
+    return true;
   },
 
   async getCategories() {
-    try {
-      return await getWithPrefixFallback("/categories");
-    } catch (err) {
-      console.warn("[apiJobService] Lỗi lấy danh mục, fallback sang mock:", err.message);
-      return mockJobService.getCategories();
-    }
+    const response = await httpClient.get("/v1/categories");
+    return Array.isArray(response) ? response : [];
   },
 
   async getSkills(categoryId = null) {
-    try {
-      const q = categoryId ? `categoryId=${categoryId}` : "";
-      return await getWithPrefixFallback("/skills", q);
-    } catch (err) {
-      console.warn("[apiJobService] Lỗi lấy kỹ năng, fallback sang mock:", err.message);
-      return mockJobService.getSkills(categoryId);
-    }
+    const params = categoryId && UUID_REGEX.test(String(categoryId).trim())
+      ? { categoryId: String(categoryId).trim() }
+      : undefined;
+    const response = await httpClient.get("/v1/skills", { params });
+    return Array.isArray(response) ? response : [];
   },
 
+  // Bản nháp cục bộ của trình soạn thảo (UI autosave trên trình duyệt, không phải API)
   getJobDraft: () => mockJobService.getJobDraft(),
   saveJobDraft: (draft) => mockJobService.saveJobDraft(draft),
   clearJobDraft: () => mockJobService.clearJobDraft()

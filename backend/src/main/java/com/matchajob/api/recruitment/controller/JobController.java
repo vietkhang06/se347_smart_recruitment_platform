@@ -5,19 +5,38 @@ import com.matchajob.api.recruitment.dto.JobSearchCriteria;
 import com.matchajob.api.recruitment.dto.JobSummaryResponse;
 import com.matchajob.api.recruitment.dto.PageResponse;
 import com.matchajob.api.recruitment.service.JobService;
-import lombok.RequiredArgsConstructor;
+import com.matchajob.security.ResourceOwnershipService;
+import com.matchajob.security.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/v1/jobs")
-@RequiredArgsConstructor
 public class JobController {
 
     private final JobService jobService;
+    private final ResourceOwnershipService resourceOwnershipService;
+
+    public JobController(JobService jobService) {
+        this(jobService, null);
+    }
+
+    @Autowired
+    public JobController(
+            JobService jobService,
+            @Autowired(required = false) ResourceOwnershipService resourceOwnershipService
+    ) {
+        this.jobService = jobService;
+        this.resourceOwnershipService = resourceOwnershipService;
+    }
 
     @GetMapping
     public ResponseEntity<PageResponse<JobSummaryResponse>> searchJobs(
@@ -51,7 +70,28 @@ public class JobController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<JobDetailResponse> getJobDetail(@PathVariable UUID id) {
-        return ResponseEntity.ok(jobService.getJobDetail(id));
+    public ResponseEntity<JobDetailResponse> getJobDetail(
+            @PathVariable UUID id,
+            Authentication authentication) {
+        JobDetailResponse detail = jobService.getJobDetail(id);
+        boolean isPublicActive = detail != null && "active".equalsIgnoreCase(detail.getStatus());
+
+        if (!isPublicActive) {
+            boolean isAnonymous = authentication == null
+                    || !authentication.isAuthenticated()
+                    || authentication instanceof AnonymousAuthenticationToken;
+            if (isAnonymous) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Full authentication is required to access non-active job details"
+                );
+            }
+            if (!SecurityUtils.hasRole(authentication, "ADMIN") && resourceOwnershipService != null) {
+                UUID userId = SecurityUtils.extractUserId(authentication);
+                resourceOwnershipService.checkEmployerJobOwnership(userId, id);
+            }
+        }
+
+        return ResponseEntity.ok(detail);
     }
 }

@@ -17,6 +17,7 @@ import {
 } from "../../services/profileService";
 import CandidateAvatar from "../../components/candidate/CandidateAvatar";
 import CandidateCV from "../../components/candidate/CandidateCV";
+import ChangePasswordModal from "../../components/common/ChangePasswordModal";
 
 function ProfileEditor() {
   const [profile, setProfile] = useState(getProfile);
@@ -28,6 +29,13 @@ function ProfileEditor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [passwordModalMode, setPasswordModalMode] = useState("change");
+
+  const openPasswordModal = (mode = "change") => {
+    setPasswordModalMode(mode);
+    setShowChangePassword(true);
+  };
 
   const checks = [
     profile.name,
@@ -268,8 +276,43 @@ function ProfileEditor() {
               Đến đơn ứng tuyển
             </Button>
           </Card>
+
+          <Card className="matcha-card p-4 border-0 shadow-sm">
+            <h2 className="h6 fw-bold mb-1">Bảo mật tài khoản</h2>
+            <p className="small text-muted mb-3">
+              Cập nhật mật khẩu mới hoặc khôi phục trực tiếp qua email tài khoản của bạn.
+            </p>
+            <div className="d-flex flex-column gap-2">
+              <button
+                type="button"
+                className="mj-sec-btn mj-sec-btn--secondary w-100"
+                onClick={() => openPasswordModal("change")}
+              >
+                <i className="bi bi-key text-success" aria-hidden="true" />
+                <span>Đổi mật khẩu</span>
+              </button>
+              <button
+                type="button"
+                className="mj-text-action-btn justify-content-center py-1"
+                onClick={() => openPasswordModal("recover")}
+              >
+                <i className="bi bi-envelope-check" aria-hidden="true" />
+                <span>Quên mật khẩu? Khôi phục qua email</span>
+              </button>
+            </div>
+          </Card>
         </Col>
       </Row>
+
+      <ChangePasswordModal
+        show={showChangePassword}
+        initialMode={passwordModalMode}
+        onHide={() => setShowChangePassword(false)}
+        onSuccess={(msg) => {
+          setError("");
+          setNotice(msg || "Đổi mật khẩu thành công.");
+        }}
+      />
     </Container>
   );
 }

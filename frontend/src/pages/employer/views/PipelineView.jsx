@@ -10,7 +10,6 @@ import Alert from "react-bootstrap/Alert";
 import Spinner from "react-bootstrap/Spinner";
 import { useToast } from "../../../context/ToastContext";
 import { STAGES_PIPELINE } from "../../../mock";
-import { mockStore } from "../../../services/mockStore";
 import { interviewService } from "../../../services";
 import { formatNumber } from "../../../utils/formatUtils";
 
@@ -138,6 +137,7 @@ export default function PipelineView({
       if (onStageChange) {
         await onStageChange(candidateId, targetStage);
       } else {
+        // fallback to mockStore for backward compatibility
         mockStore.updateCandidateStage(candidateId, targetStage);
         if (setCandidates) setCandidates(mockStore.getCandidates());
         showToast(`Đã chuyển ứng viên sang giai đoạn: ${targetStage}`);
@@ -190,6 +190,7 @@ export default function PipelineView({
       if (onStageChange) {
         await onStageChange(candidateId, fromStage);
       } else {
+        // fallback to mockStore for backward compatibility
         mockStore.updateCandidateStage(candidateId, fromStage);
         if (setCandidates) setCandidates(mockStore.getCandidates());
         showToast(`Đã hoàn tác: Đưa ${candidateName} về lại bước "${fromStage}"`);

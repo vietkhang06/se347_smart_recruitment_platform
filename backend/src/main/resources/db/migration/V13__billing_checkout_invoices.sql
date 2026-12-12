@@ -32,7 +32,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_company_active_subscription
 
 INSERT INTO company_subscriptions (company_id, plan_id, status, started_at, expires_at, jobs_used)
 SELECT company.id,
-       '10000000-0000-0000-0000-000000000001',
+       CASE
+           WHEN (SELECT COUNT(*)
+                 FROM jobs
+                 WHERE jobs.company_id = company.id
+                   AND jobs.deleted_at IS NULL
+                   AND LOWER(jobs.status) = 'active') > 2
+               THEN '10000000-0000-0000-0000-000000000003'::UUID
+           ELSE '10000000-0000-0000-0000-000000000001'::UUID
+       END,
        'active',
        now(),
        now() + INTERVAL '30 days',
@@ -83,7 +91,7 @@ CREATE INDEX idx_billing_payments_pending
     ON billing_payments (created_at)
     WHERE status = 'pending';
 
-CREATE TABLE billing_invoices (
+CREATE TABLE billing_payment_invoices (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     payment_id UUID NOT NULL UNIQUE REFERENCES billing_payments(id) ON DELETE RESTRICT,
     company_id UUID NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
@@ -97,8 +105,8 @@ CREATE TABLE billing_invoices (
     gateway_reference VARCHAR(100)
 );
 
-CREATE INDEX idx_billing_invoices_company_issued
-    ON billing_invoices (company_id, issued_at DESC);
+CREATE INDEX idx_billing_payment_invoices_company_issued
+    ON billing_payment_invoices (company_id, issued_at DESC);
 
 CREATE TABLE billing_webhook_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

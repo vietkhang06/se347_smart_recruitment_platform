@@ -3,7 +3,7 @@
 - **Phiên bản tài liệu:** Draft 0.1
 - **Ngày lập:** 2026-10-12
 - **Người tổng hợp:** Việt Khang — MVP Scope + API Convention + Integration Contract
-- **Trạng thái:** **CHỜ REVIEW — CHƯA FREEZE**
+- **Trạng thái:** **Tài liệu audit lịch sử (12/10/2026)** — phần CV–JD Matching đã chuyển sang luồng bất đồng bộ (`202 Accepted` + `GET` polling); xem contract hiện hành tại `docs/MATCHING_RESULT_API_AND_CV_JD_UI.md` và `docs/contracts/schemas/matching-result.schema.json`.
 - **Nguồn đối chiếu:** `docs/API_INVENTORY.md`, `docs/MVP_SCOPE.md`, các controller/DTO/service hiện có, `ai-worker/app` và `database/design/schema.sql`.
 
 > Tài liệu này phân biệt ba trạng thái: **Hiện có trong source** (đã tìm thấy route/code nhưng chưa đồng nghĩa đã smoke-test), **Contract mục tiêu đề xuất** (đề xuất để nhóm review trước khi triển khai), và **Cần sửa** (implementation hiện tại lệch convention mục tiêu). Ví dụ request/response chỉ là fixture minh họa cho contract, không phải dữ liệu seed của dự án.

@@ -23,6 +23,24 @@ public class ApplicationRankingItem {
     private Integer overallScore;
     private Integer skillsScore;
     private Integer experienceScore;
+    private Integer rankingScore;
+    private String rankingScoreBasis;
+    private String provenanceTier;
+    private Integer ruleScore;
+    private Boolean isLegacy;
     private String rationale;
     private Instant appliedAt;
+    private String scoringMode;
+    private String scoringSource;
+    private String provider;
+    private Boolean fallbackUsed;
+    private String algorithmVersion;
+    private String semanticSource;
+    private String embeddingSource;
+    private String embeddingModel;
+    private String embeddingProvider;
+    private Boolean embeddingFallbackUsed;
+    private Boolean embeddingCompatible;
+    private java.util.Map<String, Object> cvEmbedding;
+    private java.util.Map<String, Object> jobEmbedding;
 }

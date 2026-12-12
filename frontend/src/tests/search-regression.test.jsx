@@ -29,11 +29,13 @@ function Url() { return <output data-testid="url">{useLocation().search}</output
 it("giữ dropdown địa điểm/kinh nghiệm và đồng bộ lựa chọn lên URL", async () => {
   render(<MemoryRouter><JobsPage /><Url /></MemoryRouter>);
   await screen.findByText("React Developer");
-  expect(screen.getByLabelText("Địa điểm").tagName).toBe("SELECT");
-  fireEvent.change(screen.getByLabelText("Kinh nghiệm"), { target: { value: "1–3 năm" } });
+  expect(screen.getByRole("combobox", { name: "Địa điểm" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("combobox", { name: "Kinh nghiệm" }));
+  fireEvent.click(screen.getByRole("option", { name: "1–3 năm" }));
   await waitFor(() => expect(screen.queryByText("Designer")).toBeNull());
   expect(decodeURIComponent(screen.getByTestId("url").textContent)).toContain("experience=1–3");
-  fireEvent.change(screen.getByLabelText("Sắp xếp"), { target: { value: "match_desc" } });
+  fireEvent.click(screen.getByRole("combobox", { name: "Sắp xếp" }));
+  fireEvent.click(screen.getByRole("option", { name: "Độ phù hợp cao nhất" }));
   await waitFor(() => expect(screen.getByTestId("url").textContent).toContain("sortBy=match_desc"));
 });
 

@@ -107,6 +107,7 @@ export function toApplicationViewModel(dto, candidateSnapshot = null) {
     appliedDate: formatDate(dto.appliedAt || dto.appliedDate || dto.created_at),
     coverLetter: dto.coverLetter || dto.cover_letter || "",
     cvSnapshotUrl: dto.cvSnapshotUrl || dto.cv_snapshot_url || dto.cvUrl || "",
+    cvVersionId: String(dto.cvVersionId || dto.cv_version_id || ""),
     statusBadgeClass: stageMeta.badge
   };
 }

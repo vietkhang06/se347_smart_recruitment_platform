@@ -49,8 +49,10 @@ it("form đăng ký hiển thị loading, chặn gửi lại, rồi thông báo 
   let complete;
   authService.register.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
   show(<RegisterPage />);
+  fireEvent.change(screen.getByLabelText("Họ và tên"), { target: { value: "Nguyễn Văn A" } });
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "candidate@example.com" } });
   fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "TestPass123!" } });
+  fireEvent.change(screen.getByLabelText("Xác nhận mật khẩu"), { target: { value: "TestPass123!" } });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.submit(screen.getByRole("button", { name: "Hoàn tất đăng ký" }).closest("form"));
   await waitFor(() => expect(screen.getByRole("button", { name: "Đang đăng ký…" }).disabled).toBe(true));
