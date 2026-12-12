@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from docx import Document
 from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.main import app
 
@@ -16,11 +17,33 @@ def client():
         yield test_client
 
 
-def create_sample_pdf() -> bytes:
-    """Generate in-memory sample PDF bytes."""
+def create_sample_pdf(text: str = "") -> bytes:
+    """Build a test PDF with a ToUnicode map so VI glyphs are extractable."""
     writer = PdfWriter()
-    writer.add_blank_page(width=72, height=72)
-    # Write empty page or text
+    page = writer.add_blank_page(width=600, height=800)
+    if text:
+        codes = {char: i for i, char in enumerate(dict.fromkeys(text), start=1)}
+        mappings = "\n".join(f"<{code:02X}> <{char.encode('utf-16-be').hex()}>" for char, code in codes.items())
+        cmap = DecodedStreamObject()
+        cmap.set_data((
+            "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n"
+            "/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n"
+            f"{len(codes)} beginbfchar\n{mappings}\nendbfchar\nendcmap\n"
+            "CMapName currentdict /CMap defineresource pop\nend\nend\n"
+        ).encode("ascii"))
+        font = DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+            NameObject("/ToUnicode"): writer._add_object(cmap),
+        })
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+        })
+        stream = DecodedStreamObject()
+        payload = bytes(codes[char] for char in text).hex()
+        stream.set_data(f"BT /F1 12 Tf 20 740 Td <{payload}> Tj ET".encode("ascii"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
     buf = io.BytesIO()
     writer.write(buf)
     return buf.getvalue()
@@ -54,17 +77,48 @@ def test_cv_extract_docx(client: TestClient):
     assert data["char_count"] > 50
 
 
-def test_cv_extract_pdf(client: TestClient):
-    pdf_bytes = create_sample_pdf()
-    response = client.post(
-        "/api/v1/cv/extract",
-        files={"file": ("cv.pdf", pdf_bytes, "application/pdf")},
-    )
-    assert response.status_code == 200
+@pytest.mark.parametrize("ext", ["pdf", "docx"])
+@pytest.mark.parametrize("text", [
+    "4+ years of experience with Python but no experience with Java",
+    "4+ năm kinh nghiệm với Python nhưng chưa dùng Java",
+], ids=["en", "vi"])
+def test_cv_extract_bilingual_text(client: TestClient, ext, text):
+    if ext == "pdf":
+        content = create_sample_pdf(text)
+    else:
+        doc = Document()
+        doc.add_paragraph(text)
+        buf = io.BytesIO()
+        doc.save(buf)
+        content = buf.getvalue()
+    response = client.post("/api/v1/cv/extract", files={"file": (f"cv.{ext}", content)})
+    assert response.status_code == 200, response.text
     data = response.json()
     assert data["page_count"] == 1
-    assert "raw_text" in data
-    assert "parsed_data" in data
+    assert data["raw_text"] == text
+    assert data["parsed_data"]["skills"] == ["Python"]
+    assert data["parsed_data"]["experience_years"] == 4
+
+
+@pytest.mark.parametrize("ext", ["pdf", "docx"])
+@pytest.mark.parametrize("kind", ["empty-bytes", "blank-document", "corrupt-body"])
+def test_cv_extract_rejects_empty_and_corrupt_documents(client: TestClient, ext, kind):
+    if kind == "empty-bytes":
+        content, detail = b"", "File content is empty."
+    elif kind == "corrupt-body":
+        header = b"%PDF-1.4" if ext == "pdf" else b"PK\x03\x04"
+        content, detail = header + b" truncated body", f"Failed to parse {ext.upper()} document."
+    else:
+        if ext == "pdf":
+            content = create_sample_pdf()
+        else:
+            buf = io.BytesIO()
+            Document().save(buf)
+            content = buf.getvalue()
+        detail = f"{ext.upper()} has no extractable text"
+    response = client.post("/api/v1/cv/extract", files={"file": (f"cv.{ext}", content)})
+    assert response.status_code == 400
+    assert detail in response.json()["detail"]
 
 
 def test_cv_extract_unsupported_format(client: TestClient):

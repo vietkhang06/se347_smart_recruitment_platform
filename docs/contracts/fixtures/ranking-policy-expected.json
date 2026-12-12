@@ -26,6 +26,7 @@
       "algorithmVersion": "hybrid-v1.0.0",
       "semanticSource": "external_embedding_provider",
       "embeddingCompatible": true,
+      "embeddingFallbackUsed": false,
       "breakdown": { "rule_score": 100 }
     },
     {

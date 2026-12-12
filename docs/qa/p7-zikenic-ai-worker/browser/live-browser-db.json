@@ -1,0 +1,98 @@
+﻿{
+    "matchResults": [
+        {
+            "jobId": "b22c2b76-8d37-417c-ad91-be0bae99919a",
+            "score": 80,
+            "provenance": {
+                "provider": "deterministic",
+                "cv_embedding": {
+                    "model": "deterministic-sha256-1536d-v1",
+                    "source": "deterministic_sha256",
+                    "provider": "deterministic",
+                    "dimension": 1536,
+                    "vector_space": "deterministic-sha256-1536d-v1",
+                    "fallback_used": false
+                },
+                "scoring_mode": "hybrid",
+                "fallback_used": false,
+                "job_embedding": {
+                    "model": "deterministic-sha256-1536d-v1",
+                    "source": "deterministic_sha256",
+                    "provider": "deterministic",
+                    "dimension": 1536,
+                    "vector_space": "deterministic-sha256-1536d-v1",
+                    "fallback_used": false
+                },
+                "scoring_source": "deterministic_rule_engine",
+                "embedding_model": "deterministic-sha256-1536d-v1",
+                "semantic_source": "deterministic_sha256_synthetic",
+                "embedding_source": "deterministic_sha256",
+                "algorithm_version": "baseline-rule-v1.1.0",
+                "embedding_provider": "deterministic",
+                "normalizer_version": "normalizer-v1.1.0",
+                "embedding_compatible": true,
+                "embedding_fallback_used": false
+            },
+            "cvVersionId": "58347981-e9e9-4307-98a3-e66d40ade1f5",
+            "applicationId": "6409f830-721a-439a-96e3-5129b63ee612",
+            "matchResultId": "62ee6da2-e68c-4514-b54d-3a3152493c39"
+        },
+        {
+            "jobId": "b22c2b76-8d37-417c-ad91-be0bae99919a",
+            "score": 21,
+            "provenance": {
+                "provider": "deterministic",
+                "cv_embedding": {
+                    "model": "deterministic-sha256-1536d-v1",
+                    "source": "deterministic_sha256",
+                    "provider": "deterministic",
+                    "dimension": 1536,
+                    "vector_space": "deterministic-sha256-1536d-v1",
+                    "fallback_used": false
+                },
+                "scoring_mode": "hybrid",
+                "fallback_used": false,
+                "job_embedding": {
+                    "model": "deterministic-sha256-1536d-v1",
+                    "source": "deterministic_sha256",
+                    "provider": "deterministic",
+                    "dimension": 1536,
+                    "vector_space": "deterministic-sha256-1536d-v1",
+                    "fallback_used": false
+                },
+                "scoring_source": "deterministic_rule_engine",
+                "embedding_model": "deterministic-sha256-1536d-v1",
+                "semantic_source": "deterministic_sha256_synthetic",
+                "embedding_source": "deterministic_sha256",
+                "algorithm_version": "baseline-rule-v1.1.0",
+                "embedding_provider": "deterministic",
+                "normalizer_version": "normalizer-v1.1.0",
+                "embedding_compatible": true,
+                "embedding_fallback_used": false
+            },
+            "cvVersionId": "ee8f34f9-43cd-44a6-9efc-f1124cc7deb8",
+            "applicationId": "0ad9adc6-2792-409e-8be1-4984c99f122c",
+            "matchResultId": "d69dad5e-b457-41f3-8d77-bdc8a0b098a0"
+        }
+    ],
+    "processingJobs": [
+        {
+            "status": "COMPLETED",
+            "jobType": "APPLICATION_MATCHING",
+            "startedAt": "2026-12-12T11:45:04.71718+00:00",
+            "completedAt": "2026-12-12T11:45:04.746974+00:00",
+            "attemptCount": 1,
+            "applicationId": "6409f830-721a-439a-96e3-5129b63ee612",
+            "processingJobId": "35d2d272-95d6-4d4c-8b2b-5d6938840f7a"
+        },
+        {
+            "status": "COMPLETED",
+            "jobType": "APPLICATION_MATCHING",
+            "startedAt": "2026-12-12T11:45:07.755473+00:00",
+            "completedAt": "2026-12-12T11:45:07.782444+00:00",
+            "attemptCount": 1,
+            "applicationId": "0ad9adc6-2792-409e-8be1-4984c99f122c",
+            "processingJobId": "8ae04093-0cb4-42f1-8e49-c0ff7393d6d0"
+        }
+    ]
+}

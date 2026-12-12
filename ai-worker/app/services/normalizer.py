@@ -25,7 +25,7 @@ from app.schemas.ai import (
 # Canonical Skill Taxonomy & Aliases
 # =============================================================================
 
-NORMALIZER_VERSION = "normalizer-v1.0.0"
+NORMALIZER_VERSION = "normalizer-v1.1.0"
 
 CANONICAL_SKILL_MAP: Dict[str, str] = {
     # Languages
@@ -159,8 +159,11 @@ CANONICAL_SKILL_MAP: Dict[str, str] = {
     "data warehouse": "Data Warehousing",
 }
 
-# Sorted by length descending so longer phrases match before sub-phrases
-_SORTED_SKILL_KEYS = sorted(CANONICAL_SKILL_MAP.keys(), key=lambda s: len(s), reverse=True)
+# Prefer longer aliases and compile once; matching runs for each local clause.
+_SKILL_PATTERNS = []
+for _alias in sorted(CANONICAL_SKILL_MAP, key=len, reverse=True):
+    _boundary = r"[\w#+]" if _alias in {"c#", "c++", ".net", ".net core"} else r"\w"
+    _SKILL_PATTERNS.append((_alias, re.compile(rf"(?<!{_boundary}){re.escape(_alias)}(?!{_boundary})")))
 
 
 def _normalize_text_for_search(text: str) -> str:
@@ -171,31 +174,87 @@ def _normalize_text_for_search(text: str) -> str:
     return normalized.lower()
 
 
-def extract_skills_from_text(text: str) -> List[str]:
-    """
-    Extract canonical skills from free text using non-overlapping alias normalization.
-    Uses Unicode word boundaries to prevent false positives in Vietnamese and English.
-    """
-    if not text:
-        return []
+# Split scope at sentence/list boundaries and at signals that start a new claim.
+# Dots internal to skill aliases or decimals are not sentence boundaries.
+_CLAUSE_BOUNDARY = re.compile(
+    r"[\r\n;|!?•]+|[–—]|\.(?=\s|$)|"
+    r"\b(?:but\s+also|but|however|whereas|instead|although|nhưng|nhung|"
+    r"tuy nhiên|tuy nhien|trong khi|còn)\b|"
+    r"(?:(?<!\d),\s*(?=\S)|,\s+(?=\S)|\b(?:and|và|va|mà|ma)\s+)(?=[\"“']?(?:"
+    r"(?:i\s+|tôi\s+|toi\s+)?(?:have|has|use[ds]?|using|worked|work|know|built|"
+    r"no|not|without|never|lack\w*|experience|experienced|familiar|skilled|proficient|"
+    r"có|co|dùng|dung|sử dụng|su dung|đã|da|làm|lam|không|khong|chưa|chua|"
+    r"kinh nghiệm|kinh nghiem|thành thạo|thanh thao)\b|\d+(?:[.,]\d+)?\s*\+?\s*"
+    r"(?:years?|yrs?|months?|mos?|năm|nam|tháng|thang)\b))",
+    re.IGNORECASE,
+)
 
-    clean_text = _normalize_text_for_search(text)
-    matched: Set[str] = set()
+_NEGATION = re.compile(
+    r"\b(?:no\b(?!\s+(?:less|fewer)\s+than\b)|not\b(?!\s+(?:only|just|merely|"
+    r"less than)\b)|without|never|lacks?|lack of|(?:do|does|did|have|has|had)[’']?n[’']t|"
+    r"neither|nor|except(?:\s+for)?|excluding|"
+    r"(?:không|khong)\b(?!\s+(?:chỉ|chi|những|nhung|ít hơn|it hon|dưới|duoi)\b)|"
+    r"(?:chưa|chua)\b|(?:ngoại trừ|ngoai tru))\b|"
+    r"\b(?:0|zero)\s*[- ]?\s*(?:(?:years?|yrs?|months?|mos?|năm|nam|tháng|thang)"
+    r"\s+(?:of\s+)?)?(?:experience|exp|kinh nghiệm|kinh nghiem)\b|"
+    r"\b(?:experience|exp|kinh nghiệm|kinh nghiem)\b[\s:]+(?:0|zero)\s*"
+    r"(?:years?|yrs?|months?|mos?|năm|nam|tháng|thang)\b",
+)
+
+_POSTFIX_NEGATION = re.compile(
+    r"^\s*(?::\s*|[-(]\s*)?(?:is\s+|are\s+)?(?:"
+    r"not\s+(?:required|needed|used|supported|known)|"
+    r"(?:không|khong)\s+(?:bắt buộc|bat buoc|cần|can|yêu cầu|yeu cau)|"
+    r"(?:chưa|chua)\s+(?:dùng|dung|sử dụng|su dung|biết|biet))\b",
+)
+
+
+def split_skill_clauses(text: str) -> List[str]:
+    """Split text into local skill/experience evidence clauses, retaining skill lists."""
+    normalized = unicodedata.normalize("NFKC", text or "")
+    return [part.strip(" ,:\t") for part in _CLAUSE_BOUNDARY.split(normalized)
+            if part.strip(" ,:\t")]
+
+
+def _skill_polarities(text: str) -> Tuple[Set[str], Set[str]]:
+    positive: Set[str] = set()
+    negative: Set[str] = set()
+    for clause in split_skill_clauses(text):
+        clean_text = _normalize_text_for_search(clause)
+        negation = _NEGATION.search(clean_text)
+        matches = sorted(_skill_spans(clean_text))
+        for index, (start, end, skill) in enumerate(matches):
+            # A postfix qualifier applies to its preceding skill, not the next clause.
+            next_start = matches[index + 1][0] if index + 1 < len(matches) else len(clean_text)
+            if (negation and negation.start() < start) or _POSTFIX_NEGATION.match(clean_text[end:next_start]):
+                negative.add(skill)
+            else:
+                positive.add(skill)
+    return positive, negative
+
+
+def extract_skills_from_text(text: str) -> List[str]:
+    """Extract positively attested canonical skills, excluding negated mentions."""
+    positive, _ = _skill_polarities(text)
+    return sorted(positive)
+
+
+def extract_negated_skills_from_text(text: str) -> Set[str]:
+    """Return canonical skills mentioned negatively with no positive evidence elsewhere."""
+    positive, negative = _skill_polarities(text)
+    return negative - positive
+
+
+def _skill_spans(clean_text: str) -> List[Tuple[int, int, str]]:
+    matched: List[Tuple[int, int, str]] = []
     used_spans: List[Tuple[int, int]] = []
 
-    for raw_skill in _SORTED_SKILL_KEYS:
+    for raw_skill, pattern in _SKILL_PATTERNS:
         canonical = CANONICAL_SKILL_MAP[raw_skill]
-        escaped = re.escape(raw_skill)
-
-        if raw_skill in ("c#", "c++", ".net", ".net core"):
-            pattern = rf"(?<![\w#+]){escaped}(?![\w#+])"
-        else:
-            pattern = rf"(?<!\w){escaped}(?!\w)"
-
-        for m in re.finditer(pattern, clean_text):
+        for m in pattern.finditer(clean_text):
             start, end = m.span()
             # If this span overlaps an already matched longer span, skip it
-            if any(s <= start < e or s < end <= e for s, e in used_spans):
+            if any(start < e and s < end for s, e in used_spans):
                 continue
 
             # Context check for 'spring' to avoid academic terms like 'spring 2024' or 'spring semester'
@@ -205,9 +264,9 @@ def extract_skills_from_text(text: str) -> List[str]:
                     continue
 
             used_spans.append((start, end))
-            matched.add(canonical)
+            matched.append((start, end, canonical))
 
-    return sorted(matched)
+    return matched
 
 
 def canonicalize_skill(skill: str) -> Optional[str]:
@@ -403,46 +462,50 @@ def extract_languages_from_text(text: str) -> List[LanguageItem]:
 # Experience Extraction & Normalization
 # =============================================================================
 
+_EXPERIENCE_LABEL = r"(?:kinh nghiệm|kinh nghiem|làm việc|lam viec|experience|exp|kn|work(?:ing)?)"
+_DURATION = (
+    r"(?P<amount>\d{1,3}(?:[.,]\d+)?|zero)\s*\+?\s*-?\s*"
+    r"(?P<unit>năm|nam|years?|yrs?|tháng|thang|months?|mos?)\b\s*\+?"
+)
+_DURATION_PATTERNS = (
+    re.compile(rf"\b{_EXPERIENCE_LABEL}\b[\s:]+(?:at least\s+|tối thiểu\s+|toi thieu\s+)?{_DURATION}"),
+    re.compile(
+        rf"(?<![\w.,]){_DURATION}\s+(?:of\s+)?"
+        rf"(?:(?:hands[- ]on|professional|relevant|prior|previous|thực tế|thuc te)\s+)*"
+        rf"{_EXPERIENCE_LABEL}\b"
+    ),
+)
+_ZERO_EXPERIENCE = re.compile(
+    r"\b(?:no|0|zero|(?:chưa|chua|không|khong)(?:\s+(?:có|co))?)\s+"
+    r"(?:(?:practical|prior|previous|work|professional|paid|thực tế|thuc te)\s+)*"
+    r"(?:kinh nghiệm|kinh nghiem|experience|exp)\b|"
+    r"\b(?:kinh nghiệm|kinh nghiem|experience|exp)\b\s*[:=]\s*(?:0|zero)\s*$"
+)
+
+
 def extract_experience_years(text: str) -> Optional[int]:
+    """Return an explicit duration, 0 for explicit absence, or None if unknown.
+
+    A positive duration in a separate clause wins over a negative claim, which
+    may describe another skill. Calendar dates and ranges are not durations.
     """
-    Extract explicitly stated years of experience from text.
-    Returns None if no duration is mentioned (does not invent fake values).
-    Returns 0 if text explicitly indicates no experience.
-    """
-    if not text:
-        return None
-
-    # Check for explicit statements of no experience
-    if re.search(r"\b(?:chưa có|chua co|không có|khong co|no|0|zero)\s*(?:năm\s*)?(?:kinh nghiệm|kinh nghiem|experience|exp)\b", text, re.IGNORECASE):
-        return 0
-
-    year_patterns = [
-        r"(?:kinh nghiệm|kinh nghiem|làm việc|lam viec|experience|exp)[:\s]+(\d+(?:\.\d+)?)\s*(?:năm|nam|years?|yrs?)",
-        r"(\d+(?:\.\d+)?)\+?\s*(?:năm|nam)\s*(?:kinh nghiệm|kinh nghiem|kn|làm việc|lam viec)",
-        r"(\d+(?:\.\d+)?)\+?\s*(?:years?|yrs?)\s*(?:of\s*)?(?:experience|exp|work(?:ing)?)",
-        r"(?:over|at least|tối thiểu|toi thieu|hơn|khoảng)\s*(\d+(?:\.\d+)?)\s*(?:năm|years?)\s*(?:kinh nghiệm|experience)",
-    ]
-
-    for pat in year_patterns:
-        match = re.search(pat, text, re.IGNORECASE)
-        if match:
-            try:
-                val = float(match.group(1))
-                if 0 < val <= 40:
-                    return int(round(val))
-            except ValueError:
-                pass
-
-    month_match = re.search(r"(\d+)\s*(?:tháng|thang|months?|mos?)\s*(?:kinh nghiệm|kinh nghiem|experience|exp)", text, re.IGNORECASE)
-    if month_match:
-        try:
-            months = int(month_match.group(1))
-            if 0 < months <= 480:
-                return max(1, int(round(months / 12.0)))
-        except ValueError:
-            pass
-
-    return None
+    explicit_zero = False
+    for clause in split_skill_clauses(text):
+        clean_text = _normalize_text_for_search(clause)
+        negation = _NEGATION.search(clean_text)
+        for pattern in _DURATION_PATTERNS:
+            for match in pattern.finditer(clean_text):
+                if negation and negation.start() < match.start():
+                    continue
+                amount = match.group("amount")
+                value = 0.0 if amount == "zero" else float(amount.replace(",", "."))
+                if match.group("unit") in {"tháng", "thang", "month", "months", "mo", "mos"}:
+                    value /= 12
+                if 0 < value <= 40:
+                    return max(1, round(value))
+                explicit_zero |= value == 0
+        explicit_zero |= bool(_ZERO_EXPERIENCE.search(clean_text))
+    return 0 if explicit_zero else None
 
 
 def extract_work_history(text: str) -> List[WorkExperienceItem]:
@@ -666,7 +729,10 @@ def normalize_jd(
         # Ensure preferred skills are not treated as missing mandatory requirements
         required_skills = [s for s in required_skills if s not in preferred_skills]
 
-    exp_years = extract_experience_years(reqs) or extract_experience_years(desc) or extract_experience_years(title)
+    exp_years = next(
+        (years for years in map(extract_experience_years, (reqs, desc, title)) if years is not None),
+        None,
+    )
     edu_summary, _ = extract_education(reqs or desc)
     languages = extract_languages_from_text(reqs or desc)
 

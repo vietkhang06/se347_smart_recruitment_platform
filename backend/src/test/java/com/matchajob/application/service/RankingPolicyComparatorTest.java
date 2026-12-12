@@ -95,6 +95,43 @@ class RankingPolicyComparatorTest {
     }
 
     @Test
+    void externalEmbeddingProvenanceIsIndependentOfScoringFallback() {
+        var item = ApplicationRankingItem.builder()
+                .overallScore(91).scoringMode("hybrid").semanticSource("external_embedding_provider")
+                .algorithmVersion("baseline-rule-v1.1.0").fallbackUsed(true)
+                .embeddingCompatible(true).embeddingFallbackUsed(false).build();
+        RankingPolicyComparator.enrich(item, Map.of("rule_score", 87));
+        assertThat(item.getRankingScore()).isEqualTo(91);
+        assertThat(item.getRankingScoreBasis()).isEqualTo("real_hybrid");
+        assertThat(item.getProvenanceTier()).isEqualTo("REAL_HYBRID");
+    }
+
+    @Test
+    void unverifiedHybridUsesRuleEvidenceOnly() {
+        for (Boolean embeddingFallback : java.util.Arrays.asList(true, null)) {
+            var item = ApplicationRankingItem.builder()
+                    .overallScore(91).scoringMode("hybrid").semanticSource("external_embedding_provider")
+                    .algorithmVersion("baseline-rule-v1.1.0")
+                    .embeddingCompatible(true).embeddingFallbackUsed(embeddingFallback).build();
+            RankingPolicyComparator.enrich(item, Map.of("rule_score", 0));
+            assertThat(item.getRankingScore()).isZero();
+            assertThat(item.getRankingScoreBasis()).isEqualTo("rule_score_fallback");
+            assertThat(item.getProvenanceTier()).isEqualTo("LEGACY_OR_FALLBACK");
+        }
+    }
+
+    @Test
+    void invalidRuleScoresDoNotBecomeComparableScores() {
+        for (Number invalid : List.of(Double.NaN, Double.POSITIVE_INFINITY, -0.1, 100.1, 4294967296L)) {
+            var item = ApplicationRankingItem.builder().overallScore(80).scoringMode("hybrid")
+                    .semanticSource("deterministic_sha256_synthetic").build();
+            RankingPolicyComparator.enrich(item, Map.of("rule_score", invalid));
+            assertThat(item.getRuleScore()).isNull();
+            assertThat(item.getRankingScore()).isEqualTo(80);
+        }
+    }
+
+    @Test
     @DisplayName("Shuffled canonical fixture ranking-policy-expected.json always sorts to exact expectedOrder")
     void canonicalFixture_matchesExpectedOrder() throws Exception {
         Path fixturePath = Path.of("..", "docs", "contracts", "fixtures", "ranking-policy-expected.json");
@@ -125,6 +162,8 @@ class RankingPolicyComparatorTest {
                     .algorithmVersion(node.get("algorithmVersion").isNull() ? null : node.get("algorithmVersion").asText())
                     .semanticSource(node.get("semanticSource").isNull() ? null : node.get("semanticSource").asText())
                     .embeddingCompatible(node.get("embeddingCompatible").isNull() ? null : node.get("embeddingCompatible").asBoolean())
+                    .embeddingFallbackUsed(node.path("embeddingFallbackUsed").isBoolean()
+                            ? node.path("embeddingFallbackUsed").asBoolean() : null)
                     .build();
             RankingPolicyComparator.enrich(item, breakdown);
             items.add(item);
