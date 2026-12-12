@@ -1,6 +1,7 @@
 package com.matchajob.billing;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -24,7 +25,12 @@ public class PayosGatewayClient {
     private final PayosProperties properties;
     private final RestClient restClient;
 
-    public PayosGatewayClient(PayosProperties properties, RestClient.Builder builder) {
+    @Autowired
+    public PayosGatewayClient(PayosProperties properties) {
+        this(properties, RestClient.builder());
+    }
+
+    PayosGatewayClient(PayosProperties properties, RestClient.Builder builder) {
         this.properties = properties;
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(3));
