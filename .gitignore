@@ -12,6 +12,10 @@ frontend/.env.local
 frontend/.env.*.local
 !frontend/.env.example
 
+# Local QA credentials and database/object recovery artifacts
+outputs/**/private/
+backups/
+
 # Dependencies & Build artifacts
 node_modules/
 target/
@@ -132,3 +136,9 @@ scripts/fixtures/
 !docs/qa/
 !docs/qa/security-regression/
 !docs/qa/security-regression/**
+
+# Personal Phase 7 working notes and generated QA evidence (keep local)
+/outputs/gia-khang*/
+/docs/weekly/phase7-gia-khang-*.md
+/docs/weekly/phase7-gia-khang-tracking.json
+/docs/weekly/phase7-acceptance-checklist.json

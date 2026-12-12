@@ -7,6 +7,18 @@ server:
     include-stacktrace: never
 
 spring:
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.starttls.required: ${SMTP_STARTTLS:false}
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 3000
+      mail.smtp.writetimeout: 3000
   application:
     name: matchajob-backend
   profiles:
@@ -17,6 +29,15 @@ spring:
       max-request-size: ${MATCHAJOB_CV_MAX_REQUEST_SIZE:11MB}
 
 matchajob:
+  media:
+    directory: ${MATCHAJOB_MEDIA_DIR:target/uploads/media}
+    max-file-size: ${MATCHAJOB_MEDIA_MAX_FILE_SIZE:5MB}
+    max-pixels: ${MATCHAJOB_MEDIA_MAX_PIXELS:16000000}
+  mail:
+    enabled: ${MATCHAJOB_MAIL_ENABLED:false}
+    from: ${SMTP_FROM:no-reply@matchajob.test}
+    frontend-base-url: ${MAIL_FRONTEND_BASE_URL:http://localhost:5173}
+    max-attempts: ${SMTP_MAX_ATTEMPTS:3}
   upload-dir: ${MATCHAJOB_UPLOAD_DIR:target/uploads/cv}
   cv:
     max-file-size: ${MATCHAJOB_CV_MAX_FILE_SIZE:10MB}
@@ -36,6 +57,9 @@ matchajob:
       review-threshold: ${MATCHAJOB_SCORING_REVIEW_THRESHOLD:50}
 
 management:
+  health:
+    mail:
+      enabled: ${MATCHAJOB_MAIL_ENABLED:false}
   endpoints:
     web:
       exposure:
