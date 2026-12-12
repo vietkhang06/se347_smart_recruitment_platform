@@ -38,6 +38,9 @@ public class JobQueryPerformanceAndStatsTest {
         JobSearchCriteria criteria = new JobSearchCriteria();
         criteria.setKeyword("Java"); // Using a sample keyword
 
+        // Warm up Hibernate query plan and connection pool before measuring query latency
+        jobService.searchJobs(criteria);
+
         long startTime = System.currentTimeMillis();
         PageResponse<JobSummaryResponse> results = jobService.searchJobs(criteria);
         long endTime = System.currentTimeMillis();
