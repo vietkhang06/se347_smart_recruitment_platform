@@ -12,6 +12,7 @@ import { IS_API } from "../../../services/dataMode";
 import { formatAuthHttpError } from "../../../services/authPolicy";
 
 const sameId = (a, b) => String(a) === String(b);
+const JOBS_PAGE_SIZE = 20;
 
 const CustomThreeDotsToggle = forwardRef(
   ({ onClick, disabled }, ref) => (
@@ -54,6 +55,7 @@ export default function JobsView({
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [selectedJobIds, setSelectedJobIds] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(1);
 
   const busyRef = useRef(false);
 
@@ -74,16 +76,23 @@ export default function JobsView({
     );
   });
 
+  // N7-01: the table used to show whatever the first API page held (max 50).
+  // Every job is loaded now, so page the filtered list on the client.
+  const pageCount = Math.max(1, Math.ceil(filteredJobs.length / JOBS_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * JOBS_PAGE_SIZE;
+  const visibleJobs = filteredJobs.slice(pageStart, pageStart + JOBS_PAGE_SIZE);
+
   const isSelected = (id) =>
     selectedJobIds.some((item) => sameId(item, id));
 
   const isAllSelected =
-    filteredJobs.length > 0 &&
-    filteredJobs.every((job) => isSelected(job.id));
+    visibleJobs.length > 0 &&
+    visibleJobs.every((job) => isSelected(job.id));
 
   const isPartiallySelected =
     !isAllSelected &&
-    filteredJobs.some((job) => isSelected(job.id));
+    visibleJobs.some((job) => isSelected(job.id));
 
   const previewJob =
     jobs.find((job) => sameId(job.id, selectedJob?.id)) ||
@@ -97,12 +106,13 @@ export default function JobsView({
     }
 
     setSelectedJobIds([]);
+    setPage(1);
   };
 
   const handleSelectAll = (event) => {
     setSelectedJobIds(
       event.target.checked
-        ? filteredJobs.map((job) => job.id)
+        ? visibleJobs.map((job) => job.id)
         : []
     );
   };
@@ -546,7 +556,7 @@ export default function JobsView({
               </tr>
             )}
 
-            {filteredJobs.map((job) => (
+            {visibleJobs.map((job) => (
               <tr
                 key={job.id}
                 className={isSelected(job.id) ? "table-active" : ""}
@@ -760,6 +770,49 @@ export default function JobsView({
           </tbody>
         </Table>
       </div>
+
+      {filteredJobs.length > 0 && (
+        <nav
+          className="d-flex flex-wrap justify-content-between align-items-center mt-3 pt-3 border-top gap-2"
+          aria-label="Phân trang tin tuyển dụng"
+        >
+          <small className="text-muted" data-testid="jobs-page-summary">
+            Hiển thị {pageStart + 1} - {pageStart + visibleJobs.length} trên tổng số{" "}
+            <strong>{filteredJobs.length}</strong> tin
+          </small>
+          <div className="d-flex gap-2 align-items-center">
+            <Button
+              size="sm"
+              variant="outline-secondary"
+              disabled={currentPage <= 1}
+              onClick={() => {
+                setPage(currentPage - 1);
+                setSelectedJobIds([]);
+              }}
+              aria-label="Trang trước"
+            >
+              <i className="bi bi-chevron-left me-1" aria-hidden="true" />
+              Trước
+            </Button>
+            <span className="small fw-semibold px-2 text-body" aria-live="polite">
+              {currentPage} / {pageCount}
+            </span>
+            <Button
+              size="sm"
+              variant="outline-secondary"
+              disabled={currentPage >= pageCount}
+              onClick={() => {
+                setPage(currentPage + 1);
+                setSelectedJobIds([]);
+              }}
+              aria-label="Trang sau"
+            >
+              Sau
+              <i className="bi bi-chevron-right ms-1" aria-hidden="true" />
+            </Button>
+          </div>
+        </nav>
+      )}
 
       <JobPreviewModal
         show={showPreviewModal}
