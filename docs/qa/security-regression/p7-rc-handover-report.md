@@ -1,10 +1,12 @@
 # MatchaJob – P7-11, P7-12, P7-13, P7-18 & RC Security Handover Report
 
-- **Ngày báo cáo:** 2026-12-11 (Chuẩn bị bàn giao kiểm chéo quyền ngày 12/12)
+- **Ngày báo cáo:** 2026-12-12 (Cập nhật kết quả CI PostgreSQL 16, FE & AI Worker cho kiểm chéo RC)
 - **Người thực hiện:** Phúc Khang
-- **Nhánh Git:** `feat/auth-role-seed-security-regression-erd`
-- **Base SHA:** `8d81b58` (`origin/main`) + working tree (uncommitted RC candidate)
-- **Trạng thái bàn giao tổng thể:** **INCOMPLETE** *(Cần chạy `mvnw verify` trên PostgreSQL `5433`, test SMTP/Google Test User thực, chạy FE/AI test runner và xác nhận chéo từ module owners)*
+- **Nhánh Git:** Local `feat/auth-role-seed-security-regression-erd` / Remote `feat/p7-auth-otp-oidc-media-rc`
+- **Base SHA:** `8d81b58` (`origin/main`) → **Code Commit SHA:** `66f92e3` (chuỗi commit: `fe40bf2`, `b0fe711`, `66f92e3`)
+- **CI Run (SHA `66f92e3`):** GitHub Actions [`Demo checks #48951531556`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951531556) (**PASS cả 4 job:** `backend`, `frontend`, `ai-worker`, `compose-config`)
+- **Link tạo PR:** `https://github.com/vietkhang06/se347_smart_recruitment_platform/pull/new/feat/p7-auth-otp-oidc-media-rc`
+- **Trạng thái bàn giao tổng thể:** **INCOMPLETE** *(Toàn bộ Unit/Fixture/PostgreSQL 16 IT đã **PASS** trên CI SHA `66f92e3`; còn thiếu test Live SMTP, Live Google Test User và xác nhận chéo Producer/Consumer từ các module owners)*
 
 > **Lưu ý về Checklist gốc (`PK-01–12`):** Không tìm thấy tệp checklist `PK-01–12` trong repository (`batch_search` trả 0 kết quả). Các ca `PK-01` đến `PK-12` bên dưới được ánh xạ theo hành vi chuẩn của Auth/OTP/Password/Google/Profile/Media/RBAC/DB-resilience. Không có secret hay token thật nào được ghi vào repository hoặc báo cáo này. `run-security-tests.sh` được giữ nguyên trạng thái untracked và nguyên nội dung.
 
@@ -19,16 +21,25 @@
 | **Full Non-DB Surefire Suite** *(gồm P7-11, P7-12, P7-13, P7-18 unit tests mới)* | `.\mvnw.cmd -B test "-Dtest=!**/*IT*,!**/*IntegrationTest*,!**/JobQueryPerformanceAndStatsTest"` | **498 tests run, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESS`, 38.724s) | **PASS** | Windows, Java 21, `8d81b58`+WT |
 | **Mốc đối chiếu trước đó** | Cùng lệnh trên trước khi thêm 11 unit test mới (`EmailVerificationServiceTest` 4, `GoogleAuthServiceTest` 4, `MediaAndProfileBindingTest` 3) | **487 tests run, 0 failures, 0 errors, 0 skipped** | **PASS** | Windows, Java 21, `8d81b58`+WT |
 
-### 1.2 PostgreSQL Runtime (`*IT`, `*IntegrationTest`, `JobQueryPerformanceAndStatsTest`) & External Pipelines
+### 1.2 PostgreSQL 16 Runtime (`mvn -B verify`), FE, AI Worker & External Pipelines
 
-| Hạng mục | Lệnh đã chạy / Kiểm tra | Kết quả thực tế | Trạng thái | Nguyên nhân / Tài nguyên thiếu |
+| Hạng mục | Lệnh đã chạy / Nguồn kiểm chứng | Kết quả thực tế | Trạng thái | Môi trường & SHA |
 | :--- | :--- | :--- | :---: | :--- |
-| **Failsafe IT (`EmailVerificationOtpIT`)** | `.\mvnw.cmd -B test-compile failsafe:integration-test failsafe:verify "-Dit.test=EmailVerificationOtpIT"` | Exit code `1` (`Tests run: 5, Failures: 0, Errors: 5, Skipped: 0`, `BUILD FAILURE`); `MatchaJobTestHikariPool` lỗi `Connection to localhost:5433 refused` | **BLOCKED** | Không có PostgreSQL (`matchajob_test` trên `5433`) hoặc Docker daemon đang chạy trên máy |
-| **Các Failsafe IT khác (`PasswordResetAndSessionIT`, `GoogleOAuthIT`, `ProfileCompanyMediaBindingIT`, `*IT`, `SecurityRouteIntegrationTest`)** | Cấu hình trong `application-test.yml` (`localhost:5433/matchajob_test`) | `Test-NetConnection localhost:5433` = `False`; Docker pipe `//./pipe/dockerDesktopLinuxEngine` không tồn tại | **BLOCKED** | Thiếu PostgreSQL test instance (`5433`) |
-| **DB Unit Test (`JobQueryPerformanceAndStatsTest`)** | `.\mvnw.cmd -B test` | `2 errors`: `Connection to localhost:5433 refused` | **BLOCKED** | Thiếu PostgreSQL test instance (`5433`) |
-| **Frontend Vitest & AI Worker Pytest** | `npm test -- --run` (frontend); `python -m pytest --version` | `'vitest' is not recognized`; `Python was not found` | **BLOCKED** | `frontend/node_modules` chưa cài; Python chưa cài trên host |
-| **Live SMTP Pipeline** | Kiểm tra `.env` | Không có biến `APP_MAIL_ENABLED`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` | **BLOCKED** | Chờ **Gia Khang** cung cấp SMTP test & hộp thư test |
+| **CI Backend Surefire + DB Unit (`mvn -B verify`)** | GitHub Actions `Demo checks #48951531556` (Job `150559683884`) | **500 tests run, 0 failures, 0 errors, 0 skipped** (gồm `JobQueryPerformanceAndStatsTest` 2/2) | **PASS** | Ubuntu + `pgvector/pgvector:pg16`, `66f92e3` |
+| **CI Backend Failsafe PostgreSQL 16 (`mvn -B verify`)** | GitHub Actions `Demo checks #48951531556` (Job `150559683884`) | **238 tests run, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESS`): `EmailVerificationOtpIT` (5/5), `PasswordResetAndSessionIT` (4/4), `GoogleOAuthIT` (4/4), `ProfileCompanyMediaBindingIT` (2/2), cùng toàn bộ `*IT` | **PASS** | Ubuntu + `pgvector/pgvector:pg16`, `66f92e3` |
+| **Frontend Lint, Vitest & Build (Local + CI)** | `npm ci && npm run lint && npm test && npm run build` | **Local:** `33/33` files, `258/258` tests PASS, `vite build` 870ms.<br>**CI (`150559683887`):** `33/33` files PASS, `vite build` 786ms | **PASS** | Local Node v26.13.0 (`8d81b58`+WT) & CI Node 22 (`66f92e3`) |
+| **AI Worker Pytest (CI)** | `pytest -q tests` (`AI_PROVIDER=deterministic`) | **98 passed, 2 warnings in 1.03s** (máy local Windows không cài Python) | **PASS** *(CI)* | CI Python 3.11 (`150559683675`), `66f92e3` |
+| **Compose Config** | `docker compose --env-file .env.example config -q` | **PASS** (5s, Job `150559683945`) | **PASS** | CI (`66f92e3`) |
+| **Local PostgreSQL `5433` Failsafe** | `.\mvnw.cmd -B test-compile failsafe:integration-test failsafe:verify "-Dit.test=EmailVerificationOtpIT"` | Exit code `1`: `Connection to localhost:5433 refused` (máy local không có Docker/PostgreSQL; đã gỡ blocker bằng CI PostgreSQL 16 ở trên) | **BLOCKED (Local) / PASS (CI)** | Local Windows |
+| **Live SMTP Pipeline** | Kiểm tra `.env` | Không có biến `APP_MAIL_ENABLED`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` | **BLOCKED** | Chờ **Gia Khang** cấp SMTP test & hộp thư test |
 | **Live Google OAuth Test User** | Kiểm tra `.env` & `docs/GOOGLE_OAUTH_RUNBOOK.md` | Không có `GOOGLE_OAUTH_CLIENT_ID` & tài khoản Google Test User | **BLOCKED** | Chờ **Project Owner / QA** cấp OAuth Client & Test User |
+
+### 1.3 Lỗi Phát hiện & Đã Sửa qua CI PostgreSQL 16
+
+1. `b0fe711` — [MatchaJobApplication.java](../../../backend/src/main/java/com/matchajob/MatchaJobApplication.java): bổ sung `"com.matchajob.media"` vào `@EntityScan` và `@EnableJpaRepositories` để khắc phục `NoSuchBeanDefinitionException: MediaAssetRepository`.
+2. `66f92e3` — [EmailVerificationService.java](../../../backend/src/main/java/com/matchajob/auth/service/EmailVerificationService.java): thêm `noRollbackFor = {OtpInvalidException.class, RateLimitExceededException.class}` trên `verifyOtp` để `incrementAttemptCount` không bị rollback khi ném `400`.
+3. `66f92e3` — [MediaAsset.java](../../../backend/src/main/java/com/matchajob/media/model/MediaAsset.java): bỏ `@GeneratedValue(strategy = GenerationType.UUID)` để giữ nguyên `assetId` khớp với `public_url`.
+4. `66f92e3` — [UserService.java](../../../backend/src/main/java/com/matchajob/user/service/UserService.java): ưu tiên `avatar_url` khi payload JSON có đồng thời `avatar_media_id: null` và `avatar_url` non-null (`AdminAndUserHttpE2EIT`).
 
 ---
 
@@ -36,18 +47,18 @@
 
 | Case ID | Phạm vi | Mô tả & Expected | Actual (Unit/MockMvc vs Runtime) | Status | Môi trường & SHA |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **PK-01** | Register (`full_name`) & Login | Đăng ký `CANDIDATE`/`EMPLOYER` lưu `full_name`; chặn `ADMIN` (`400`); login active trả JWT có `tv`; suspended/unverified trả `403`. | **Unit/MockMvc:** `AuthControllerTest` (9/9) + `AuthServiceTest` (20/20) pass.<br>**Runtime PG 5433:** Chưa chạy. | **PASS (Unit) / BLOCKED (Runtime)** | `dev`, `8d81b58`+WT |
-| **PK-02** | P7-11 OTP Verify & Resend | OTP hash SHA-256, TTL, cooldown/rate-limit `429`, resend vô hiệu mã cũ, verify tiêu thụ atomic 1 lần kể cả đồng thời. | **Unit:** `EmailVerificationServiceTest` (4/4) pass logic SHA-256, replay `409`, sai `400`, hết hạn `410`, cooldown `429`, resend invalidate cũ.<br>**Runtime PG 5433:** `EmailVerificationOtpIT` lỗi `Connection to localhost:5433 refused` (5 errors). | **PASS (Unit) / BLOCKED (IT)** | `dev`/`test`, `8d81b58`+WT |
-| **PK-03** | P7-11 Live SMTP Delivery | Gửi OTP/reset qua pipeline mail thực (`SmtpAuthMailSender`). | `AuthMailSender` (`SmtpAuthMailSender`/`NoopAuthMailSender`) đã triển khai; thiếu `SMTP_*` credentials & hộp thư test. | **BLOCKED** *(Thiếu SMTP creds)* | `N/A`, `8d81b58`+WT |
-| **PK-04** | P7-12 Forgot & Reset Password | Generic `200` cho mọi email; reset token hash SHA-256 single-use atomic; rate-limit `429`; tăng `token_version`. | **Unit:** `PasswordManagementServiceTest` (4/4) pass.<br>**Runtime PG 5433:** `PasswordResetAndSessionIT` chưa chạy do thiếu PG `5433`. | **PASS (Unit) / BLOCKED (IT)** | `dev`, `8d81b58`+WT |
-| **PK-05** | P7-12 Change Password & Token Revocation | Kiểm tra `currentPassword`, từ chối trùng mật khẩu cũ, tăng `token_version` khiến JWT cũ bị `JwtAuthenticationFilter` từ chối `401`. | **Unit:** `PasswordManagementServiceTest` + `JwtAuthenticationFilterTest` (11/11) pass.<br>**Runtime PG 5433:** `PasswordResetAndSessionIT` bị chặn do thiếu PG `5433`. | **PASS (Unit) / BLOCKED (IT)** | `dev`, `8d81b58`+WT |
-| **PK-06** | P7-13 Google OIDC (Code/ID Token) | Xác thực RS256 JWKS, `iss`, `aud`, `exp`, `nonce`/PKCE; chặn email collision (`409`); không tự cấp `ADMIN`; tạo user/profile atomic. | **Unit:** `GoogleAuthServiceTest` (4/4) pass (gồm `JwksGoogleIdentityVerifier` RS256 qua local HTTP JWKS server).<br>**Runtime PG 5433 & Live Google:** `GoogleOAuthIT` & Google Test User bị `BLOCKED`. | **PASS (Unit) / BLOCKED (IT & Live)** | `dev`/`test`, `8d81b58`+WT |
-| **PK-07** | P7-18 Name, Profile & Media Binding | Lưu/đọc lại tên User/Profile/Company, bind/clear/replace media (`null` vs omitted), chặn media của người khác (`403`) & privileged fields. | **Unit/MockMvc:** `MediaAndProfileBindingTest` (3/3) + `UserControllerTest` (18/18) + `UserServiceTest` (12/12) + `CompanyControllerTest` (7/7) + `CompanyServiceTest` (15/15) + `CandidateProfileControllerTest` (18/18) + `CandidateProfileServiceTest` (20/20) pass.<br>**Runtime PG 5433:** `ProfileCompanyMediaBindingIT` bị `BLOCKED`. | **PASS (Unit) / BLOCKED (IT)** | `dev`, `8d81b58`+WT |
-| **PK-08** | JWT Thiếu / Sai / Hết hạn | Anonymous, malformed, chữ ký giả, token hết hạn bị từ chối `401 application/problem+json`. | **Unit/MockMvc:** `SecurityFilterChainMockMvcTest` #1, #4 + `JwtTokenProviderTest` (9/9) pass. | **PASS** *(Unit/MockMvc)* | `dev`, `8d81b58`+WT |
-| **PK-09** | Suspended Account Revocation | Tài khoản bị admin khóa sau khi cấp JWT phải bị từ chối `401` ngay ở request kế tiếp. | **Unit/MockMvc:** `JwtAuthenticationFilterTest` (11/11) + `AdminUserControllerTest` pass. | **PASS** *(Unit/MockMvc)* | `dev`, `8d81b58`+WT |
-| **PK-10** | RBAC Cross-Role (Candidate / Employer / Admin) | 0 vượt quyền: Candidate không gọi endpoint Employer/Admin, Employer không gọi Candidate/Admin, non-Admin bị `403`. | **Unit/MockMvc:** `SecurityFilterChainMockMvcTest` #10, `CvSecurityHttpTest`, `AdminUserControllerTest` pass. | **PASS** *(Unit/MockMvc)* | `dev`, `8d81b58`+WT |
-| **PK-11** | Ownership / IDOR Protection | Truy cập chéo company/job/application/CV/media bị chặn `403`/`404` theo contract. | **Unit:** `ResourceOwnershipServiceTest` (20/20) + `MediaAndProfileBindingTest` pass. | **PASS** *(Unit)* | `dev`, `8d81b58`+WT |
-| **PK-12** | DB Outage & Recovery | Khi DB gián đoạn (`QueryTimeoutException`), filter trả `500 application/problem+json` (không che thành `401`/`403`); khi DB phục hồi, request hợp lệ trả `200 OK`. | **MockMvc:** `SecurityFilterChainMockMvcTest` #5 & #11 pass (`500` -> `200 OK`).<br>**Live PG Instance:** Chưa test tắt/bật PostgreSQL thực do thiếu instance `5433`. | **PASS (MockMvc) / BLOCKED (Live DB)** | `dev`, `8d81b58`+WT |
+| **PK-01** | Register (`full_name`) & Login | Đăng ký `CANDIDATE`/`EMPLOYER` lưu `full_name`; chặn `ADMIN` (`400`); login active trả JWT có `tv`; suspended/unverified trả `403`. | **Unit/MockMvc:** `AuthControllerTest` (9/9) + `AuthServiceTest` (20/20) pass.<br>**CI PG 16 (`#48951531556`):** `ProfileCompanyMediaBindingIT` & `AdminAndUserHttpE2EIT` pass. | **PASS** | `dev`/`test`, `66f92e3` |
+| **PK-02** | P7-11 OTP Verify & Resend | OTP hash SHA-256, TTL, cooldown/rate-limit `429`, resend vô hiệu mã cũ, verify tiêu thụ atomic 1 lần kể cả đồng thời. | **Unit:** `EmailVerificationServiceTest` (4/4) pass.<br>**CI PG 16 (`#48951531556`):** `EmailVerificationOtpIT` (**5/5 PASS**, gồm wrong-attempt `429`, expired `410`, replay `409`, resend cooldown & invalidate cũ). | **PASS** *(Unit + CI PG 16 IT)* | `test`, `66f92e3` |
+| **PK-03** | P7-11 Live SMTP Delivery | Gửi OTP/reset qua pipeline mail thực (`SmtpAuthMailSender`). | `AuthMailSender` (`SmtpAuthMailSender`/`NoopAuthMailSender`) đã triển khai; thiếu `SMTP_*` credentials & hộp thư test. | **BLOCKED** *(Thiếu SMTP creds)* | `N/A`, `66f92e3` |
+| **PK-04** | P7-12 Forgot & Reset Password | Generic `200` cho mọi email; reset token hash SHA-256 single-use atomic; rate-limit `429`; tăng `token_version`. | **Unit:** `PasswordManagementServiceTest` (4/4) pass.<br>**CI PG 16 (`#48951531556`):** `PasswordResetAndSessionIT` (**4/4 PASS**, gồm concurrent reset race 1 thắng/1 thua). | **PASS** *(Unit + CI PG 16 IT)* | `test`, `66f92e3` |
+| **PK-05** | P7-12 Change Password & Token Revocation | Kiểm tra `currentPassword`, từ chối trùng mật khẩu cũ, tăng `token_version` khiến JWT cũ bị `JwtAuthenticationFilter` từ chối `401`. | **Unit:** `PasswordManagementServiceTest` + `JwtAuthenticationFilterTest` (11/11) pass.<br>**CI PG 16 (`#48951531556`):** `PasswordResetAndSessionIT` (**4/4 PASS** xác nhận JWT cũ nhận `401` sau reset/change). | **PASS** *(Unit + CI PG 16 IT)* | `test`, `66f92e3` |
+| **PK-06** | P7-13 Google OIDC (Code/ID Token) | Xác thực RS256 JWKS, `iss`, `aud`, `exp`, `nonce`/PKCE; chặn email collision (`409`); không tự cấp `ADMIN`; tạo user/profile atomic. | **Unit + CI PG 16 IT (`#48951531556`):** `GoogleAuthServiceTest` (4/4) & `GoogleOAuthIT` (**4/4 PASS** với mock JWKS).<br>**Live Google Test User:** Thiếu `GOOGLE_OAUTH_CLIENT_ID` & Test User thật. | **PASS (IT) / BLOCKED (Live Google)** | `test`, `66f92e3` |
+| **PK-07** | P7-18 Name, Profile & Media Binding | Lưu/đọc lại tên User/Profile/Company, bind/clear/replace media (`null` vs omitted), chặn media của người khác (`403`) & privileged fields. | **Unit + CI PG 16 IT (`#48951531556`):** `MediaAndProfileBindingTest` (3/3), User/Company/Candidate unit suites & `ProfileCompanyMediaBindingIT` (**2/2 PASS**), `AdminAndUserHttpE2EIT` (**PASS**). | **PASS** *(Unit + CI PG 16 IT)* | `test`, `66f92e3` |
+| **PK-08** | JWT Thiếu / Sai / Hết hạn | Anonymous, malformed, chữ ký giả, token hết hạn bị từ chối `401 application/problem+json`. | **Unit/MockMvc + CI PG 16 IT (`#48951531556`):** `SecurityFilterChainMockMvcTest` #1/#4, `JwtTokenProviderTest` (9/9), `SecurityRouteIntegrationTest` pass. | **PASS** | `test`, `66f92e3` |
+| **PK-09** | Suspended Account Revocation | Tài khoản bị admin khóa sau khi cấp JWT phải bị từ chối `401` ngay ở request kế tiếp. | **Unit/MockMvc + CI PG 16 IT (`#48951531556`):** `JwtAuthenticationFilterTest` (11/11) & `AdminAndUserHttpE2EIT` pass. | **PASS** | `test`, `66f92e3` |
+| **PK-10** | RBAC Cross-Role (Candidate / Employer / Admin) | 0 vượt quyền: Candidate không gọi endpoint Employer/Admin, Employer không gọi Candidate/Admin, non-Admin bị `403`. | **Unit/MockMvc + CI PG 16 IT (`#48951531556`):** `SecurityFilterChainMockMvcTest` #10, `CvSecurityHttpTest`, `SecurityRouteIntegrationTest`, `InterviewSecurityIT`, `RecruitmentRouteSecurityIT` pass. | **PASS** | `test`, `66f92e3` |
+| **PK-11** | Ownership / IDOR Protection | Truy cập chéo company/job/application/CV/media bị chặn `403`/`404` theo contract. | **Unit + CI PG 16 IT (`#48951531556`):** `ResourceOwnershipServiceTest` (20/20), `MediaAndProfileBindingTest` (3/3), `CompanyOwnershipSecurityIT` (6/6), `ProfileCompanyMediaBindingIT` pass. | **PASS** | `test`, `66f92e3` |
+| **PK-12** | DB Outage & Recovery | Khi DB gián đoạn (`QueryTimeoutException`), filter trả `500 application/problem+json` (không che thành `401`/`403`); khi DB phục hồi, request hợp lệ trả `200 OK`. | **MockMvc:** `SecurityFilterChainMockMvcTest` #5 & #11 pass (`500` -> `200 OK`).<br>**Live PG Instance:** Chưa test tắt/bật container PostgreSQL thực trên local. | **PASS (MockMvc) / BLOCKED (Live DB)** | `dev`, `66f92e3` |
 
 ---
 
@@ -71,11 +82,9 @@
 
 | Mục | Tài nguyên / Điều kiện còn thiếu | Owner hỗ trợ | Ca bị ảnh hưởng |
 | :--- | :--- | :--- | :--- |
-| **BL-01** | PostgreSQL `matchajob_test` trên `localhost:5433` (hoặc Docker Desktop) để chạy `.\mvnw.cmd -B verify` | DevOps / Gia Khang (RC Env) | `EmailVerificationOtpIT`, `PasswordResetAndSessionIT`, `GoogleOAuthIT`, `ProfileCompanyMediaBindingIT`, `JobQueryPerformanceAndStatsTest`, toàn bộ `*IT` |
-| **BL-02** | Biến môi trường SMTP thực (`APP_MAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`) + hộp thư test | Gia Khang (Mail Pipeline) | `PK-03` (nhận email OTP/reset thật) |
-| **BL-03** | Google Cloud OAuth 2.0 Web Client ID (`GOOGLE_OAUTH_CLIENT_ID`) + Authorized Origins/Redirect URIs + tài khoản Google Test User | Project Owner / QA | `PK-06` (Google OIDC E2E thật + `GET /api/v1/users/me` sau reload) |
-| **BL-04** | Cài `frontend/node_modules` (`npm test`) & Python `pytest` (`ai-worker/tests`) trên môi trường RC | FE / AI Owners | Fixture verification cho FE & AI Worker |
-| **BL-05** | Xác nhận chéo Producer/Consumer cho các module ngoài P7-11/12/13/18 và kiểm chéo quyền Candidate / Employer / Admin trên RC | BE/AI/FE Owners + Gia Khang (12/12) | Chốt `RC_CONTRACT_MATRIX.md` trước merge |
+| **BL-01** | Biến môi trường SMTP thực (`APP_MAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`) + hộp thư test | Gia Khang (Mail Pipeline) | `PK-03` (nhận email OTP/reset thật) |
+| **BL-02** | Google Cloud OAuth 2.0 Web Client ID (`GOOGLE_OAUTH_CLIENT_ID`) + Authorized Origins/Redirect URIs + tài khoản Google Test User | Project Owner / QA | `PK-06` (Google OIDC E2E thật + `GET /api/v1/users/me` sau reload) |
+| **BL-03** | Xác nhận chéo Producer/Consumer cho các module ngoài P7-11/12/13/18 và kiểm chéo quyền Candidate / Employer / Admin trên RC | BE/AI/FE Owners + Gia Khang (12/12) | Chốt `RC_CONTRACT_MATRIX.md` trước merge |
 
 ---
 

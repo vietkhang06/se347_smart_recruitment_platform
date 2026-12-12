@@ -1,10 +1,11 @@
 # MatchaJob – Full RC Contract Matrix & Mismatch Register
 
-> **RC Candidate Branch:** `feat/auth-role-seed-security-regression-erd`  
-> **Base SHA:** `8d81b58` (`origin/main`) + working tree changes (uncommitted RC candidate)  
+> **RC Candidate Branch:** `feat/p7-auth-otp-oidc-media-rc` (local `feat/auth-role-seed-security-regression-erd`)  
+> **Code Commit SHA:** `66f92e3` (base `8d81b58` + P7 commits `fe40bf2` -> `b0fe711` -> `66f92e3`)  
+> **CI Evidence:** GitHub Actions [`Demo checks #48951531556`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951531556) — **ALL 4 JOBS GREEN**  
 > **Context Path (Backend):** `server.servlet.context-path: /api` (`application.yml`)  
 > **Coordinator / Matrix Compiler:** Phúc Khang (P7-11, P7-12, P7-13, P7-18)  
-> **Evidence Policy:** Chỉ đánh dấu `Confirmed` khi có bằng chứng xác nhận từ owner hoặc kiểm chứng runtime trên RC; các mục chưa có xác nhận chéo hoặc chưa chạy runtime trên PostgreSQL/RC được ghi rõ `Static verified / Pending confirmation`.
+> **Evidence Policy:** Chỉ đánh dấu `Confirmed` khi có bằng chứng xác nhận từ owner hoặc kiểm chứng runtime trên RC; các mục chưa có xác nhận chéo hoặc chưa chạy live SMTP/Google Test User được ghi rõ `CI Verified / Pending confirmation`.
 
 ---
 
@@ -65,8 +66,17 @@
 
 ---
 
-## 4. Fixture Verification vs RC Runtime Verification
+## 4. Fixture Verification vs CI PostgreSQL 16 Runtime & Live External Verification
 
-- **Backend Fixture / Unit & MockMvc Verification (`.\mvnw.cmd -B test "-Dtest=!**/*IT*,!**/*IntegrationTest*,!**/JobQueryPerformanceAndStatsTest"`):** **498 tests run, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESS`, base SHA `8d81b58` + working tree). Bao gồm `EmailVerificationServiceTest` (4), `GoogleAuthServiceTest` (4 — gồm kiểm thử `JwksGoogleIdentityVerifier` RS256 JWKS qua local HTTP server), `MediaAndProfileBindingTest` (3), `PasswordManagementServiceTest` (4), `SecurityFilterChainMockMvcTest` (11), `AuthServiceTest` (20) và toàn bộ controller/service unit tests.
-- **Frontend (`npm test -- --run`) & AI Worker (`pytest`):** Chưa chạy được trên máy local do `frontend/node_modules` chưa cài (`'vitest' is not recognized`) và máy Windows không cài Python (`Python was not found`).
-- **RC Runtime Verification (PostgreSQL `5433` / Docker / Live SMTP / Live Google):** **BLOCKED** trên máy hiện tại (`Connection to localhost:5433 refused`; Docker daemon không chạy; `.env` chưa có `SMTP_*`/`APP_MAIL_ENABLED`/`GOOGLE_OAUTH_*`). Cần chạy `.\mvnw.cmd -B verify` trên môi trường RC có PostgreSQL `matchajob_test` (`5433`) và cấu hình env trước khi chốt RC.
+- **Backend Unit & MockMvc (Local + CI SHA `66f92e3`):**
+  - Local non-DB Surefire (`8d81b58`+WT): **498/498 PASS** (`0 failures, 0 errors, 0 skipped`).
+  - CI Surefire (`mvn -B verify`, `run #48951531556`): **500/500 PASS** (gồm `JobQueryPerformanceAndStatsTest` 2/2 trên `pgvector/pgvector:pg16`).
+- **Backend PostgreSQL 16 Runtime (`mvn -B verify` Failsafe trên CI `run #48951531556`, SHA `66f92e3`):**
+  - **238/238 PASS** (`0 failures, 0 errors, 0 skipped`, `BUILD SUCCESS` trong 2m15s): `EmailVerificationOtpIT` (5/5), `PasswordResetAndSessionIT` (4/4), `GoogleOAuthIT` (4/4), `ProfileCompanyMediaBindingIT` (2/2) cùng toàn bộ security/ownership/concurrency `*IT` suites.
+- **Frontend Fixture & Build (`npm ci`, `npm run lint`, `npm test`, `npm run build`):**
+  - Local (Node v26.13.0): **33/33 files, 258/258 tests PASS**, `vite build` ✓ 870ms.
+  - CI (Node 22, `run #48951531556`): **33/33 files PASS**, `vite build` ✓ 786ms.
+- **AI Worker Fixture (`pytest -q tests`, `AI_PROVIDER=deterministic`):**
+  - CI (Python 3.11, `run #48951531556`): **98 passed, 2 warnings in 1.03s** (máy local Windows không cài Python).
+- **Compose Config (`docker compose --env-file .env.example config -q`):** CI `run #48951531556` **PASS** (5s).
+- **Live External Pipelines (SMTP & Google OAuth Test User):** **BLOCKED** — Chờ cấp `SMTP_*` credentials / hộp thư test từ **Gia Khang** và `GOOGLE_OAUTH_CLIENT_ID` + Google Test User từ **Project Owner / QA**. Cross-module Producer/Consumer ngoài P7-11/12/13/18 giữ trạng thái `Pending confirmation`.
