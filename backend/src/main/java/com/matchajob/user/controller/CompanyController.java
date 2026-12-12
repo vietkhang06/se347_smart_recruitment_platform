@@ -113,7 +113,7 @@ public class CompanyController {
             @Valid @RequestBody UpdateCompanyRequest request
     ) {
         UUID userId = SecurityUtils.extractUserId(authentication);
-        return ResponseEntity.ok(companyService.updateCompany(userId, id, request));
+        return ResponseEntity.ok(companyService.updateCompany(userId, id, request, false));
     }
 
     @Operation(
@@ -129,6 +129,6 @@ public class CompanyController {
             @Valid @RequestBody UpdateCompanyRequest request
     ) {
         UUID userId = SecurityUtils.extractUserId(authentication);
-        return ResponseEntity.ok(companyService.updateCompany(userId, id, request));
+        return ResponseEntity.ok(companyService.updateCompany(userId, id, request, true));
     }
 }

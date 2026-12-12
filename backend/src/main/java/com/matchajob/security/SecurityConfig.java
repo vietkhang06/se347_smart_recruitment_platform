@@ -61,9 +61,15 @@ public class SecurityConfig {
                             HttpMethod.POST,
                             "/v1/auth/register",
                             "/v1/auth/login",
+                            "/v1/auth/verify-email",
+                            "/v1/auth/resend-otp",
                             "/v1/auth/forgot-password",
-                            "/v1/auth/reset-password"
+                            "/v1/auth/reset-password",
+                            "/v1/auth/google"
                     ).permitAll();
+
+                    // Public media asset read (avatar, company logo/cover)
+                    auth.requestMatchers(HttpMethod.GET, "/v1/media/{id:[0-9a-fA-F\\-]+}").permitAll();
 
                     // Public plan catalog so guests and registering users can inspect plan details
                     auth.requestMatchers(HttpMethod.GET, "/v1/billing/plans").permitAll();

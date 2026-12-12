@@ -324,8 +324,9 @@ Bổ sung trường `companies` dưới dạng một **mảng JSON (Array)** the
 Cập nhật một phần hồ sơ cơ bản của chính người dùng đang đăng nhập. Áp dụng cho **mọi role**.
 
 - **Quyền truy cập:** Người dùng đã xác thực (`isAuthenticated()`); tài khoản `suspended` bị chặn 401.
-- **Field được phép sửa (allowlist):** `fullName` (≤150), `phone` (≤20), `avatarUrl` (≤500, http/https), `timezone` (IANA hợp lệ, ≤50).
-- **Field bị bỏ qua hoàn toàn:** `email`, `role`, `status`, `is_verified`, `password_hash`, `id`, `deleted_at`. DTO không có setter cho các field này nên không thể leo thang quyền qua body.
+- **Field được phép sửa (allowlist):** `fullName` (≤150), `phone` (≤20), `avatarUrl` (≤500, http/https), `avatarMediaId` (UUID, phải thuộc quyền sở hữu của caller), `clearAvatar` (`boolean`, xóa liên kết avatar nếu `true`), `timezone` (IANA hợp lệ, ≤50). Trường bị bỏ qua (`omitted`) giữ nguyên giá trị cũ; truyền `null` cho phép xóa trường tùy chọn theo contract.
+- **Media Upload & Read (P7-18):** `POST /api/v1/media/upload` (authenticated, multipart, trả `id`, `url`, `contentType`, `sizeBytes`) và `GET /api/v1/media/{id}` (public theo UUID hợp lệ).
+- **Field bị bỏ qua hoàn toàn:** `email`, `role`, `status`, `is_verified`, `password_hash`, `id`, `deleted_at`, `token_version`, `google_sub`. DTO không có setter cho các field này nên không thể leo thang quyền qua body.
 - **Response:** `UserProfileResponse` (id, email, full_name, phone, avatar_url, timezone, role, status, is_verified, companies).
 - **Lỗi:** `400 VALIDATION_ERROR` (sai định dạng), `400` (timezone không tồn tại, fullName rỗng), `401` (anonymous/suspended), `404 USER_NOT_FOUND`.
 
@@ -356,17 +357,31 @@ Tiền tố `/v1/admin/**` yêu cầu `ROLE_ADMIN` (khai báo trong `SecurityCon
 | **400 Bad Request** | `VALIDATION_ERROR` | Tham số không hợp lệ (ví dụ: `experience_years > 60`, sai định dạng email). |
 | **400 Bad Request** | `INVALID_REGISTRATION_ROLE` | Đăng ký với role không được phép (chỉ nhận `CANDIDATE` hoặc `EMPLOYER`). |
 | **400 Bad Request** | `CANNOT_REMOVE_COMPANY_OWNER` | Cố gắng xóa chủ sở hữu khỏi công ty. |
+| **400 Bad Request** | `OTP_INVALID` | Mã OTP không đúng hoặc không hợp lệ. |
 | **401 Unauthorized** | `INVALID_CREDENTIALS` | Sai email hoặc mật khẩu; hoặc tài khoản đã bị soft-delete. |
-| **401 Unauthorized** | `UNAUTHORIZED` | Thiếu hoặc token JWT không hợp lệ/hết hạn, hoặc JWT của tài khoản đã bị khóa/xóa mềm bị `JwtAuthenticationFilter` từ chối. |
+| **401 Unauthorized** | `UNAUTHORIZED` | Thiếu hoặc token JWT không hợp lệ/hết hạn, hoặc JWT có `tv` cũ sau khi đổi/reset mật khẩu, hoặc tài khoản bị khóa/xóa mềm. |
 | **403 Forbidden** | `ACCOUNT_SUSPENDED` | Tài khoản đã bị khóa bởi quản trị viên khi gọi `POST /api/v1/auth/login` (`AccountSuspendedException`). |
 | **403 Forbidden** | `ACCOUNT_NOT_ACTIVATED` | Tài khoản đang chờ xác thực email khi gọi `POST /api/v1/auth/login` (`AccountNotActivatedException`). |
-| **403 Forbidden** | `FORBIDDEN` | Không đủ quyền hạn (ví dụ: EMPLOYER gọi API CandidateProfile; hoặc không phải member của company). |
+| **403 Forbidden** | `FORBIDDEN` | Không đủ quyền hạn (ví dụ: EMPLOYER gọi API CandidateProfile; hoặc không phải member/owner của company/media). |
 | **404 Not Found** | `USER_NOT_FOUND` | Không tìm thấy người dùng. |
 | **404 Not Found** | `CANDIDATE_PROFILE_NOT_FOUND` | Không tìm thấy hồ sơ ứng viên (hoặc đã bị soft-delete). |
 | **404 Not Found** | `COMPANY_NOT_FOUND` | Không tìm thấy doanh nghiệp (hoặc đã bị soft-delete). |
 | **409 Conflict** | `EMAIL_ALREADY_EXISTS` | Email đã được đăng ký trong hệ thống. |
 | **409 Conflict** | `TAX_CODE_ALREADY_EXISTS` | Mã số thuế đã được đăng ký bởi công ty khác. |
+| **409 Conflict** | `OTP_ALREADY_USED` | Mã OTP đã được sử dụng trước đó. |
+| **409 Conflict** | `GOOGLE_EMAIL_COLLISION` | Email Google trùng với tài khoản local chưa liên kết (`google_sub` khác/null). |
+| **410 Gone** | `OTP_EXPIRED` / `RESET_TOKEN_EXPIRED` | Mã OTP hoặc reset token đã hết hạn. |
+| **429 Too Many Requests** | `RATE_LIMITED` | Vượt quá giới hạn tần suất / cooldown (kèm header `Retry-After` và field `retryAfterSeconds`). |
 | **500 Internal Error**| `INTERNAL_SERVER_ERROR` | Lỗi máy chủ nội bộ hoặc lỗi kết nối cơ sở dữ liệu. |
+
+### 7.1 Bổ sung P7-11, P7-12, P7-13 Auth Endpoints [CONFIRMED]
+
+- `POST /api/v1/auth/verify-email` (`{ email, otp }`) — Xác thực OTP (SHA-256 hash, atomic single-use consumption, kích hoạt tài khoản `active` + `is_verified=true`).
+- `POST /api/v1/auth/resend-otp` (`{ email }`) — Vô hiệu hóa OTP cũ và gửi OTP mới qua `AuthMailSender`, áp dụng cooldown + rate limit (`429 RATE_LIMITED`).
+- `POST /api/v1/auth/forgot-password` (`{ email }`) — Luôn trả generic `200 OK` (không lộ email tồn tại hay không), phát hành reset token SHA-256 single-use TTL 15 phút.
+- `POST /api/v1/auth/reset-password` (`{ token, newPassword }`) — Tiêu thụ token atomic 1 lần trong transaction, cập nhật BCrypt hash và tăng `users.token_version` để thu hồi toàn bộ JWT cũ.
+- `POST /api/v1/users/me/change-password` (`{ currentPassword, newPassword }`) — Yêu cầu JWT hợp lệ, kiểm tra mật khẩu hiện tại, tăng `users.token_version`.
+- `POST /api/v1/auth/google` (`{ idToken, code, codeVerifier, redirectUri, nonce, role }`) — Xác thực Google JWKS RS256 (`iss`, `aud`, `exp`, `nonce`) hoặc OAuth2 Code + PKCE; chặn `ADMIN` từ payload client; tạo user + profile trong cùng transaction.
 
 ---
 

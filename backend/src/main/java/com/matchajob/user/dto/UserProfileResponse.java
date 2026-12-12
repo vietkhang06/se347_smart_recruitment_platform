@@ -28,6 +28,9 @@ public class UserProfileResponse {
     @JsonProperty("avatar_url")
     private String avatarUrl;
 
+    @JsonProperty("avatar_media_id")
+    private UUID avatarMediaId;
+
     private String timezone;
 
     private String role;

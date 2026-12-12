@@ -36,8 +36,22 @@ public class User {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
+    @Column(name = "avatar_media_id")
+    private UUID avatarMediaId;
+
     @Column(name = "role", nullable = false, length = 20)
     private String role;
+
+    @Builder.Default
+    @Column(name = "token_version", nullable = false)
+    private Integer tokenVersion = 0;
+
+    @Column(name = "google_sub", length = 255)
+    private String googleSub;
+
+    @Builder.Default
+    @Column(name = "auth_provider", nullable = false, length = 30)
+    private String authProvider = "local";
 
     @Builder.Default
     @Column(name = "status", nullable = false, length = 20)
@@ -82,6 +96,12 @@ public class User {
         }
         if (this.timezone == null) {
             this.timezone = "Asia/Ho_Chi_Minh";
+        }
+        if (this.tokenVersion == null) {
+            this.tokenVersion = 0;
+        }
+        if (this.authProvider == null) {
+            this.authProvider = "local";
         }
     }
 

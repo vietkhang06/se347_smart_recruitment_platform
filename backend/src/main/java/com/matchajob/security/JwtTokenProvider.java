@@ -70,10 +70,18 @@ public class JwtTokenProvider {
 
     /**
      * Generates a signed JWT access token with HS256 algorithm.
-     * Strictly emits only standard claims: sub (userId), iat, exp.
+     * Emits standard claims: sub (userId), iat, exp, and tv (tokenVersion = 0).
      * Email, role, and companyId claims are strictly excluded.
      */
     public String generateToken(UUID userId) {
+        return generateToken(userId, 0);
+    }
+
+    /**
+     * Generates a signed JWT access token with HS256 algorithm bound to user's tokenVersion.
+     * Emits claims: sub (userId), iat, exp, tv (tokenVersion).
+     */
+    public String generateToken(UUID userId, int tokenVersion) {
         if (userId == null) {
             throw new IllegalArgumentException("User ID must not be null when generating token");
         }
@@ -82,6 +90,7 @@ public class JwtTokenProvider {
 
         return Jwts.builder()
                 .subject(userId.toString())
+                .claim("tv", Math.max(0, tokenVersion))
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiry))
                 .signWith(getSigningKey(), Jwts.SIG.HS256)
@@ -134,6 +143,15 @@ public class JwtTokenProvider {
             throw new IllegalArgumentException("Subject claim is missing or blank");
         }
         return UUID.fromString(subject);
+    }
+
+    /**
+     * Extracts token version claim (defaults to 0 when absent for backward compatibility).
+     */
+    public int getTokenVersionFromToken(String token) {
+        Claims claims = parseClaims(token);
+        Number tv = claims.get("tv", Number.class);
+        return tv != null ? tv.intValue() : 0;
     }
 
     /**

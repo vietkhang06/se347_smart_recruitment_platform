@@ -124,10 +124,15 @@ class PasswordManagementServiceTest {
                 .expiresAt(Instant.now().plus(10, ChronoUnit.MINUTES))
                 .build();
 
+        when(tokenRepository.consumeTokenAtomically(eq(tokenHash), any(Instant.class)))
+                .thenAnswer(inv -> {
+                    stored.setUsedAt(inv.getArgument(1));
+                    return 1;
+                })
+                .thenReturn(0);
         when(tokenRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(stored));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(tokenRepository.save(any(PasswordResetToken.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PasswordActionResponse resp = devService.resetPassword(
                 ResetPasswordRequest.builder().token(rawToken).newPassword("NewStrong123!").build()
@@ -184,7 +189,7 @@ class PasswordManagementServiceTest {
         )).isInstanceOf(SamePasswordException.class);
 
         // Valid password change
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         PasswordActionResponse resp = devService.changePassword(
                 userId,
                 ChangePasswordRequest.builder().currentPassword("CurrentPass1!").newPassword("UpdatedPass99!").build()

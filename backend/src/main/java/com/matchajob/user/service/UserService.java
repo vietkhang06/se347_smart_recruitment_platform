@@ -2,6 +2,8 @@ package com.matchajob.user.service;
 
 import com.matchajob.auth.exception.AccountNotActivatedException;
 import com.matchajob.auth.exception.AccountSuspendedException;
+import com.matchajob.media.model.MediaAsset;
+import com.matchajob.media.service.MediaService;
 import com.matchajob.user.dto.CompanySummaryResponse;
 import com.matchajob.user.dto.UpdateCurrentUserRequest;
 import com.matchajob.user.dto.UserProfileResponse;
@@ -10,6 +12,7 @@ import com.matchajob.user.model.User;
 import com.matchajob.user.repository.CompanyMemberRepository;
 import com.matchajob.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +30,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final CompanyMemberRepository companyMemberRepository;
+    private final MediaService mediaService;
     private final boolean requireEmailVerification;
 
     public UserService(
@@ -34,8 +38,19 @@ public class UserService {
             CompanyMemberRepository companyMemberRepository,
             @Value("${app.auth.require-email-verification:true}") boolean requireEmailVerification
     ) {
+        this(userRepository, companyMemberRepository, null, requireEmailVerification);
+    }
+
+    @Autowired
+    public UserService(
+            UserRepository userRepository,
+            CompanyMemberRepository companyMemberRepository,
+            @Autowired(required = false) MediaService mediaService,
+            @Value("${app.auth.require-email-verification:true}") boolean requireEmailVerification
+    ) {
         this.userRepository = userRepository;
         this.companyMemberRepository = companyMemberRepository;
+        this.mediaService = mediaService;
         this.requireEmailVerification = requireEmailVerification;
     }
 
@@ -79,10 +94,31 @@ public class UserService {
             }
         }
 
-        if (request.hasAvatarUrl()) {
+        if (request.hasAvatarMediaId()) {
+            UUID requestedMediaId = request.getAvatarMediaId();
+            if (requestedMediaId == null) {
+                if (user.getAvatarMediaId() != null || user.getAvatarUrl() != null) {
+                    user.setAvatarMediaId(null);
+                    user.setAvatarUrl(null);
+                    changed = true;
+                }
+            } else {
+                if (mediaService == null) {
+                    throw new IllegalStateException("Media service is not configured");
+                }
+                MediaAsset asset = mediaService.resolveOwnedUserAvatar(user.getId(), requestedMediaId);
+                if (!java.util.Objects.equals(asset.getId(), user.getAvatarMediaId())
+                        || !java.util.Objects.equals(asset.getPublicUrl(), user.getAvatarUrl())) {
+                    user.setAvatarMediaId(asset.getId());
+                    user.setAvatarUrl(asset.getPublicUrl());
+                    changed = true;
+                }
+            }
+        } else if (request.hasAvatarUrl()) {
             String avatarUrl = trimToNull(request.getAvatarUrl());
-            if (!java.util.Objects.equals(avatarUrl, user.getAvatarUrl())) {
+            if (!java.util.Objects.equals(avatarUrl, user.getAvatarUrl()) || user.getAvatarMediaId() != null) {
                 user.setAvatarUrl(avatarUrl);
+                user.setAvatarMediaId(null);
                 changed = true;
             }
         }
@@ -151,6 +187,7 @@ public class UserService {
                 .fullName(user.getFullName())
                 .phone(user.getPhone())
                 .avatarUrl(user.getAvatarUrl())
+                .avatarMediaId(user.getAvatarMediaId())
                 .timezone(user.getTimezone())
                 .role(roleUpper)
                 .status(user.getStatus())

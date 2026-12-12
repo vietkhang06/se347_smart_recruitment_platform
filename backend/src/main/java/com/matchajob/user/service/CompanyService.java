@@ -1,6 +1,8 @@
 package com.matchajob.user.service;
 
 import com.matchajob.auth.exception.AccountSuspendedException;
+import com.matchajob.media.model.MediaAsset;
+import com.matchajob.media.service.MediaService;
 import com.matchajob.security.ResourceOwnershipService;
 import com.matchajob.user.dto.CompanyResponse;
 import com.matchajob.user.dto.CompanySummaryResponse;
@@ -16,8 +18,8 @@ import com.matchajob.user.model.User;
 import com.matchajob.user.repository.CompanyMemberRepository;
 import com.matchajob.user.repository.CompanyRepository;
 import com.matchajob.user.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -29,7 +31,6 @@ import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class CompanyService {
 
     private final CompanyRepository companyRepository;
@@ -37,6 +38,34 @@ public class CompanyService {
     private final UserRepository userRepository;
     private final ResourceOwnershipService resourceOwnershipService;
     private final JdbcClient jdbcClient;
+    private final MediaService mediaService;
+
+    public CompanyService(
+            CompanyRepository companyRepository,
+            CompanyMemberRepository companyMemberRepository,
+            UserRepository userRepository,
+            ResourceOwnershipService resourceOwnershipService,
+            JdbcClient jdbcClient
+    ) {
+        this(companyRepository, companyMemberRepository, userRepository, resourceOwnershipService, jdbcClient, null);
+    }
+
+    @Autowired
+    public CompanyService(
+            CompanyRepository companyRepository,
+            CompanyMemberRepository companyMemberRepository,
+            UserRepository userRepository,
+            ResourceOwnershipService resourceOwnershipService,
+            JdbcClient jdbcClient,
+            @Autowired(required = false) MediaService mediaService
+    ) {
+        this.companyRepository = companyRepository;
+        this.companyMemberRepository = companyMemberRepository;
+        this.userRepository = userRepository;
+        this.resourceOwnershipService = resourceOwnershipService;
+        this.jdbcClient = jdbcClient;
+        this.mediaService = mediaService;
+    }
 
     @Transactional(readOnly = true)
     public CompanyResponse getCompanyById(UUID id) {
@@ -100,6 +129,11 @@ public class CompanyService {
 
     @Transactional(rollbackFor = Exception.class)
     public CompanyResponse updateCompany(UUID userId, UUID companyId, UpdateCompanyRequest request) {
+        return updateCompany(userId, companyId, request, false);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public CompanyResponse updateCompany(UUID userId, UUID companyId, UpdateCompanyRequest request, boolean partial) {
         if (companyId == null) {
             throw new IllegalArgumentException("Company ID cannot be null");
         }
@@ -120,36 +154,97 @@ public class CompanyService {
             throw new IllegalArgumentException("Company has been deleted: " + companyId);
         }
 
-        String newTax = trimToNull(request.getTaxCode());
-        if (newTax != null && !newTax.equalsIgnoreCase(company.getTaxCode())) {
-            if (companyRepository.existsByTaxCode(newTax)) {
-                throw new DuplicateTaxCodeException("Company with tax code " + newTax + " already exists");
+        if (!partial || request.hasField("name")) {
+            String trimmedName = trimToNull(request.getName());
+            if (trimmedName == null) {
+                throw new IllegalArgumentException("Company name is required");
             }
-            company.setTaxCode(newTax);
+            company.setName(trimmedName);
         }
 
-        company.setName(request.getName().trim());
-        company.setShortName(trimToNull(request.getShortName()));
-        company.setIndustry(trimToNull(request.getIndustry()));
-        company.setSize(trimToNull(request.getSize()));
-        company.setLocation(trimToNull(request.getLocation()));
-        company.setAddress(trimToNull(request.getAddress()));
-        company.setWebsite(trimToNull(request.getWebsite()));
-        company.setEmail(trimToNull(request.getEmail()));
-        company.setPhone(trimToNull(request.getPhone()));
-        company.setAbout(request.resolveAbout());
+        if (!partial || request.hasField("tax_code")) {
+            String newTax = trimToNull(request.getTaxCode());
+            if (newTax != null && !newTax.equalsIgnoreCase(company.getTaxCode())) {
+                if (companyRepository.existsByTaxCode(newTax)) {
+                    throw new DuplicateTaxCodeException("Company with tax code " + newTax + " already exists");
+                }
+                company.setTaxCode(newTax);
+            } else if (newTax == null && (!partial || request.hasField("tax_code"))) {
+                company.setTaxCode(null);
+            }
+        }
 
-        if (request.getLogoUrl() != null) {
+        if (!partial || request.hasField("short_name")) {
+            company.setShortName(trimToNull(request.getShortName()));
+        }
+        if (!partial || request.hasField("industry")) {
+            company.setIndustry(trimToNull(request.getIndustry()));
+        }
+        if (!partial || request.hasField("size")) {
+            company.setSize(trimToNull(request.getSize()));
+        }
+        if (!partial || request.hasField("location")) {
+            company.setLocation(trimToNull(request.getLocation()));
+        }
+        if (!partial || request.hasField("address")) {
+            company.setAddress(trimToNull(request.getAddress()));
+        }
+        if (!partial || request.hasField("website")) {
+            company.setWebsite(trimToNull(request.getWebsite()));
+        }
+        if (!partial || request.hasField("email")) {
+            company.setEmail(trimToNull(request.getEmail()));
+        }
+        if (!partial || request.hasField("phone")) {
+            company.setPhone(trimToNull(request.getPhone()));
+        }
+        if (!partial || request.hasField("about") || request.hasField("description")) {
+            company.setAbout(request.resolveAbout());
+        }
+
+        if (request.hasField("logo_media_id")) {
+            UUID logoMediaId = request.getLogoMediaId();
+            if (logoMediaId == null) {
+                company.setLogoMediaId(null);
+                company.setLogoUrl(null);
+            } else {
+                if (mediaService == null) {
+                    throw new IllegalStateException("Media service is not configured");
+                }
+                MediaAsset asset = mediaService.resolveOwnedCompanyMedia(
+                        userId, companyId, logoMediaId, MediaService.TYPE_COMPANY_LOGO);
+                company.setLogoMediaId(asset.getId());
+                company.setLogoUrl(asset.getPublicUrl());
+            }
+        } else if (request.hasField("logo_url") || (!partial && request.getLogoUrl() != null)) {
             company.setLogoUrl(trimToNull(request.getLogoUrl()));
+            company.setLogoMediaId(null);
         }
-        if (request.getCoverImageUrl() != null) {
+
+        if (request.hasField("cover_media_id")) {
+            UUID coverMediaId = request.getCoverMediaId();
+            if (coverMediaId == null) {
+                company.setCoverMediaId(null);
+                company.setCoverImageUrl(null);
+            } else {
+                if (mediaService == null) {
+                    throw new IllegalStateException("Media service is not configured");
+                }
+                MediaAsset asset = mediaService.resolveOwnedCompanyMedia(
+                        userId, companyId, coverMediaId, MediaService.TYPE_COMPANY_COVER);
+                company.setCoverMediaId(asset.getId());
+                company.setCoverImageUrl(asset.getPublicUrl());
+            }
+        } else if (request.hasField("cover_image_url") || (!partial && request.getCoverImageUrl() != null)) {
             company.setCoverImageUrl(trimToNull(request.getCoverImageUrl()));
+            company.setCoverMediaId(null);
         }
+
         company.setUpdatedAt(Instant.now());
 
         Company savedCompany = companyRepository.saveAndFlush(company);
 
-        if (request.getPerks() != null) {
+        if ((!partial && request.getPerks() != null) || (partial && request.hasField("perks") && request.getPerks() != null)) {
             jdbcClient.sql("DELETE FROM company_perks WHERE company_id = ?")
                     .param(companyId)
                     .update();

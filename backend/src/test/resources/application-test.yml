@@ -51,8 +51,14 @@ management:
       show-details: always
 
 app:
+  mail:
+    enabled: false
   auth:
     require-email-verification: false
+    google:
+      enabled: false
+      client-id: test-google-client-id.apps.googleusercontent.com
+      client-secret: test-google-client-secret
   seed:
     demo-users:
       enabled: false

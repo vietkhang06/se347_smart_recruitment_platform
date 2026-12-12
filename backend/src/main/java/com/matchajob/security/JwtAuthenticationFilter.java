@@ -55,8 +55,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (StringUtils.hasText(token) && jwtTokenProvider.validateToken(token)) {
             UUID userId;
+            int tokenVersion;
             try {
                 userId = jwtTokenProvider.getUserIdFromToken(token);
+                tokenVersion = jwtTokenProvider.getTokenVersionFromToken(token);
             } catch (Exception e) {
                 log.debug("Failed to extract user UUID from token: {}", e.getMessage());
                 filterChain.doFilter(request, response);
@@ -83,6 +85,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             // User must exist and not be soft-deleted
             if (user != null && user.getDeletedAt() == null) {
+                int currentTokenVersion = user.getTokenVersion() != null ? user.getTokenVersion() : 0;
+                if (tokenVersion != currentTokenVersion) {
+                    log.debug("User {} token revoked: tokenVersion={} != current={}", userId, tokenVersion, currentTokenVersion);
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 boolean isActive = "active".equalsIgnoreCase(user.getStatus());
                 boolean isUnverified = requireEmailVerification && Boolean.FALSE.equals(user.getIsVerified());
 

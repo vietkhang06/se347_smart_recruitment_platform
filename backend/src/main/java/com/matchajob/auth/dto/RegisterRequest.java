@@ -1,5 +1,7 @@
 package com.matchajob.auth.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -27,4 +29,9 @@ public class RegisterRequest {
 
     @NotBlank(message = "Role is required")
     private String role;
+
+    @JsonProperty("full_name")
+    @JsonAlias({"fullName", "name"})
+    @Size(max = 150, message = "Full name must not exceed 150 characters")
+    private String fullName;
 }

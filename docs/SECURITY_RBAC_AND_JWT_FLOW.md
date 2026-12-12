@@ -7,7 +7,7 @@
 
 ## 1. JWT Authentication & Authorization Flow (`[VERIFIED]`)
 
-Cơ chế xác thực của MatchaJob là **Stateless Bearer JWT (HS256)** kết hợp **Per-Request Database Principal Verification** (không tin cậy claim `role`/`email` từ token, không lưu `companyId` trong token, không dùng Refresh Token hay Redis blacklist):
+Cơ chế xác thực của MatchaJob là **Stateless Bearer JWT (HS256)** kết hợp **Per-Request Database Principal Verification** (không tin cậy claim `role`/`email` từ token, không lưu `companyId` trong token, sử dụng claim `tv` (`token_version`) để thu hồi tức thì toàn bộ JWT cũ khi reset/đổi mật khẩu, không dùng Refresh Token hay Redis blacklist):
 
 ```mermaid
 sequenceDiagram
@@ -32,7 +32,7 @@ sequenceDiagram
             AuthCtrl-->>Client: 403 ACCOUNT_NOT_ACTIVATED
         else Valid active user
             AuthCtrl->>DB: Update last_login_at = now()
-            AuthCtrl->>JWT: generateToken(user.id) [claims: sub, iat, exp ONLY]
+            AuthCtrl->>JWT: generateToken(user.id, user.tokenVersion) [claims: sub, tv, iat, exp]
             AuthCtrl-->>Client: 200 OK {access_token, token_type: Bearer, expires_in, user}
         end
     end
@@ -48,9 +48,9 @@ sequenceDiagram
             Filter->>DB: userRepository.findById(sub)
             alt DataAccessException (DB Outage)
                 Filter-->>Client: 500 Internal Server Error (never masked as 401)
-            else User null / deleted_at != null / status != active / unverified / invalid role
+            else User null / deleted_at != null / status != active / unverified / invalid role / tv != user.tokenVersion
                 Filter->>Sec: Empty SecurityContext
-                Sec-->>Client: 401 Unauthorized (instant revocation on suspend)
+                Sec-->>Client: 401 Unauthorized (instant revocation on suspend or password change/reset)
             else Active & Verified User
                 Filter->>Sec: Set Principal=User, Authority=ROLE_<DB_ROLE_UPPER>
                 Sec->>Sec: Check URL matcher + @PreAuthorize
@@ -84,6 +84,12 @@ sequenceDiagram
 | **SpringDoc** | `GET` | `/v3/api-docs/**`, `/swagger-ui/**` | `/api/v3/api-docs/**`, `/api/swagger-ui/**` | ✅ *(dev)* | ✅ *(dev)* | ✅ *(dev)* | ✅ *(dev)* | Tắt ở `prod` (`401` bởi deny-by-default) |
 | **AuthController** | `POST` | `/v1/auth/register` | `/api/v1/auth/register` | ✅ | ✅ | ✅ | ✅ | Chỉ cho phép `CANDIDATE`/`EMPLOYER`; `ADMIN` $\rightarrow$ `400 INVALID_REGISTRATION_ROLE`; trùng email $\rightarrow$ `409` |
 | **AuthController** | `POST` | `/v1/auth/login` | `/api/v1/auth/login` | ✅ | ✅ | ✅ | ✅ | Sai mật khẩu/soft-delete $\rightarrow$ `401 INVALID_CREDENTIALS`; bị khóa $\rightarrow$ **`403 ACCOUNT_SUSPENDED`**; chưa verify $\rightarrow$ **`403 ACCOUNT_NOT_ACTIVATED`** |
+| **EmailVerificationController** | `POST` | `/v1/auth/verify-email`, `/v1/auth/resend-otp` | `/api/v1/auth/verify-email`, `/api/v1/auth/resend-otp` | ✅ | ✅ | ✅ | ✅ | OTP hash SHA-256, TTL + cooldown + rate limit `429`; tiêu thụ atomic 1 lần; vô hiệu OTP cũ khi resend |
+| **PasswordManagementController** | `POST` | `/v1/auth/forgot-password`, `/v1/auth/reset-password` | `/api/v1/auth/forgot-password`, `/api/v1/auth/reset-password` | ✅ | ✅ | ✅ | ✅ | Generic `200` chống dò email; reset token hash SHA-256 tiêu thụ atomic 1 lần + tăng `token_version` |
+| **PasswordManagementController** | `POST` | `/v1/users/me/change-password` | `/api/v1/users/me/change-password` | ❌ | ✅ | ✅ | ✅ | `authenticated()`; kiểm tra `currentPassword`, rate limit `429`, tăng `token_version` thu hồi JWT cũ |
+| **GoogleAuthController** | `POST` | `/v1/auth/google` | `/api/v1/auth/google` | ✅ | ✅ | ✅ | ✅ | Xác thực Google ID Token (JWKS RS256, `iss`, `aud`, `exp`, `nonce`) hoặc OAuth2 Code + PKCE; chặn collision email chưa liên kết (`409`); không cấp `ADMIN` |
+| **MediaController** | `POST` | `/v1/media/upload` | `/api/v1/media/upload` | ❌ | ✅ | ✅ | ✅ | `authenticated()`; validate MIME/size; lưu `owner_user_id = principal.id` |
+| **MediaController** | `GET` | `/v1/media/{id}` | `/api/v1/media/{id}` | ✅ | ✅ | ✅ | ✅ | Public đọc asset theo UUID hợp lệ; `404` nếu không tồn tại hoặc đã xóa |
 | **UserController** | `GET` | `/v1/users/me` | `/api/v1/users/me` | ❌ | ✅ | ✅ | ✅ | `authenticated()`; Employer kèm `companies[]` từ `company_members`; `401` nếu chưa auth/bị khóa |
 | **UserController** | `PATCH` | `/v1/users/me` | `/api/v1/users/me` | ❌ | ✅ | ✅ | ✅ | `@PreAuthorize("isAuthenticated()")`; allowlist `fullName, phone, avatarUrl, timezone` (bỏ qua `role/status/email`) |
 | **CandidateProfileController** | `GET`, `PATCH` | `/v1/candidates/profile` | `/api/v1/candidates/profile` | ❌ | ✅ | ❌ | ❌ | URL + `@PreAuthorize("hasRole('CANDIDATE')")`; tra cứu theo `principal.id`; `401`/`403`/`404` |
