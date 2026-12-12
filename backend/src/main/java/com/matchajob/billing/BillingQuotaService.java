@@ -21,7 +21,13 @@ public class BillingQuotaService {
     public void reserveActiveJob(UUID companyId) {
         ensureActiveSubscription(companyId);
         SubscriptionUsage usage = jdbcClient.sql("""
-                SELECT subscription.id, subscription.jobs_used, plan.quota
+                SELECT subscription.id,
+                       (SELECT COUNT(*)::INTEGER
+                        FROM jobs
+                        WHERE jobs.company_id = subscription.company_id
+                          AND jobs.deleted_at IS NULL
+                          AND LOWER(jobs.status) = 'active') AS jobs_used,
+                       plan.quota
                 FROM company_subscriptions subscription
                 JOIN billing_plans plan ON plan.id = subscription.plan_id
                 WHERE subscription.company_id = ?
@@ -44,10 +50,10 @@ public class BillingQuotaService {
         }
         jdbcClient.sql("""
                 UPDATE company_subscriptions
-                SET jobs_used = jobs_used + 1, updated_at = now()
+                SET jobs_used = ?, updated_at = now()
                 WHERE id = ?
                 """)
-                .param(usage.subscriptionId())
+                .params(usage.jobsUsed() + 1, usage.subscriptionId())
                 .update();
     }
 
