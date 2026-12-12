@@ -94,31 +94,28 @@ public class UserService {
             }
         }
 
-        if (request.hasAvatarMediaId()) {
-            UUID requestedMediaId = request.getAvatarMediaId();
-            if (requestedMediaId == null) {
-                if (user.getAvatarMediaId() != null || user.getAvatarUrl() != null) {
-                    user.setAvatarMediaId(null);
-                    user.setAvatarUrl(null);
-                    changed = true;
-                }
-            } else {
-                if (mediaService == null) {
-                    throw new IllegalStateException("Media service is not configured");
-                }
-                MediaAsset asset = mediaService.resolveOwnedUserAvatar(user.getId(), requestedMediaId);
-                if (!java.util.Objects.equals(asset.getId(), user.getAvatarMediaId())
-                        || !java.util.Objects.equals(asset.getPublicUrl(), user.getAvatarUrl())) {
-                    user.setAvatarMediaId(asset.getId());
-                    user.setAvatarUrl(asset.getPublicUrl());
-                    changed = true;
-                }
+        if (request.hasAvatarMediaId() && request.getAvatarMediaId() != null) {
+            if (mediaService == null) {
+                throw new IllegalStateException("Media service is not configured");
+            }
+            MediaAsset asset = mediaService.resolveOwnedUserAvatar(user.getId(), request.getAvatarMediaId());
+            if (!java.util.Objects.equals(asset.getId(), user.getAvatarMediaId())
+                    || !java.util.Objects.equals(asset.getPublicUrl(), user.getAvatarUrl())) {
+                user.setAvatarMediaId(asset.getId());
+                user.setAvatarUrl(asset.getPublicUrl());
+                changed = true;
             }
         } else if (request.hasAvatarUrl()) {
             String avatarUrl = trimToNull(request.getAvatarUrl());
             if (!java.util.Objects.equals(avatarUrl, user.getAvatarUrl()) || user.getAvatarMediaId() != null) {
                 user.setAvatarUrl(avatarUrl);
                 user.setAvatarMediaId(null);
+                changed = true;
+            }
+        } else if (request.hasAvatarMediaId()) {
+            if (user.getAvatarMediaId() != null || user.getAvatarUrl() != null) {
+                user.setAvatarMediaId(null);
+                user.setAvatarUrl(null);
                 changed = true;
             }
         }

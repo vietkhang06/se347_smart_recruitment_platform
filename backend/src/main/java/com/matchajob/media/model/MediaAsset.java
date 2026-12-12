@@ -18,7 +18,6 @@ import java.util.UUID;
 public class MediaAsset {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @Column(name = "owner_user_id", nullable = false)

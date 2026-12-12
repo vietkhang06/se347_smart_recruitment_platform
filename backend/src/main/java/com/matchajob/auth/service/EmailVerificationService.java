@@ -145,7 +145,7 @@ public class EmailVerificationService {
                 .build();
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = {OtpInvalidException.class, RateLimitExceededException.class})
     public OtpActionResponse verifyOtp(VerifyEmailOtpRequest request) {
         if (request == null || request.getEmail() == null || request.getEmail().isBlank()
                 || request.getOtp() == null || request.getOtp().isBlank()) {
