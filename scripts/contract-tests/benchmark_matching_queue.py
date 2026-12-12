@@ -72,57 +72,96 @@ def measure(args, report):
         buffer = io.BytesIO()
         doc.save(buffer)
         mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        cv = call("POST", f"v1/candidates/{profile}/cv", candidate, expected=202, params={"sync": "true"},
-                  files={"file": ("synthetic-queue.docx", buffer.getvalue(), mime)})
-        if cv["status"].lower() not in {"extracted", "processed", "completed"}:
-            raise ValueError(f"Synthetic CV isn't extracted: {cv['status']}")
-        cv_version = cv["cv_version_id"]
 
-        for index in range(1, args.jobs + 1):
-            job_id = call("POST", "v1/employer/jobs", employer, expected=201, json={
-                "companyId": company, "title": f"P7 Queue {run} Role {index}", "status": "active",
-                "workType": "full_time", "level": "junior", "salaryMode": "negotiable",
-                "deadline": str(date.today() + timedelta(days=30)), "description": "Build Java backend services",
-                "requirements": "Java, Spring Boot, PostgreSQL, 3 years experience", "skills": [],
-            })["id"]
-            start = time.perf_counter()
-            application = call("POST", "v1/applications", candidate, expected=201,
-                               json={"jobId": job_id, "cvVersionId": cv_version, "coverLetter": "Synthetic P7 queue timing"})
-            application_id, processing_id = (str(uuid.UUID(application[key])) for key in ("applicationId", "processingJobId"))
-            match_path = f"v1/applications/{application_id}/match"
-            row = {"ordinal": index, "job_id": job_id, "application_id": application_id,
-                   "processing_job_id": processing_id, "polls": 0}
-            report["samples"].append(row)
-            deadline = start + args.timeout
-            while True:
-                match = call("GET", match_path, employer)
-                row["polls"] += 1
-                row["api_status"] = match["status"]
-                if match["status"] == "COMPLETED":
-                    break
-                if match["status"] not in {"PENDING", "PROCESSING"} or time.perf_counter() >= deadline:
-                    raise ValueError(f"Application {application_id} ended or timed out in {match['status']}")
-                time.sleep(args.poll_seconds)
-            row["submit_to_api_observed_ms"] = (time.perf_counter() - start) * 1000
-            if (match["applicationId"] != application_id or match["jobId"] != job_id
-                    or match["cvVersionId"] != cv_version or match["overallScore"] is None or not match["matchedSkills"]):
+        def upload_cv(index):
+            cv = call("POST", f"v1/candidates/{profile}/cv", candidate, expected=202, params={"sync": "true"},
+                      files={"file": (f"synthetic-queue-{index}.docx", buffer.getvalue(), mime)})
+            if cv["status"].lower() not in {"extracted", "processed", "completed"}:
+                raise ValueError(f"Synthetic CV isn't extracted: {cv['status']}")
+            return cv["cv_version_id"]
+
+        cv_versions = [upload_cv(i) for i in range(1, (args.jobs if args.burst else 1) + 1)]
+        if len(set(cv_versions)) != len(cv_versions):
+            raise ValueError("Expected distinct synthetic CV versions")
+
+        def await_matches(pending):
+            while pending:
+                remaining = []
+                for row, start in pending:
+                    application_id = row["application_id"]
+                    match = call("GET", f"v1/applications/{application_id}/match", employer)
+                    observed = time.perf_counter()
+                    row["polls"] += 1
+                    row["api_status"] = match["status"]
+                    if match["status"] == "COMPLETED":
+                        record_completion(row, match, (observed - start) * 1000)
+                    elif match["status"] in {"PENDING", "PROCESSING"} and observed < start + args.timeout:
+                        remaining.append((row, start))
+                    else:
+                        raise ValueError(f"Application {application_id} ended or timed out in {match['status']}")
+                pending = remaining
+                if pending:
+                    time.sleep(args.poll_seconds)
+
+        def record_completion(row, match, observed_ms):
+            application_id = row["application_id"]
+            if (match["applicationId"] != application_id or match["jobId"] != row["job_id"]
+                    or match["cvVersionId"] != cv_versions[row["ordinal"] - 1 if args.burst else 0]
+                    or match["overallScore"] is None or not match["matchedSkills"]):
                 raise ValueError(f"Completed GET does not match submitted application {application_id}")
             breakdown = match["breakdown"]
             keys = ("algorithm_version", "normalizer_version", "scoring_source", "scoring_mode",
                     "algorithm_id", "config_version", "semantic_source", "embedding_source", "embedding_model",
                     "embedding_provider", "embedding_fallback_used")
             provenance = {key: breakdown[key] for key in keys if key in breakdown}
-            row.update(overall_score=match["overallScore"], provenance=provenance)
+            row.update(overall_score=match["overallScore"], provenance=provenance,
+                       submit_to_api_observed_ms=observed_ms)
             versions = (provenance.get("algorithm_version"), provenance.get("normalizer_version"))
             if versions != (args.rule_version, args.normalizer_version):
                 raise ValueError(f"Unexpected deployed scorer/normalizer versions on application {application_id}: {versions}")
-            row.update(queue_timing(args, application_id, processing_id))
-            print(f"{index}/{args.jobs} application matched, database timestamps validated", flush=True)
+            if args.burst:
+                print(f"{row['ordinal']}/{args.jobs} application observed completed", flush=True)
+
+        def prepare_job(index):
+            return call("POST", "v1/employer/jobs", employer, expected=201, json={
+                "companyId": company, "title": f"P7 Queue {run} Role {index}", "status": "active",
+                "workType": "full_time", "level": "junior", "salaryMode": "negotiable",
+                "deadline": str(date.today() + timedelta(days=30)), "description": "Build Java backend services",
+                "requirements": "Java, Spring Boot, PostgreSQL, 3 years experience", "skills": [],
+            })["id"]
+
+        pending = []
+        prepared_jobs = [prepare_job(i) for i in range(1, args.jobs + 1)] if args.burst else None
+        for index in range(1, args.jobs + 1):
+            job_id = prepared_jobs[index - 1] if prepared_jobs is not None else prepare_job(index)
+            cv_version = cv_versions[index - 1 if args.burst else 0]
+            start = time.perf_counter()
+            application = call("POST", "v1/applications", candidate, expected=201,
+                               json={"jobId": job_id, "cvVersionId": cv_version, "coverLetter": "Synthetic P7 queue timing"})
+            application_id, processing_id = (str(uuid.UUID(application[key])) for key in ("applicationId", "processingJobId"))
+            row = {"ordinal": index, "job_id": job_id, "application_id": application_id,
+                   "processing_job_id": processing_id, "polls": 0}
+            row["cv_version_id"] = cv_version
+            row["backend_submit_http_ms"] = (time.perf_counter() - start) * 1000
+            report["samples"].append(row)
+            if args.burst:
+                pending.append((row, start))
+            else:
+                await_matches([(row, start)])
+                row.update(queue_timing(args, application_id, processing_id))
+                print(f"{index}/{args.jobs} application matched, database timestamps validated", flush=True)
+        if args.burst:
+            await_matches(pending)
+            for row in report["samples"]:
+                row.update(queue_timing(args, row["application_id"], row["processing_job_id"]))
 
 
 def summarize(samples):
     quantiles = {}
-    for key in ("queue_wait_ms", "claim_to_completion_ms", "queue_to_completion_ms", "submit_to_api_observed_ms"):
+    keys = ["queue_wait_ms", "claim_to_completion_ms", "queue_to_completion_ms", "submit_to_api_observed_ms"]
+    if all("backend_submit_http_ms" in row for row in samples):
+        keys.append("backend_submit_http_ms")
+    for key in keys:
         values = sorted(row[key] for row in samples)
         quantiles[key] = {f"p{p}": values[math.ceil(p * len(values) / 100) - 1] for p in (50, 95, 99)}
     return quantiles
@@ -138,6 +177,7 @@ def main():
     parser.add_argument("--rule-version", default="baseline-rule-v1.1.0")
     parser.add_argument("--normalizer-version", default="normalizer-v1.1.0")
     parser.add_argument("--jobs", type=int, default=30)
+    parser.add_argument("--burst", action="store_true", help="Enqueue all jobs using distinct synthetic CV versions, then poll")
     parser.add_argument("--poll-seconds", type=float, default=0.25)
     parser.add_argument("--timeout", type=float, default=45)
     parser.add_argument("--output", type=Path, required=True)
@@ -161,6 +201,10 @@ def main():
                           "quantiles": "nearest rank; ceil(p*n)"},
         "samples": [],
     }
+    if args.burst:
+        report["submission_mode"] = "burst_serial_http_then_poll"
+        report["distinct_cv_versions"] = args.jobs
+    report["timing_method"]["backend_submit_http_ms"] = "Client POST /applications round trip; does not await worker"
     try:
         measure(args, report)
         report["quantiles_ms"] = summarize(report["samples"])

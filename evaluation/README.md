@@ -65,6 +65,22 @@ uv run --python 3.12 --with-requirements ai-worker/requirements.txt python scrip
 
 ---
 
+## P7 follow-up: Queue workload reproduction
+
+The same [queue runner](../scripts/contract-tests/benchmark_matching_queue.py) can measure one application in flight at a time or enqueue a workload of distinct CV versions before polling. It measures Backend application POST round-trip separately from DB queue wait and claim-to-persistence. It does not time isolated Backend compute; claim-to-persistence includes worker calls. Preflight job creation, document upload, and extraction are outside all timed stages. The worker rank route's batch measurement above is a different workload: one worker request with 1/10/50 texts.
+
+Run only against the already running **isolated** test stack with its existing Compose environment (including credentials set privately), with no other test load:
+
+```powershell
+$common = @('--base', 'http://127.0.0.1:18085/api', '--project', 'matchajob-p7-zikenic', '--env-file', '.env.example', '--timeout', '240', '--allow-write-test-data')
+$runner = 'scripts/contract-tests/benchmark_matching_queue.py'
+uv run --python 3.12 --with-requirements scripts/contract-tests/requirements.txt python $runner @common --jobs 30 --output p7_queue_workload_1.json
+uv run --python 3.12 --with-requirements scripts/contract-tests/requirements.txt python $runner @common --burst --jobs 10 --output p7_queue_workload_10.json
+uv run --python 3.12 --with-requirements scripts/contract-tests/requirements.txt python $runner @common --burst --jobs 50 --output p7_queue_workload_50.json
+```
+
+See the [QA latency table](../docs/qa/p7-zikenic-ai-worker/self-test.md#live-trace-and-latency) for the observed results and caveats.
+
 ## 1. Overview
 
 This directory contains the frozen configuration manifest, reproducible benchmark runner, and offline evaluation suite for the MatchaJob CV–JD parsing, normalization, and matching pipeline:
