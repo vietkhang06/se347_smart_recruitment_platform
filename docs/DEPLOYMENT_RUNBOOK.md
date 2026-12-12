@@ -80,6 +80,41 @@ Script seed SQL legacy users-rỗng không còn là đường mặc định. Kh�
 
 ## 5. Mail, media, backup và restore
 
+### Backup trước V13: tooling V12 riêng, không dùng format 2
+
+Format 2 chỉ dùng khi Flyway history thành công ở V13+ và có bảng media_objects, đúng một cv_storage và media_storage của project. Tool kiểm trước khi tạo output hoặc dừng writer. V12 bị từ chối rõ ràng; V13 thiếu media table/volume là lỗi, không được coi là legacy hợp lệ. Không tạo media giả hoặc manifest format 2 rỗng để vượt guard.
+
+Tooling V12 được pin tại commit **8d81b582f07b99e16fa2db0a760d63dfaf96b18c** (trước PR #67): scripts/backup-demo.ps1, restore-demo.ps1 và verify-cv-objects.ps1/.sh. Legacy manifest dùng postgresSha256/cvArchiveSha256 và cv-storage.tar.gz, không phải format 2. Chỉ restore bằng công cụ tương ứng; không nạp vào restore format 2.
+
+Xuất source cũ vào thư mục mới để không checkout đè workspace đang phát triển:
+
+```powershell
+$legacyArchive = Join-Path $env:TEMP 'matchajob-v12-tools-8d81b58.zip'
+$legacyTools = Join-Path $env:TEMP 'matchajob-v12-tools-8d81b58'
+# Chọn tên mới nếu file/thư mục đã tồn tại, không overwrite.
+git archive --format=zip --output=$legacyArchive 8d81b582f07b99e16fa2db0a760d63dfaf96b18c
+Expand-Archive -LiteralPath $legacyArchive -DestinationPath $legacyTools
+```
+
+Chỉ chạy trên project synthetic hoặc copy được phép; operator xác nhận tên project/DB/volume trước ghi. Dùng env private đường dẫn tuyệt đối, COMPOSE_FILE trỏ rõ compose.yaml của bản V12 (không compose.demo.yaml mới). Chọn ports/API/CORS riêng khi restore. Không đưa env/dump/backup lên Git.
+
+Quy trình thực thi:
+1. Preflight DB bằng SQL `SELECT version,checksum,success FROM flyway_schema_history ORDER BY installed_rank`; kiểm `to_regclass('public.media_objects')`, volume labels và CV metadata. Nếu history lỗi/drift hoặc CV hash sai thì dừng, không tự repair/normalize.
+2. Dừng **mọi writer** của copy V12 trước backup và giữ dừng đến rollout. Chạy pinned backup bằng PowerShell với `-ProjectName`, `-EnvFile` tuyệt đối và `-OutputDirectory` mới. Khi writer đã dừng, pinned backup không tự bật lại writer.
+3. Kiểm SHA256 dump/archive theo legacy manifest và pinned verify-cv-objects. Restore diễn tập bằng pinned restore vào **project mới chưa có container/volume**; kiểm count + CV hash/size. Trước boot/login, so thêm toàn bảng/schema/FK: `Ops(...).fingerprint()` của tooling hiện tại là thao tác đọc và không đòi media; lưu fingerprint V12 nguồn và so với copy đã restore khi cả hai writer dừng. Count bốn bảng của legacy manifest không thay đối chiếu toàn DB này.
+4. Giữ image/tag V12 và backup đã verify. Boot thử bản V12 trên copy restore, login/download CV nếu có tài khoản fixture hợp lệ; nếu chưa chạy phải ghi NOT_RUN, không suy ra từ pg_restore.
+5. Chỉ khi backup/restore đã verify mới rollout image V13 trên copy, cùng env/DB/CV volume, thêm media_storage mới. Flyway migrate/validate, đối chiếu dữ liệu cũ trước thao tác app, media API và smoke; sau đó backup format 2.
+6. Nếu migration/smoke thất bại: dừng rollout/writer. Không sửa V1–V12/V13 đã apply, không Flyway repair/reset hay down -v. Phục hồi image V12 + DB + CV đồng bộ từ backup V12 vào project mới được phép; không boot image V13 tự migrate bản rollback. Snapshot V13 chỉ restore bằng tooling format 2 cùng media. Giữ volume lỗi để điều tra, không ghi đè DB gốc.
+
+Lệnh pinned backup/restore phải chạy từ source cũ; ví dụ (các giá trị là project QA riêng):
+
+```powershell
+& "$legacyTools/scripts/backup-demo.ps1" -ProjectName matchajob-copy-v12-test -EnvFile C:/private/v12.env -OutputDirectory C:/private/backup-v12-run1
+& "$legacyTools/scripts/restore-demo.ps1" -ProjectName matchajob-restore-v12-test -EnvFile C:/private/v12-restore.env -BackupDirectory C:/private/backup-v12-run1
+```
+
+Tool pinned không thay phê duyệt thao tác DB thật. Quy trình này chưa nghiệm thu DB legacy của nhóm nếu chỉ chạy synthetic.
+
 Mail QA: `docker compose --env-file .env -f compose.demo.yaml --profile qa-mail up -d --build --wait`. Bật MATCHAJOB_MAIL_ENABLED, SMTP_HOST=mailpit, SMTP_PORT=1025; UI/SMTP host chỉ bind localhost qua MAILPIT_HTTP_PORT/MAILPIT_SMTP_PORT. Không relay ra Internet. SMTP/TLS/auth/sender/FE base URL theo .env.example. TLS bật sẽ require STARTTLS. Mailpit image pin digest v1.27.11. Adapter không tự làm token/OTP/Auth; contract và giới hạn retry ở `docs/contracts/phase7-gia-khang-mail-media.md`.
 
 Ảnh validate JPG/PNG/WebP và được lưu riêng `/data/media` trong media_storage; CV private `/data/cv` trong cv_storage. API media và contract binding cho Phúc Khang/FE ở tài liệu contract. Tombstone không xóa bytes ngay; `phase7_ops.py gc_media` dry-run, `--apply` chỉ khi writer backend đã dừng và tool tạo recovery backup trước cleanup unbound/deleted quá24h.

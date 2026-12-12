@@ -67,6 +67,7 @@ class OpsTests(unittest.TestCase):
         temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
         directory=Path(temp.name)/'backup';ops=Ops.__new__(Ops);ops.project='matchajob-gk-test-unit'
         ops.require_database=Mock();ops.volume=Mock(return_value='qa-volume')
+        ops.require_format2=Mock(return_value={'schema_version':'13','volumes':{'cv':'qa-cv','media':'qa-media'}})
         ops.references=Mock(return_value={'cv':[],'media':[]})
         ops.fingerprint=Mock(return_value={'tables':{},'schema':{}})
         calls=[];state={'running':running}
@@ -114,5 +115,34 @@ class OpsTests(unittest.TestCase):
             with patch.object(ops,'run',side_effect=AssertionError('Docker must not be called')) as run:
                 with self.assertRaisesRegex(ValueError,'artifact checksum set'):ops.restore(directory)
                 run.assert_not_called()
+
+    def test_v12_backup_is_rejected_before_output_or_writer_mutation(self):
+        for media_present in (False,True):
+            ops,directory,calls=self.backup_fixture()
+            del ops.require_format2
+            ops.sql=Mock(side_effect=[json.dumps({'history':True,'media':media_present}),json.dumps({'version':'12','failed':False})])
+            with self.assertRaisesRegex(ValueError,'pinned V12'):ops.backup(directory)
+            self.assertFalse(directory.exists());self.assertEqual(calls,[])
+            ops.volume.assert_not_called()
+
+    def test_v13_missing_storage_or_table_is_not_accepted_as_legacy(self):
+        for missing in ('cv','media','table'):
+            ops,directory,calls=self.backup_fixture();del ops.require_format2
+            ops.sql=Mock(side_effect=[json.dumps({'history':True,'media':missing!='table'}),json.dumps({'version':'13','failed':False})])
+            def volume(name):
+                if name==missing+'_storage':raise ValueError('Missing '+name)
+                return 'qa-volume'
+            ops.volume.side_effect=volume
+            with self.assertRaises(ValueError):ops.backup(directory)
+            self.assertFalse(directory.exists());self.assertEqual(calls,[])
+
+    def test_format2_preflight_checks_history_and_required_volumes(self):
+        ops=Ops.__new__(Ops);ops.volume=Mock(side_effect=['qa-cv','qa-media'])
+        ops.sql=Mock(side_effect=[json.dumps({'history':True,'media':True}),json.dumps({'version':'13','failed':False})])
+        self.assertEqual(ops.require_format2(),{'schema_version':'13','volumes':{'cv':'qa-cv','media':'qa-media'}})
+        self.assertEqual(ops.volume.call_args_list,[unittest.mock.call('cv_storage'),unittest.mock.call('media_storage')])
+        for tables,history in [({'history':False,'media':False},None),({'history':True,'media':True},{'version':'13','failed':True})]:
+            ops.sql=Mock(side_effect=[json.dumps(tables),json.dumps(history)])
+            with self.assertRaises(ValueError):ops.require_format2()
 
 if __name__=='__main__':unittest.main(verbosity=2)

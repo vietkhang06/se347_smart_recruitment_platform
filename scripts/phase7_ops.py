@@ -113,8 +113,23 @@ class Ops:
         media = json.loads(self.sql("SELECT coalesce(json_agg(json_build_object('path',object_key,'size',size_bytes,'sha256',sha256_hash)),'[]') FROM media_objects"))
         return {'cv': cv, 'media': media}
 
+    def require_format2(self):
+        tables=json.loads(self.sql("SELECT json_build_object('history',to_regclass('public.flyway_schema_history') IS NOT NULL,'media',to_regclass('public.media_objects') IS NOT NULL)"))
+        if not tables['history']:
+            raise ValueError('Format-2 backup requires Flyway history and schema V13 or newer')
+        history=json.loads(self.sql("SELECT json_build_object('version',(SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1),'failed',EXISTS(SELECT 1 FROM flyway_schema_history WHERE NOT success))"))
+        version=history['version'] or ''
+        if history['failed']:
+            raise ValueError('Format-2 backup refuses failed Flyway history; do not repair automatically')
+        if not version.split('.')[0].isdigit() or int(version.split('.')[0])<13:
+            raise ValueError('Format-2 backup requires schema V13 or newer; use pinned V12 backup/restore tooling before upgrade (see deployment runbook)')
+        if not tables['media']:
+            raise ValueError('Schema V13+ is missing media_objects; not a valid legacy backup state')
+        return {'schema_version':version,'volumes':{kind:self.volume(kind+'_storage') for kind in ('cv','media')}}
+
     def backup(self, directory):
         self.require_database()
+        preflight=self.require_format2()
         directory = Path(directory).resolve()
         directory.mkdir(parents=True, exist_ok=False)
         running = bool(self.cc('ps', '-q', 'backend').strip())
@@ -130,14 +145,14 @@ class Ops:
             self.cc('cp', 'database:/tmp/gk-backup.dump', str(directory/'postgres.dump'))
             objects = {}
             for kind in ('cv', 'media'):
-                volume = self.volume(kind + '_storage')
+                volume = preflight['volumes'][kind]
                 self.run(['docker', 'run', '--rm', '-v', f'{volume}:/source:ro', '-v', f'{directory}:/backup',
                           'pgvector/pgvector:pg16', 'tar', '-czf', f'/backup/{kind}.tar.gz', '-C', '/source', '.'])
                 objects[kind] = inspect_archive(directory/f'{kind}.tar.gz')
                 verify_references(refs[kind], objects[kind], f'/data/{kind}/')
             if self.fingerprint() != fingerprint:
                 raise ValueError('Database changed during backup; stop all external writers')
-            manifest = {'format': 2, 'project': self.project, 'database': fingerprint,
+            manifest = {'format': 2, 'schema_version':preflight['schema_version'], 'project': self.project, 'database': fingerprint,
                         'references': refs, 'objects': objects,
                         'files': {name: sha(directory/name) for name in ('postgres.dump', 'cv.tar.gz', 'media.tar.gz')}}
         finally:

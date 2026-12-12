@@ -46,3 +46,41 @@ Compile/package trên cây PR ghép main 8d81b58 và ops 13/13 đã đạt trư�
 Auth/token/OTP/Google, Profile/Company binding và UI cần owner tương ứng nối sau hợp nhất. Legacy DB thật, máy vật lý thứ hai, reviewer độc lập và ba flow trên RC chưa nghiệm thu. Chưa có durable mail outbox; gửi event không đồng nghĩa SMTP delivery. Root cause Vite dev dài giờ và các cảnh báo FE chưa đóng.
 
 Log chi tiết, prompt làm việc, tracking cá nhân và dữ liệu đo từng mẫu được giữ local, không đưa vào repo chung.
+
+## Final hardening PR #67 (12/12/2026)
+
+Baseline reviewed: `759f00f3ab232ccbc973c7de74d7a8ea7f2dd325`. Candidate is the six-file hardening change based on that SHA; obtain its exact commit from the local candidate branch / PR checks after publication. CI of the baseline does **not** certify this candidate. Candidate CI: **NOT_RUN until pushed**.
+
+| Finding | Resolution | Actual evidence / limit |
+|---|---|---|
+| Pre-V13 backup | Option A: pinned V12 tooling at `8d81b582f07b99e16fa2db0a760d63dfaf96b18c`; isolated source export, matching restore, coordinated image/DB/CV rollback in runbook | Synthetic full Flyway V12 backup/restore; one real PDF object; whole-table/schema/FK equality PASS |
+| Format-2 preflight | Require successful Flyway V13+, media table and both project-labelled storage volumes before output/writer mutation; manifest records schema_version | Actual V12 without media table/volume rejected; V13 without media volume rejected; complete V13 backup/restore into new project PASS |
+| Media binding | Ownership/purpose/role validation and row-lock transaction; replace rollback; existing Company RBAC remains authoritative | Contract complete; cross-module binding E2E NOT_RUN / implementation OUT_OF_SCOPE |
+| URL resolution | Reuse configured backend API URL resolver, preserve deployment prefix, avoid /api/api, keep private CV separate | FE handoff documented; UI integration NOT_RUN / OUT_OF_SCOPE |
+| Lightweight ops CI | Python 3.11 stdlib tests in compose-config job | Local 16/16 PASS, no service dependency; new regression tests fail against baseline tooling (RED) and pass against candidate (GREEN) |
+
+Reproduce the synthetic upgrade in a new `matchajob-*-test` project using the pinned backup/restore commands in the runbook. Apply actual V1-V12 through Flyway target 12, insert a synthetic candidate/CV row and real PDF bytes, capture `Ops.fingerprint()`, restore V12 and compare fingerprints/CV SHA256. Migrate target 13 and validate; compare all pre-existing table contents excluding Flyway history. Refuse format 2 before migration and before provisioning media volume; then provision it, backup format 2 and restore into a separate empty project. Compare complete DB/schema/FK/reference and object hash/size before boot. Do not substitute a mock schema for this proof.
+
+Commands on the isolated candidate: `python scripts/test-phase7-ops.py`; both Compose `config -q` variants above; `mvn -B verify` with a separate test DB and `GK_SMTP_LIVE=true` against dedicated local Mailpit; FE install/lint/tests/build and deterministic AI pytest as listed above. See the final candidate result table below for actual counts. Dump/env/raw test output remain private and are not committed.
+
+Tier 1 (each PR): existing BE/FE/AI suites, Compose validation and lightweight ops tests. Tier 2 (manual/pre-acceptance): Docker build/boot, SMTP inbox/live HTTP, seed idempotency, recovery/fault injection and 10-minute restart stability. Heavy recovery is not added to every push.
+
+This round proves synthetic V12/V13 storage recovery before application boot. Restored-stack HTTP login/download, full-stack build/HMR/readiness/seed/fault/stability rerun and the 12 binding/FE acceptance cases are **NOT_RUN** in this round unless separately recorded. Historical runtime figures above remain historical. No production-readiness, independent reviewer acceptance, real legacy-DB acceptance or durable-outbox claim is made. No Auth/Profile/Company/FE source or existing migration is changed.
+
+### Candidate local regression results
+
+| Suite | Passed | Failed | Skipped | Status |
+|---|---:|---:|---:|---|
+| Ops (Python 3.11.9, stdlib) | 16 | 0 | 0 | PASS |
+| BE unit / integration (`mvn -B verify`) | 488 / 235 | 0 | 0 | PASS |
+| SMTP live / media / V12-V13 migration IT (included above) | 4 / 7 / 1 | 0 | 0 | PASS |
+| FE Vitest | 258 (33 files) | 0 | 0 | PASS |
+| FE explicit-source lint / build | 2 commands | 0 | 0 | PASS |
+| AI deterministic pytest, Python 3.11 container | 98 | 0 | 0 | PASS (2 dependency warnings) |
+| Demo / dev Compose config | 2 commands | 0 | 0 | PASS |
+| Synthetic pinned V12 restore, V12-V13 preservation, format-2 V13 restore | 3 flows | 0 | 0 | PASS before boot |
+| New candidate GitHub Actions | - | - | - | NOT_RUN (not pushed) |
+| Full-stack boot/seed/fault/restart stability rerun, restored login/download | - | - | - | NOT_RUN |
+| Cross-owner binding / FE URL E2E | - | - | - | NOT_RUN; owner implementation OUT_OF_SCOPE |
+
+Environment corrections, without source changes: default FE lint initially found no files because the isolated export is under an ignored parent directory; rerun `npm run lint -- --no-ignore src vite.config.js` passed. Host AI pytest initially failed collection because FastAPI was absent. First container mount of only ai-worker omitted sibling contract fixtures (11 fixture-path failures); mounting the complete candidate repository read-only and running `python -m pytest -q -p no:cacheprovider tests` from ai-worker passed all 98. Container had no network, used installed dependencies and candidate source/fixtures, not its bundled app source. No mock replaced the live SMTP/PostgreSQL or synthetic restore proof. FE build retains the existing >500 kB chunk warning.

@@ -95,3 +95,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose --env-file .env.example config -q
       - run: docker compose --env-file .env.example -f compose.yaml config -q
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Lightweight ops safety tests (stdlib, no services)
+        run: python scripts/test-phase7-ops.py
