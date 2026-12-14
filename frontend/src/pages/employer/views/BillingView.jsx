@@ -14,6 +14,7 @@ import PolicyModal from "../../../components/common/PolicyModal";
 import MatchaSelect from "../../../components/common/MatchaSelect";
 import { useToast } from "../../../context/ToastContext";
 import { useAuth } from "../../../context/AuthContext";
+import { IS_API } from "../../../services/dataMode";
 import {
   billingService,
   formatVnd,
@@ -131,6 +132,55 @@ export default function BillingView({
       active = false;
     };
   }, [fetchSubscription]);
+
+  useEffect(() => {
+    if (!IS_API || !companyId) return;
+    let active = true;
+    const params = new URLSearchParams(window.location.search);
+    const urlOrderCode = params.get("orderCode");
+    const isCancelParam = params.get("cancel") === "true" || params.get("status") === "CANCELLED";
+
+    let pendingOrder = null;
+    try {
+      const raw = sessionStorage.getItem("matchajob_pending_payos_order");
+      pendingOrder = raw ? JSON.parse(raw) : null;
+    } catch {
+      pendingOrder = null;
+    }
+
+    const orderCode = urlOrderCode || (pendingOrder?.companyId === companyId ? pendingOrder.orderCode : null);
+    if (!orderCode) return;
+
+    billingService
+      .reconcilePayment(companyId, orderCode)
+      .then((paymentStatus) => {
+        if (!active) return;
+        const normalizedStatus = String(paymentStatus?.status || "").toLowerCase();
+        if (normalizedStatus === "paid") {
+          try {
+            sessionStorage.removeItem("matchajob_pending_payos_order");
+          } catch {
+            // ignore
+          }
+          showToast("Thanh toán đã được xác nhận! Gói dịch vụ của bạn đã được kích hoạt.");
+          loadSubscription();
+        } else if (normalizedStatus === "cancelled" || normalizedStatus === "failed" || isCancelParam) {
+          try {
+            sessionStorage.removeItem("matchajob_pending_payos_order");
+          } catch {
+            // ignore
+          }
+          showToast("Giao dịch thanh toán chưa hoàn tất hoặc đã bị hủy. Hạn mức hiện tại được giữ nguyên.", "warning");
+        }
+      })
+      .catch(() => {
+        // Leave pending order for retry on next load
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [companyId, loadSubscription, showToast]);
 
   const handleOpenPolicy = (tab = "billing") => {
     setPolicyModalTab(tab);

@@ -87,28 +87,10 @@ class BillingServiceTest {
     }
 
     @Test
-    @DisplayName("2. Upgrade Starter -> Growth persists subscription & invoice, and blocks direct downgrade to Starter")
+    @DisplayName("2. Direct upgrade without PayOS payment verification is rejected and blocks direct downgrade to Starter")
     void upgradeToGrowth_andRejectDirectDowngrade() {
         when(companyMemberRepository.findActiveCompanySummariesByUserId(userId)).thenReturn(List.of(company));
         when(subscriptionRepository.findByCompanyId(companyId)).thenReturn(Optional.empty());
-        when(subscriptionRepository.save(any(CompanySubscription.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(invoiceRepository.save(any(BillingInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(jobRepository.countActiveJobsByCompanyId(eq(companyId), any())).thenReturn(1L);
-        when(applicationRepository.countMonthlyApplicationsByCompanyId(eq(companyId), any())).thenReturn(4L);
-        when(companyMemberRepository.findByCompanyId(companyId)).thenReturn(Collections.emptyList());
-        when(invoiceRepository.findByCompanyIdOrderByIssuedAtDesc(companyId)).thenReturn(List.of(
-                BillingInvoice.builder()
-                        .id(UUID.randomUUID())
-                        .invoiceCode("MJ-202611-123456")
-                        .companyId(companyId)
-                        .planCode("growth")
-                        .planName("Growth")
-                        .amountVnd(1_490_000L)
-                        .paymentMethod("qr")
-                        .status("paid")
-                        .issuedAt(Instant.now())
-                        .build()
-        ));
 
         // Reject if policy checkbox not accepted
         assertThatThrownBy(() -> billingService.upgradePlan(
@@ -117,20 +99,14 @@ class BillingServiceTest {
         )).isInstanceOf(BillingOperationException.class)
           .extracting("errorCode").isEqualTo("POLICY_ACCEPTANCE_REQUIRED");
 
-        // Valid upgrade
-        SubscriptionOverviewResponse upgraded = billingService.upgradePlan(
+        // Direct upgrade without PayOS verification MUST be rejected and never persist paid subscription/invoice
+        assertThatThrownBy(() -> billingService.upgradePlan(
                 userId,
                 UpgradePlanRequest.builder().planCode("growth").billingCycle("monthly").paymentMethod("qr").acceptedPolicy(true).build()
-        );
-        assertThat(upgraded.getPlanCode()).isEqualTo("growth");
-        assertThat(upgraded.isAutoRenew()).isTrue();
-        assertThat(upgraded.isCanCancelRenewal()).isTrue();
-        assertThat(upgraded.getInvoices()).hasSize(1);
-        assertThat(upgraded.getPlans()).anySatisfy(p -> {
-            assertThat(p.getCode()).isEqualTo("starter");
-            assertThat(p.isLowerTier()).isTrue();
-            assertThat(p.isCanUpgrade()).isFalse();
-        });
+        )).isInstanceOf(BillingOperationException.class)
+          .extracting("errorCode").isEqualTo("PAYMENT_VERIFICATION_REQUIRED");
+        verify(subscriptionRepository, never()).save(any());
+        verify(invoiceRepository, never()).save(any());
 
         // Now simulate Growth active -> attempting downgrade to Starter MUST fail with DOWNGRADE_NOT_ALLOWED
         CompanySubscription activeGrowth = CompanySubscription.builder()

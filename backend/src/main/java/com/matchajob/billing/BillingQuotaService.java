@@ -45,8 +45,7 @@ public class BillingQuotaService {
                 .optional()
                 .orElseThrow(() -> new IllegalStateException("No active billing subscription is available."));
 
-        int effectiveQuota = resolveEffectiveQuota(companyId, usage.quota());
-        if (usage.jobsUsed() >= effectiveQuota) {
+        if (usage.jobsUsed() >= usage.quota()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The active job quota for this plan has been reached.");
         }
         jdbcClient.sql("""
@@ -56,26 +55,6 @@ public class BillingQuotaService {
                 """)
                 .params(usage.jobsUsed() + 1, usage.subscriptionId())
                 .update();
-    }
-
-    private int resolveEffectiveQuota(UUID companyId, int companySubscriptionQuota) {
-        return jdbcClient.sql("""
-                SELECT CASE LOWER(plan_code)
-                           WHEN 'scale' THEN 999
-                           WHEN 'growth' THEN 15
-                           ELSE 2
-                       END AS quota
-                FROM employer_subscriptions
-                WHERE company_id = ?
-                  AND status IN ('active', 'cancelled_at_period_end')
-                  AND (current_period_end IS NULL OR current_period_end > now())
-                LIMIT 1
-                """)
-                .param(companyId)
-                .query(Integer.class)
-                .optional()
-                .map(employerQuota -> Math.max(companySubscriptionQuota, employerQuota))
-                .orElse(companySubscriptionQuota);
     }
 
     @Transactional

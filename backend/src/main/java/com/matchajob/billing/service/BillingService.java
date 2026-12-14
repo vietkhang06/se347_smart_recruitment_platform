@@ -13,7 +13,9 @@ import com.matchajob.user.dto.CompanySummaryResponse;
 import com.matchajob.user.repository.CompanyMemberRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +47,9 @@ public class BillingService {
     private final JobRepository jobRepository;
     private final ApplicationRepository applicationRepository;
 
+    @Autowired(required = false)
+    private JdbcClient jdbcClient;
+
     @Transactional(readOnly = true)
     public List<PlanDto> getPublicPlans() {
         return buildPlanDtos(PlanCatalog.STARTER, false);
@@ -58,7 +63,44 @@ public class BillingService {
         }
 
         CompanySubscription subscription = loadAndReconcileSubscription(company.getId());
-        return mapOverview(company, subscription);
+        return mapOverview(company, resolveUnifiedSubscription(company.getId(), subscription));
+    }
+
+    private CompanySubscription resolveUnifiedSubscription(UUID companyId, CompanySubscription fallback) {
+        if (jdbcClient == null) {
+            return fallback;
+        }
+        return jdbcClient.sql("""
+                SELECT LOWER(plan.name) AS plan_code, sub.started_at, sub.expires_at
+                FROM company_subscriptions sub
+                JOIN billing_plans plan ON plan.id = sub.plan_id
+                WHERE sub.company_id = ?
+                  AND sub.status = 'active'
+                  AND (sub.expires_at IS NULL OR sub.expires_at > now())
+                ORDER BY sub.started_at DESC, sub.id DESC
+                LIMIT 1
+                """)
+                .param(companyId)
+                .query((rs, rowNum) -> {
+                    PlanCatalog verifiedPlan = PlanCatalog.fromCode(rs.getString("plan_code"));
+                    if (verifiedPlan == null) {
+                        return fallback;
+                    }
+                    CompanySubscription unified = fallback != null ? fallback : new CompanySubscription();
+                    unified.setCompanyId(companyId);
+                    unified.setPlanCode(verifiedPlan.getCode());
+                    unified.setStatus(fallback != null && "cancelled_at_period_end".equalsIgnoreCase(fallback.getStatus())
+                            ? fallback.getStatus() : "active");
+                    if (rs.getTimestamp("started_at") != null) {
+                        unified.setCurrentPeriodStart(rs.getTimestamp("started_at").toInstant());
+                    }
+                    if (rs.getTimestamp("expires_at") != null) {
+                        unified.setCurrentPeriodEnd(rs.getTimestamp("expires_at").toInstant());
+                    }
+                    return unified;
+                })
+                .optional()
+                .orElse(fallback);
     }
 
     @Transactional
@@ -118,47 +160,14 @@ public class BillingService {
             );
         }
 
-        Instant now = Instant.now();
-        long durationDays = "yearly".equals(cycle) ? 365L : 30L;
-        Instant periodEnd = now.plus(durationDays, ChronoUnit.DAYS);
-        long amountVnd = targetPlan.priceForCycle(cycle);
-
-        if (subscription == null) {
-            subscription = CompanySubscription.builder()
-                    .companyId(company.getId())
-                    .build();
-        }
-
-        subscription.setPlanCode(targetPlan.getCode());
-        subscription.setStatus("active");
-        subscription.setAutoRenew(true);
-        subscription.setBillingCycle(cycle);
-        subscription.setCurrentPeriodStart(now);
-        subscription.setCurrentPeriodEnd(periodEnd);
-        subscription.setCancelledAt(null);
-        subscription.setCancelReason(null);
-        subscription.setUpdatedAt(now);
-        subscription = subscriptionRepository.save(subscription);
-
-        BillingInvoice invoice = BillingInvoice.builder()
-                .invoiceCode(generateInvoiceCode(now))
-                .companyId(company.getId())
-                .planCode(targetPlan.getCode())
-                .planName(targetPlan.getDisplayName())
-                .billingCycle(cycle)
-                .amountVnd(amountVnd)
-                .paymentMethod(paymentMethod)
-                .status("paid")
-                .periodStart(now)
-                .periodEnd(periodEnd)
-                .issuedAt(now)
-                .build();
-        invoiceRepository.save(invoice);
-
-        log.info("Company {} upgraded subscription from {} to {} ({}, {} VND)",
-                company.getId(), currentPlan.getCode(), targetPlan.getCode(), cycle, amountVnd);
-
-        return mapOverview(company, subscription);
+        // Paid plan upgrades must go through PayOS checkout (/v1/employer/billing/checkout)
+        // and can only be activated after webhook/reconciliation payment verification.
+        throw new BillingOperationException(
+                HttpStatus.BAD_REQUEST,
+                "PAYMENT_VERIFICATION_REQUIRED",
+                "Payment Verification Required",
+                "Nâng cấp gói trả phí yêu cầu thanh toán qua cổng PayOS. Hệ thống chỉ kích hoạt gói sau khi xác nhận thanh toán thành công."
+        );
     }
 
     @Transactional

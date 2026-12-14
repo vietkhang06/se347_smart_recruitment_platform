@@ -69,7 +69,7 @@ Use the PayOS sandbox credentials and configure the provider's webhook URL to th
 
 ## Operational notes
 
-- Flyway migration `V12__billing_checkout_invoices.sql` seeds Starter, Growth, and Scale plan rows, backfills a single active subscription per company, and creates payment, invoice, and webhook-deduplication tables.
+- Flyway migration `V14__billing_checkout_invoices.sql` seeds Starter, Growth, and Scale plan rows, backfills a single active subscription per company, and creates payment, invoice, and webhook-deduplication tables.
 - Invoice records are persisted, but PDF/VAT document generation is not implemented by this contract.
 - Unconfigured gateway calls return `503`; provider errors return a gateway error and do not activate a plan.
 - Reconciliation is employer-triggered. Production operations should monitor pending orders and schedule safe reconciliation for callbacks that are delayed or lost.

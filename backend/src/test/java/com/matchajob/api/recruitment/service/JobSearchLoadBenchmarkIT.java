@@ -3,7 +3,9 @@ package com.matchajob.api.recruitment.service;
 import com.matchajob.api.recruitment.dto.JobSearchCriteria;
 import com.matchajob.api.recruitment.dto.PageResponse;
 import com.matchajob.api.recruitment.dto.JobSummaryResponse;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.PersistenceContext;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Tag;
@@ -38,6 +40,9 @@ class JobSearchLoadBenchmarkIT {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @PersistenceContext
+    private EntityManager entityManager;
+
     @Test
     void measuresFilteredSortedPaginationAtOneAndTenThousandJobs() {
         benchmarkDataset("1k", 1_000);
@@ -62,6 +67,20 @@ class JobSearchLoadBenchmarkIT {
                 .update();
         assertThat(inserted).isEqualTo(size);
 
+        jdbcClient.sql("""
+                INSERT INTO job_skills (job_id, skill_id)
+                SELECT job.id, skill.id
+                FROM jobs job
+                CROSS JOIN LATERAL (
+                    SELECT id FROM skills ORDER BY name LIMIT 3
+                ) skill
+                WHERE job.company_id = ?
+                  AND job.title LIKE ?
+                ON CONFLICT DO NOTHING
+                """)
+                .params(SEEDED_COMPANY_ID, "Benchmark-" + label + "-%")
+                .update();
+
         JobSearchCriteria criteria = JobSearchCriteria.builder()
                 .keyword("Benchmark-" + label)
                 .status("active")
@@ -73,12 +92,14 @@ class JobSearchLoadBenchmarkIT {
         PageResponse<JobSummaryResponse> warmup = jobService.searchJobs(criteria);
         assertThat(warmup.getTotalElements()).isEqualTo(size);
         for (int i = 0; i < 5; i++) {
+            entityManager.clear();
             jobService.searchJobs(criteria);
         }
 
         SessionFactory sessionFactory = entityManagerFactory.unwrap(SessionFactory.class);
         Statistics statistics = sessionFactory.getStatistics();
         statistics.setStatisticsEnabled(true);
+        entityManager.clear();
         statistics.clear();
         PageResponse<JobSummaryResponse> measured = jobService.searchJobs(criteria);
         long queryCount = statistics.getPrepareStatementCount();
@@ -90,6 +111,7 @@ class JobSearchLoadBenchmarkIT {
         List<Long> heapDeltas = new ArrayList<>(SAMPLES);
         Runtime runtime = Runtime.getRuntime();
         for (int sample = 0; sample < SAMPLES; sample++) {
+            entityManager.clear();
             long heapBefore = runtime.totalMemory() - runtime.freeMemory();
             long start = System.nanoTime();
             PageResponse<JobSummaryResponse> result = jobService.searchJobs(criteria);
