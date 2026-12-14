@@ -1,6 +1,7 @@
 
 package com.matchajob.matching.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.matchajob.client.AiWorkerClient;
 import com.matchajob.api.recruitment.model.Job;
@@ -42,6 +43,10 @@ public class MatchingService {
 
     private static final Logger log =
             LoggerFactory.getLogger(MatchingService.class);
+    private static final ObjectMapper PROBLEM_MAPPER = new ObjectMapper();
+
+    private record WorkerProblem(String code, Boolean retryable) {
+    }
 
     private final CvVersionRepository cvVersionRepository;
     private final MatchResultRepository matchResultRepository;
@@ -399,6 +404,10 @@ public class MatchingService {
         }
 
         if (exception instanceof HttpStatusCodeException statusException) {
+            WorkerProblem problem = parseWorkerProblem(statusException);
+            if (problem != null && "PROVIDER_CONFIGURATION_ERROR".equals(problem.code())) {
+                return "AI Worker provider configuration is invalid.";
+            }
             return "AI Worker returned HTTP "
                     + statusException.getStatusCode().value() + ".";
         }
@@ -420,9 +429,34 @@ public class MatchingService {
             return true;
         }
 
-        return exception instanceof HttpStatusCodeException statusException
-                && (statusException.getStatusCode().is5xxServerError()
-                || statusException.getStatusCode().value() == 429);
+        if (exception instanceof HttpStatusCodeException statusException) {
+            WorkerProblem problem = parseWorkerProblem(statusException);
+            if (problem != null && (Boolean.FALSE.equals(problem.retryable())
+                    || "PROVIDER_CONFIGURATION_ERROR".equals(problem.code()))) {
+                return false;
+            }
+            return statusException.getStatusCode().is5xxServerError()
+                    || statusException.getStatusCode().value() == 429;
+        }
+        return false;
+    }
+
+    private WorkerProblem parseWorkerProblem(HttpStatusCodeException ex) {
+        String body = ex.getResponseBodyAsString();
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode root = PROBLEM_MAPPER.readTree(body);
+            if (!root.isObject()) {
+                return null;
+            }
+            String code = root.path("code").isTextual() ? root.path("code").asText() : null;
+            Boolean retryable = root.path("retryable").isBoolean() ? root.path("retryable").asBoolean() : null;
+            return new WorkerProblem(code, retryable);
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     /**

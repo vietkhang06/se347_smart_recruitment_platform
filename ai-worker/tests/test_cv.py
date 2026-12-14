@@ -104,10 +104,10 @@ def test_cv_extract_bilingual_text(client: TestClient, ext, text):
 @pytest.mark.parametrize("kind", ["empty-bytes", "blank-document", "corrupt-body"])
 def test_cv_extract_rejects_empty_and_corrupt_documents(client: TestClient, ext, kind):
     if kind == "empty-bytes":
-        content, detail = b"", "File content is empty."
+        content, detail, code = b"", "File content is empty.", "CV_FILE_EMPTY"
     elif kind == "corrupt-body":
         header = b"%PDF-1.4" if ext == "pdf" else b"PK\x03\x04"
-        content, detail = header + b" truncated body", f"Failed to parse {ext.upper()} document."
+        content, detail, code = header + b" truncated body", f"Failed to parse {ext.upper()} document.", "CV_CORRUPT_FILE"
     else:
         if ext == "pdf":
             content = create_sample_pdf()
@@ -116,9 +116,13 @@ def test_cv_extract_rejects_empty_and_corrupt_documents(client: TestClient, ext,
             Document().save(buf)
             content = buf.getvalue()
         detail = f"{ext.upper()} has no extractable text"
+        code = f"CV_NO_EXTRACTABLE_TEXT_{ext.upper()}"
     response = client.post("/api/v1/cv/extract", files={"file": (f"cv.{ext}", content)})
     assert response.status_code == 400
-    assert detail in response.json()["detail"]
+    body = response.json()
+    assert detail in body["detail"]
+    assert body["code"] == code
+    assert body["retryable"] is False
 
 
 def test_cv_extract_unsupported_format(client: TestClient):

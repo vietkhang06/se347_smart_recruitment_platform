@@ -115,7 +115,7 @@ def test_experience_years_does_not_invent_duration():
         ("Kinh nghiệm: 4+ năm với Java.", ["Java"], set(), 4),
         ("4+ years of hands-on experience with Kubernetes.", ["Kubernetes"], set(), 4),
         ("Có 3,5 năm kinh nghiệm làm việc với Java.", ["Java"], set(), 4),
-        ("0.25 years of experience with Java.", ["Java"], set(), 1),
+        ("0.25 years of experience with Java.", ["Java"], set(), 0),
     ],
 )
 def test_bilingual_normalizer_snapshot(text, skills, negated, years):
@@ -123,6 +123,52 @@ def test_bilingual_normalizer_snapshot(text, skills, negated, years):
     assert (NORMALIZER_VERSION, cv.skills, extract_negated_skills_from_text(text), cv.experience_years) == (
         "normalizer-v1.1.0", skills, negated, years,
     )
+
+
+def test_negation_scope_stops_at_unrelated_prepositional_phrase():
+    jd = normalize_jd(
+        "Platform Engineer",
+        "Operate clusters without downtime using Kubernetes and Terraform. 3 years of experience.",
+        "",
+    )
+    assert jd.required_skills == ["Kubernetes", "Terraform"]
+    assert jd.required_experience_years == 3
+
+    cv_text = "Built REST APIs without downtime using Docker and Kubernetes."
+    assert extract_skills_from_text(cv_text) == ["Docker", "Kubernetes", "REST API"]
+    assert extract_negated_skills_from_text(cv_text) == set()
+
+    vi_text = "Vận hành hệ thống không gián đoạn với Kubernetes và Docker."
+    assert extract_skills_from_text(vi_text) == ["Docker", "Kubernetes"]
+    assert extract_negated_skills_from_text(vi_text) == set()
+
+    for negated_text, expected_negated in [
+        ("No experience with Java.", {"Java"}),
+        ("Without using Docker.", {"Docker"}),
+        ("Chưa có kinh nghiệm với Java.", {"Java"}),
+        ("Chưa từng dùng Java hay Docker.", {"Docker", "Java"}),
+    ]:
+        assert extract_negated_skills_from_text(negated_text) == expected_negated
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_years"),
+    [
+        ("3-5 years of experience", 3),
+        ("3–5 years of experience", 3),
+        ("2-3 năm kinh nghiệm", 2),
+        ("Experience: 3-5 years", 3),
+        ("2020-2024", None),
+        ("1 month experience", 0),
+        ("1 tháng kinh nghiệm", 0),
+        ("5 months of experience", 0),
+        ("9 months of experience", 1),
+        ("12 months of experience", 1),
+        ("1 month experience with Docker. 3 years of experience with Java.", 3),
+    ],
+)
+def test_experience_ranges_and_subyear_months(text, expected_years):
+    assert extract_experience_years(text) == expected_years
 
 
 def test_clause_boundaries_keep_aliases_lists_and_decimal_durations_intact():

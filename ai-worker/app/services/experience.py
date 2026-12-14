@@ -4,9 +4,11 @@ import re
 from collections.abc import Collection
 
 from app.services.normalizer import (
+    clause_has_negation,
     extract_experience_years,
     extract_skills_from_text,
     split_skill_clauses,
+    split_skill_sentences,
 )
 
 
@@ -34,15 +36,26 @@ def experience_credit(
     linked: list[int] = []
     unscoped: list[int] = []
     matched = set(matched_skills)
-    for clause in split_skill_clauses(text):
-        years = extract_experience_years(clause)
-        if not years:
-            continue
-        skills = set(extract_skills_from_text(clause))
-        if skills & matched:
-            linked.append(years)
-        elif not skills and not _SCOPED_DURATION.search(clause):
-            unscoped.append(years)
+    for sentence in split_skill_sentences(text):
+        preceding_skills: set[str] = set()
+        for clause in split_skill_clauses(sentence):
+            skills = set(extract_skills_from_text(clause))
+            years = extract_experience_years(clause)
+            if not skills and clause_has_negation(clause):
+                preceding_skills = set()
+            if years:
+                if skills:
+                    if skills & matched:
+                        linked.append(years)
+                    preceding_skills |= skills
+                elif not _SCOPED_DURATION.search(clause):
+                    if preceding_skills:
+                        if preceding_skills & matched:
+                            linked.append(years)
+                    else:
+                        unscoped.append(years)
+            elif skills:
+                preceding_skills |= skills
 
     if linked:
         return max(linked), "skill_linked_duration"

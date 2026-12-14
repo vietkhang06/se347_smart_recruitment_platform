@@ -164,13 +164,21 @@ class TestOpenAIProvider(unittest.TestCase):
 
     @patch("app.services.providers.httpx.post")
     def test_invalid_configured_embedding_model_fails_without_changing_scoring(self, post):
-        for api_key in ("sk-key", ""):
-            with self.subTest(has_credentials=bool(api_key)):
-                provider = OpenAIProvider(api_key=api_key, embedding_model="bad:space")
-                with self.assertRaisesRegex(EmbeddingUnavailableError, "Invalid configured OpenAI embedding model"):
-                    provider.generate_embeddings_with_provenance(["input"])
-                score = provider.calculate_match(MatchScoreRequest(job_title="Developer", cv_text="Java developer"))
-                self.assertEqual(score.breakdown["scoring_source"], "deterministic_rule_fallback")
+        provider = OpenAIProvider(api_key="sk-key", embedding_model="bad:space")
+        with self.assertRaisesRegex(EmbeddingUnavailableError, "Invalid configured OpenAI embedding model"):
+            provider.generate_embeddings_with_provenance(["input"])
+        score = provider.calculate_match(MatchScoreRequest(job_title="Developer", cv_text="Java developer"))
+        self.assertEqual(score.breakdown["scoring_source"], "deterministic_rule_fallback")
+
+        no_key_fallback = OpenAIProvider(api_key="", embedding_model="bad:space", allow_fallback=True)
+        fallback_resp = no_key_fallback.generate_embeddings_with_provenance(["input"])
+        self.assertTrue(fallback_resp.fallback_used)
+        self.assertEqual(fallback_resp.provider, "deterministic")
+        self.assertEqual(fallback_resp.model, DETERMINISTIC_EMBEDDING_MODEL)
+
+        no_key_strict = OpenAIProvider(api_key="", embedding_model="bad:space", allow_fallback=False)
+        with self.assertRaisesRegex(EmbeddingUnavailableError, "credentials are missing"):
+            no_key_strict.generate_embeddings_with_provenance(["input"])
         post.assert_not_called()
 
     @patch("app.services.providers.httpx.post")

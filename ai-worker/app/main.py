@@ -10,6 +10,8 @@ from app.api.cv import router as cv_router
 from app.core.config import get_settings
 from app.core.logging import logger, setup_logging
 from app.schemas.errors import ProblemDetail
+from app.services.extractor import CVExtractionError
+from app.services.providers import ProviderConfigurationError, get_ai_provider
 
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -20,6 +22,7 @@ async def lifespan(app: FastAPI):
     """Lifespan context manager handling application startup and graceful shutdown."""
     setup_logging()
     settings = get_settings()
+    get_ai_provider()
     logger.info("Initializing %s v%s (environment: %s)...", settings.SERVICE_NAME, settings.VERSION, settings.APP_ENV)
 
     # Initialize application lifecycle state
@@ -65,6 +68,45 @@ def create_application() -> FastAPI:
         )
         return JSONResponse(
             status_code=exc.status_code,
+            content=problem.model_dump(),
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(ProviderConfigurationError)
+    async def provider_configuration_exception_handler(request: Request, exc: ProviderConfigurationError):
+        problem = ProblemDetail(
+            type="https://matchajob.internal/errors/provider-configuration",
+            title="Provider Configuration Error",
+            code="PROVIDER_CONFIGURATION_ERROR",
+            retryable=False,
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+            instance=str(request.url.path),
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=problem.model_dump(),
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(CVExtractionError)
+    async def cv_extraction_exception_handler(request: Request, exc: CVExtractionError):
+        status_code = (
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if exc.code == "CV_FILE_TOO_LARGE"
+            else status.HTTP_400_BAD_REQUEST
+        )
+        problem = ProblemDetail(
+            type="https://matchajob.internal/errors/cv-extraction",
+            title="CV Extraction Error",
+            code=exc.code,
+            retryable=False,
+            status=status_code,
+            detail=str(exc),
+            instance=str(request.url.path),
+        )
+        return JSONResponse(
+            status_code=status_code,
             content=problem.model_dump(),
             media_type="application/problem+json",
         )

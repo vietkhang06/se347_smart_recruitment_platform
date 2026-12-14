@@ -247,7 +247,7 @@
         },
         "actual": {
           "status": "ERROR",
-          "error_type": "ValueError",
+          "error_type": "CVExtractionError",
           "error": "Corrupted or invalid PDF header."
         },
         "passed": true
@@ -261,7 +261,7 @@
         },
         "actual": {
           "status": "ERROR",
-          "error_type": "ValueError",
+          "error_type": "CVExtractionError",
           "error": "Corrupted or invalid DOCX header."
         },
         "passed": true
@@ -275,7 +275,7 @@
         },
         "actual": {
           "status": "ERROR",
-          "error_type": "ValueError",
+          "error_type": "CVExtractionError",
           "error": "Unsupported file format. Only PDF (.pdf) and Word (.docx) files are supported."
         },
         "passed": true

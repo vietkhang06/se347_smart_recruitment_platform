@@ -177,7 +177,7 @@ def _normalize_text_for_search(text: str) -> str:
 # Split scope at sentence/list boundaries and at signals that start a new claim.
 # Dots internal to skill aliases or decimals are not sentence boundaries.
 _CLAUSE_BOUNDARY = re.compile(
-    r"[\r\n;|!?•]+|[–—]|\.(?=\s|$)|"
+    r"[\r\n;|!?•]+|(?<!\d)[–—]|[–—](?!\d)|\.(?=\s|$)|"
     r"\b(?:but\s+also|but|however|whereas|instead|although|nhưng|nhung|"
     r"tuy nhiên|tuy nhien|trong khi|còn)\b|"
     r"(?:(?<!\d),\s*(?=\S)|,\s+(?=\S)|\b(?:and|và|va|mà|ma)\s+)(?=[\"“']?(?:"
@@ -186,6 +186,13 @@ _CLAUSE_BOUNDARY = re.compile(
     r"có|co|dùng|dung|sử dụng|su dung|đã|da|làm|lam|không|khong|chưa|chua|"
     r"kinh nghiệm|kinh nghiem|thành thạo|thanh thao)\b|\d+(?:[.,]\d+)?\s*\+?\s*"
     r"(?:years?|yrs?|months?|mos?|năm|nam|tháng|thang)\b))",
+    re.IGNORECASE,
+)
+
+_SENTENCE_BOUNDARY = re.compile(
+    r"[\r\n;|!?•]+|(?<!\d)[–—]|[–—](?!\d)|\.(?=\s|$)|"
+    r"\b(?:but\s+also|but|however|whereas|instead|although|nhưng|nhung|"
+    r"tuy nhiên|tuy nhien|trong khi|còn)\b",
     re.IGNORECASE,
 )
 
@@ -199,6 +206,24 @@ _NEGATION = re.compile(
     r"\s+(?:of\s+)?)?(?:experience|exp|kinh nghiệm|kinh nghiem)\b|"
     r"\b(?:experience|exp|kinh nghiệm|kinh nghiem)\b[\s:]+(?:0|zero)\s*"
     r"(?:years?|yrs?|months?|mos?|năm|nam|tháng|thang)\b",
+)
+
+_NEGATION_SCOPE_BREAK = re.compile(
+    r"\b(?:using|with|in|on|via|by|through|from|for|to|utilizing|leveraging|"
+    r"sử dụng|su dung|dùng|dung|với|voi|trong|bằng|bang|trên|tren|qua)\b"
+)
+
+_NEGATION_BRIDGE_SUFFIX = re.compile(
+    r"(?:^|\b)(?:"
+    r"experience|experienced|exp|exposure|background|knowledge|proficiency|proficient|"
+    r"expertise|familiar|familiarity|skills?|skilled|comfortable|competent|versed|"
+    r"work(?:ed|ing)?|use[ds]?|using|built|build(?:ing)?|develop(?:ed|ing)?|"
+    r"cod(?:ed|ing)|written|writ(?:e|ing)|deploy(?:ed|ing)?|know(?:n|ing)?|"
+    r"require[ds]?|needed|need|ever|any|really|much|prior|direct|hands[- ]on|"
+    r"kinh nghiệm|kinh nghiem|kỹ năng|ky nang|làm việc|lam viec|làm|lam|"
+    r"tiếp xúc|tiep xuc|thành thạo|thanh thao|quen(?:\s+thuộc|\s+thuoc)?|"
+    r"từng|tung|biết|biet|có|co|đã|da"
+    r")$"
 )
 
 _POSTFIX_NEGATION = re.compile(
@@ -216,17 +241,42 @@ def split_skill_clauses(text: str) -> List[str]:
             if part.strip(" ,:\t")]
 
 
+def split_skill_sentences(text: str) -> List[str]:
+    """Split text at sentence/list/contrast boundaries without splitting commas."""
+    normalized = unicodedata.normalize("NFKC", text or "")
+    return [part.strip(" ,:\t") for part in _SENTENCE_BOUNDARY.split(normalized)
+            if part.strip(" ,:\t")]
+
+
+def clause_has_negation(clause: str) -> bool:
+    """Return True if a clause contains a negation trigger."""
+    return bool(_NEGATION.search(_normalize_text_for_search(clause)))
+
+
+def _is_negated_at(clean_text: str, pos: int) -> bool:
+    """Check whether the nearest preceding negation still governs position `pos`."""
+    preceding = [m for m in _NEGATION.finditer(clean_text) if m.start() < pos]
+    if not preceding:
+        return False
+    neg = preceding[-1]
+    between = clean_text[neg.end():pos]
+    for brk in _NEGATION_SCOPE_BREAK.finditer(between):
+        prefix = between[:brk.start()].strip(" ,:-")
+        if prefix and not _NEGATION_BRIDGE_SUFFIX.search(prefix):
+            return False
+    return True
+
+
 def _skill_polarities(text: str) -> Tuple[Set[str], Set[str]]:
     positive: Set[str] = set()
     negative: Set[str] = set()
     for clause in split_skill_clauses(text):
         clean_text = _normalize_text_for_search(clause)
-        negation = _NEGATION.search(clean_text)
         matches = sorted(_skill_spans(clean_text))
         for index, (start, end, skill) in enumerate(matches):
             # A postfix qualifier applies to its preceding skill, not the next clause.
             next_start = matches[index + 1][0] if index + 1 < len(matches) else len(clean_text)
-            if (negation and negation.start() < start) or _POSTFIX_NEGATION.match(clean_text[end:next_start]):
+            if _is_negated_at(clean_text, start) or _POSTFIX_NEGATION.match(clean_text[end:next_start]):
                 negative.add(skill)
             else:
                 positive.add(skill)
@@ -464,13 +514,15 @@ def extract_languages_from_text(text: str) -> List[LanguageItem]:
 
 _EXPERIENCE_LABEL = r"(?:kinh nghiệm|kinh nghiem|làm việc|lam viec|experience|exp|kn|work(?:ing)?)"
 _DURATION = (
-    r"(?P<amount>\d{1,3}(?:[.,]\d+)?|zero)\s*\+?\s*-?\s*"
+    r"(?P<amount>\d{1,3}(?:[.,]\d+)?|zero)"
+    r"(?:\s*[-–—]\s*\d{1,3}(?:[.,]\d+)?|\s+(?:to|đến|den)\s+\d{1,3}(?:[.,]\d+)?)?"
+    r"\s*\+?\s*-?\s*"
     r"(?P<unit>năm|nam|years?|yrs?|tháng|thang|months?|mos?)\b\s*\+?"
 )
 _DURATION_PATTERNS = (
     re.compile(rf"\b{_EXPERIENCE_LABEL}\b[\s:]+(?:at least\s+|tối thiểu\s+|toi thieu\s+)?{_DURATION}"),
     re.compile(
-        rf"(?<![\w.,]){_DURATION}\s+(?:of\s+)?"
+        rf"(?<![\w.,\-–—]){_DURATION}\s+(?:of\s+)?"
         rf"(?:(?:hands[- ]on|professional|relevant|prior|previous|thực tế|thuc te)\s+)*"
         rf"{_EXPERIENCE_LABEL}\b"
     ),
@@ -487,22 +539,26 @@ def extract_experience_years(text: str) -> Optional[int]:
     """Return an explicit duration, 0 for explicit absence, or None if unknown.
 
     A positive duration in a separate clause wins over a negative claim, which
-    may describe another skill. Calendar dates and ranges are not durations.
+    may describe another skill. Calendar dates and date ranges (e.g. 2020-2024)
+    are not durations; explicit duration ranges (e.g. 3-5 years) use the
+    conservative lower bound.
     """
     explicit_zero = False
     for clause in split_skill_clauses(text):
         clean_text = _normalize_text_for_search(clause)
-        negation = _NEGATION.search(clean_text)
         for pattern in _DURATION_PATTERNS:
             for match in pattern.finditer(clean_text):
-                if negation and negation.start() < match.start():
+                if _is_negated_at(clean_text, match.start()):
                     continue
                 amount = match.group("amount")
                 value = 0.0 if amount == "zero" else float(amount.replace(",", "."))
                 if match.group("unit") in {"tháng", "thang", "month", "months", "mo", "mos"}:
                     value /= 12
                 if 0 < value <= 40:
-                    return max(1, round(value))
+                    rounded = round(value)
+                    if rounded > 0:
+                        return rounded
+                    explicit_zero = True
                 explicit_zero |= value == 0
         explicit_zero |= bool(_ZERO_EXPERIENCE.search(clean_text))
     return 0 if explicit_zero else None

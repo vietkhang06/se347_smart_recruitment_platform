@@ -117,6 +117,7 @@ class RankingPolicyComparatorTest {
             assertThat(item.getRankingScore()).isZero();
             assertThat(item.getRankingScoreBasis()).isEqualTo("rule_score_fallback");
             assertThat(item.getProvenanceTier()).isEqualTo("LEGACY_OR_FALLBACK");
+            assertThat(item.getIsLegacy()).isTrue();
         }
     }
 

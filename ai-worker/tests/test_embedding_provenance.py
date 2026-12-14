@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import app
-from app.services.providers import DeterministicTestProvider, OpenAIProvider
+from app.services.providers import DeterministicTestProvider, OpenAIProvider, ProviderConfigurationError
 
 
 class EmbeddingProvenanceTest(unittest.TestCase):
@@ -103,11 +103,21 @@ class EmbeddingProvenanceTest(unittest.TestCase):
             for endpoint, response in responses.items():
                 with self.subTest(provider=provider, endpoint=endpoint):
                     self.assertEqual(response.status_code, 503)
+                    body = response.json()
+                    self.assertEqual(body["code"], "PROVIDER_CONFIGURATION_ERROR")
+                    self.assertIs(body["retryable"], False)
                     self.assertIn("Unsupported AI provider configuration", response.text)
                     self.assertNotIn("unsupported-setting-value", response.text)
                     self.assertNotIn("sk-test-secret", response.text)
                     self.assertNotIn("private CV", response.text)
         post.assert_not_called()
+
+    @patch("app.services.providers.get_settings")
+    def test_startup_fails_fast_on_unsupported_provider(self, get_settings):
+        get_settings.return_value = Settings(AI_PROVIDER="unsupported-setting-value", AI_API_KEY="sk-test-secret")
+        with self.assertRaisesRegex(ProviderConfigurationError, "Unsupported AI provider"):
+            with TestClient(app):
+                pass
 
     @patch("app.services.providers.httpx.post")
     def test_external_identity_uses_upstream_reported_model(self, post):

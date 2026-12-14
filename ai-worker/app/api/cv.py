@@ -13,11 +13,10 @@ from app.schemas.ai import (
     MatchScoreResponse,
     RankedCandidateResult,
 )
-from app.services.extractor import MAX_FILE_SIZE_BYTES, extract_cv_text
+from app.services.extractor import CVExtractionError, MAX_FILE_SIZE_BYTES, extract_cv_text
 from app.services.providers import (
     RULE_ALGORITHM_VERSION,
     EmbeddingUnavailableError,
-    ProviderConfigurationError,
     get_ai_provider,
 )
 
@@ -26,10 +25,7 @@ router = APIRouter(prefix="/api/v1", tags=["AI & CV Processing"])
 
 
 def _configured_provider():
-    try:
-        return get_ai_provider()
-    except ProviderConfigurationError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    return get_ai_provider()
 
 
 @router.post(
@@ -54,6 +50,8 @@ async def extract_cv(file: UploadFile = File(...)):
             content=content,
             content_type=file.content_type or "",
         )
+    except CVExtractionError:
+        raise
     except ValueError as e:
         error_msg = str(e)
         if "exceeds" in error_msg.lower():

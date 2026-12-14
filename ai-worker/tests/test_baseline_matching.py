@@ -344,3 +344,39 @@ def test_experience_credit_requires_relevant_evidence(
     assert result.breakdown.get("candidate_experience_years") == years
     assert result.breakdown["credited_experience_years"] == credit
     assert result.breakdown["algorithm_version"] == "baseline-rule-v1.1.0"
+
+
+@pytest.mark.parametrize(
+    ("cv_text", "expected_overall", "expected_basis", "expected_credit", "expected_gated"),
+    [
+        ("Java developer, 5 years of experience.", 100, "skill_linked_duration", 5, False),
+        ("Lập trình viên Java, 3 năm kinh nghiệm", 100, "skill_linked_duration", 3, False),
+        ("Python developer, 5 years of experience.", 0, "unverified_scope", 0, True),
+        ("Java developer, 5 years of experience in retail.", 60, "unverified_scope", 0, True),
+        ("No experience with Java, 5 years of experience.", 0, "unverified_scope", 0, True),
+    ],
+)
+def test_comma_separated_duration_links_to_preceding_positive_skills(
+    provider, cv_text, expected_overall, expected_basis, expected_credit, expected_gated,
+):
+    result = provider.calculate_match(MatchScoreRequest(
+        job_title="Java Developer",
+        job_requirements="Requires Java and 3 years of experience.",
+        cv_text=cv_text,
+    ))
+    assert result.overall_score == expected_overall
+    assert result.breakdown["experience_basis"] == expected_basis
+    assert result.breakdown["credited_experience_years"] == expected_credit
+    assert result.breakdown["experience_gated"] is expected_gated
+
+
+def test_negation_about_downtime_does_not_drop_candidate_skills(provider):
+    result = provider.calculate_match(MatchScoreRequest(
+        job_title="Platform Engineer",
+        job_requirements="Docker and Kubernetes",
+        cv_text="Built REST APIs without downtime using Docker and Kubernetes.",
+        candidate_skills=["Docker", "Kubernetes"],
+    ))
+    assert result.skills_score == 100
+    assert result.overall_score == 100
+    assert sorted(result.breakdown["required_skills_matched"]) == ["Docker", "Kubernetes"]

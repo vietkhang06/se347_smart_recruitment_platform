@@ -264,11 +264,12 @@ Client --multipart--> Backend (Validates limits & magic bytes)
 
 ### 6.1 Multi-Provider Architecture
 The AI Worker abstracts LLM and embedding generation behind `AIProvider`:
-- `test`: Deterministic, offline, zero-network, zero API key.
-- `openai`: `text-embedding-3-small` (1536d) + `gpt-4o-mini`.
-- `gemini`: `text-embedding-004` + `gemini-1.5-flash`.
+- `deterministic`: Deterministic, offline, zero-network, zero API key (default).
+- `openai`: `text-embedding-3-small` (1536d) + `gpt-4o-mini` (with policy-controlled fallback to deterministic SHA-256).
 
-### 6.2 Deterministic Test Provider (`AI_PROVIDER=test`)
+Unsupported `AI_PROVIDER` values fail fast on worker startup and return non-retryable `PROVIDER_CONFIGURATION_ERROR` (HTTP 503 with `retryable: false`).
+
+### 6.2 Deterministic Provider (`AI_PROVIDER=deterministic`)
 - **Cryptographic Vector Derivation:**
   Instead of Python's randomized `hash()`, uses `hashlib.sha256(text.encode('utf-8')).digest()` to seed coordinate generation:
   $$\text{seed} = \text{int.from\_bytes}(\text{sha256}(chunk)[:8], \text{'big'})$$

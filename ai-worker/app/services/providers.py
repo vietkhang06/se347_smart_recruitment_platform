@@ -379,11 +379,11 @@ class OpenAIProvider(AIProvider):
     def generate_embeddings_with_provenance(self, texts: List[str]) -> EmbeddingsResponse:
         if texts is None:
             raise ValueError("texts must not be None")
-        if not _is_openai_model_id(self.embedding_model):
-            raise EmbeddingUnavailableError("Invalid configured OpenAI embedding model.")
         if not self.api_key:
             # Preserve the legacy model ID for the offline/no-key case, but label the fallback.
             return self._fallback_embeddings_response(texts, missing_key=True)
+        if not _is_openai_model_id(self.embedding_model):
+            raise EmbeddingUnavailableError("Invalid configured OpenAI embedding model.")
         if not texts:
             # The HTTP API rejects empty batches. Retain the zero-network library behavior.
             return self._external_embeddings_response([], self.embedding_model)
