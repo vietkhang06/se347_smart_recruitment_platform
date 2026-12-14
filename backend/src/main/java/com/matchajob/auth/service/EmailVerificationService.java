@@ -111,6 +111,7 @@ public class EmailVerificationService {
         }
 
         User user = userOpt.get();
+        userRepository.acquireAdvisoryXactLock(user.getId().getMostSignificantBits());
         Instant now = Instant.now();
         Optional<EmailVerificationOtp> latestActiveOpt =
                 otpRepository.findTopByEmailAndUsedAtIsNullAndInvalidatedAtIsNullOrderByCreatedAtDesc(normalizedEmail);

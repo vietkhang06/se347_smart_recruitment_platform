@@ -201,9 +201,9 @@ public class PasswordManagementService {
         if ("google".equalsIgnoreCase(user.getAuthProvider())) {
             user.setAuthProvider("hybrid");
         }
-        user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
         user.setUpdatedAt(now);
         userRepository.saveAndFlush(user);
+        userRepository.incrementTokenVersionAtomically(user.getId());
 
         tokenRepository.invalidateActiveTokensForUser(user.getId(), now);
 
@@ -249,9 +249,9 @@ public class PasswordManagementService {
 
         Instant now = Instant.now();
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-        user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
         user.setUpdatedAt(now);
         userRepository.saveAndFlush(user);
+        userRepository.incrementTokenVersionAtomically(user.getId());
         tokenRepository.invalidateActiveTokensForUser(user.getId(), now);
 
         log.info("User {} changed password successfully and revoked prior sessions", user.getId());

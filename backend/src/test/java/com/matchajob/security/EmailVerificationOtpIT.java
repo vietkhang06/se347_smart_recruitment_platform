@@ -290,4 +290,39 @@ class EmailVerificationOtpIT {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    @DisplayName("6. Concurrent resend-otp after cooldown allows exactly one 200 and rejects the other with 429")
+    void resendOtp_concurrentRace_allowsExactlyOneWinner() throws Exception {
+        String email = testEmailPrefix + ".resendrace@example.com";
+        registerAndCaptureOtp(email);
+        jdbcClient.sql("UPDATE email_verification_otps SET created_at = ? WHERE email = ?")
+                .params(Timestamp.from(Instant.now().minus(120, ChronoUnit.SECONDS)), email)
+                .update();
+
+        String payload = objectMapper.writeValueAsString(Map.of("email", email));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            var task = (java.util.concurrent.Callable<Integer>) () -> {
+                ready.countDown();
+                start.await();
+                return mockMvc.perform(post("/v1/auth/resend-otp")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(payload))
+                        .andReturn().getResponse().getStatus();
+            };
+
+            Future<Integer> f1 = pool.submit(task);
+            Future<Integer> f2 = pool.submit(task);
+            ready.await();
+            start.countDown();
+
+            List<Integer> statuses = List.of(f1.get(), f2.get());
+            assertThat(statuses).containsExactlyInAnyOrder(200, 429);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

@@ -238,7 +238,7 @@ class PasswordManagementServiceTest {
 
         devService.resetPassword(ResetPasswordRequest.builder().token(rawToken).newPassword("HybridPass123!").build(), "127.0.0.1");
         assertThat(googleUser.getAuthProvider()).isEqualTo("hybrid");
-        assertThat(googleUser.getTokenVersion()).isEqualTo(1);
+        verify(userRepository).incrementTokenVersionAtomically(userId);
 
         assertThatThrownBy(() -> devService.changePassword(
                 userId,

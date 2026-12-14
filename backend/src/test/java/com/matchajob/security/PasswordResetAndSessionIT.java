@@ -287,4 +287,44 @@ class PasswordResetAndSessionIT {
         mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + newToken))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("5. Concurrent atomic token_version increments have zero lost updates and revoke prior JWTs")
+    void tokenVersion_concurrentAtomicIncrement_noLostUpdate(
+            @Autowired org.springframework.transaction.PlatformTransactionManager txManager
+    ) throws Exception {
+        String email = emailPrefix + ".tvrace@example.com";
+        User user = createActiveUser(email, "TvPass#2026!");
+        String oldToken = login(email, "TvPass#2026!");
+
+        var txTemplate = new org.springframework.transaction.support.TransactionTemplate(txManager);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            var task = (java.util.concurrent.Callable<Integer>) () -> {
+                ready.countDown();
+                start.await();
+                return txTemplate.execute(status -> userRepository.incrementTokenVersionAtomically(user.getId()));
+            };
+            Future<Integer> f1 = pool.submit(task);
+            Future<Integer> f2 = pool.submit(task);
+            ready.await();
+            start.countDown();
+
+            assertThat(f1.get()).isEqualTo(1);
+            assertThat(f2.get()).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        Integer finalVersion = jdbcClient.sql("SELECT token_version FROM users WHERE id = ?")
+                .param(user.getId())
+                .query(Integer.class)
+                .single();
+        assertThat(finalVersion).isEqualTo(2);
+
+        mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + oldToken))
+                .andExpect(status().isUnauthorized());
+    }
 }

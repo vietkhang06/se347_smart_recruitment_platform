@@ -68,8 +68,8 @@
 ## 3. Tài liệu & Bằng chứng Bàn giao Đã Hoàn thiện
 
 1. **Google OAuth Runbook & Sample Config:** [`docs/GOOGLE_OAUTH_RUNBOOK.md`](../../GOOGLE_OAUTH_RUNBOOK.md), [`.env.example`](../../../.env.example)
-2. **Database Migration:** [`V13__p7_auth_otp_oidc_session_media.sql`](../../../backend/src/main/resources/db/migration/V13__p7_auth_otp_oidc_session_media.sql)
-3. **Architecture & Security Docs (đã đồng bộ `V13` & `tv`):**
+2. **Database Migration:** [`V14__p7_auth_otp_oidc_session_media.sql`](../../../backend/src/main/resources/db/migration/V14__p7_auth_otp_oidc_session_media.sql) *(`V13` dành cho PR #67 `V13__media_objects.sql`)*
+3. **Architecture & Security Docs (đã đồng bộ `V14` & `tv`):**
    - [`docs/ERD_v2.md`](../../ERD_v2.md)
    - [`docs/SECURITY_RBAC_AND_JWT_FLOW.md`](../../SECURITY_RBAC_AND_JWT_FLOW.md)
    - [`docs/Auth_API_Contract_v2.md`](../../Auth_API_Contract_v2.md)
@@ -97,7 +97,7 @@
 - **PR Description (Ready to paste):**
   ```markdown
   ## Summary (P7-11, P7-12, P7-13, P7-18)
-  - **P7-11 (Email OTP Verify & Resend):** Added `email_verification_otps` (`V13`), `EmailVerificationService` (SHA-256 OTP hash, TTL, cooldown, rate limit `429`, `noRollbackFor` on wrong-attempt counter, atomic single-use consumption, invalidate prior OTPs on resend), `AuthMailSender` (`SmtpAuthMailSender` / `NoopAuthMailSender`), and aligned `frontend/src/services/authService.js`.
+  - **P7-11 (Email OTP Verify & Resend):** Added `email_verification_otps` (`V14`), `EmailVerificationService` (SHA-256 OTP hash, TTL, cooldown, rate limit `429`, `noRollbackFor` on wrong-attempt counter, atomic single-use consumption, invalidate prior OTPs on resend), `AuthMailSender` (`SmtpAuthMailSender` / `NoopAuthMailSender`), and aligned `frontend/src/services/authService.js`.
   - **P7-12 (Forgot/Reset/Change Password & Session Revocation):** Added `users.token_version` + JWT `tv` claim check in `JwtTokenProvider` and `JwtAuthenticationFilter` for instant revocation of prior JWTs on password reset/change, atomic single-use reset token consumption, and rate limit `429`.
   - **P7-13 (Google OAuth/OIDC):** Added `POST /api/v1/auth/google` (`GoogleAuthService`, `JwksGoogleIdentityVerifier` verifying RS256 JWKS, `iss`, `aud`, `exp`, `nonce`/PKCE), email collision guard (`409`), client `ADMIN` role rejection (`400`), transactional user/profile creation, and `docs/GOOGLE_OAUTH_RUNBOOK.md`.
   - **P7-18 & RC Docs:** Added `media_assets` (`MediaController`, `MediaService`), registered `com.matchajob.media` in `MatchaJobApplication`, enabled User/Company media bind/replace/clear + ownership checks (`UserService`, `CompanyService`), updated `ERD_v2.md`, `SECURITY_RBAC_AND_JWT_FLOW.md`, `Auth_API_Contract_v2.md`, and added `docs/contracts/RC_CONTRACT_MATRIX.md` & `docs/qa/security-regression/p7-rc-handover-report.md`.

@@ -1,13 +1,13 @@
-# MatchaJob – Entity Relationship Design Specification (ERD v2 — Synced V1–V13)
+# MatchaJob – Entity Relationship Design Specification (ERD v2 — Synced V1–V14)
 
-> **Document Status:** Authoritative Schema Specification (Synced with Flyway Migrations V1–V13 & Source Code)
+> **Document Status:** Authoritative Schema Specification (Synced with Flyway Migrations V1–V14 & Source Code)
 > **Database:** PostgreSQL 16+ (`pgvector`, `pgcrypto`, `pg_trgm`)
-> **Migrations Covered:** `V1__init_extensions.sql` through `V13__p7_auth_otp_oidc_session_media.sql`
+> **Migrations Covered:** `V1__init_extensions.sql` through `V14__p7_auth_otp_oidc_session_media.sql` (`V13` reserved for PR #67 `V13__media_objects.sql`)
 > **Related Security & API Docs:** [`SECURITY_RBAC_AND_JWT_FLOW.md`](./SECURITY_RBAC_AND_JWT_FLOW.md) | [`Auth_API_Contract_v2.md`](./Auth_API_Contract_v2.md)
 
 ---
 
-## 1. Migration Inventory (`V1`–`V13`) `[VERIFIED]`
+## 1. Migration Inventory (`V1`–`V14`) `[VERIFIED]`
 
 | Migration File | Phạm vi Thay đổi Chính | Đối tượng SQL Tạo / Sửa đổi |
 | :--- | :--- | :--- |
@@ -23,7 +23,7 @@
 | `V10__saved_jobs_and_seed_demo_jobs.sql` | Lưu việc làm & bổ sung dữ liệu jobs | Bảng `saved_jobs` và dữ liệu jobs mở rộng |
 | `V11__billing_sepay_payments.sql` | Thanh toán SePay & đối soát | Mở rộng bảng billing/payment transactions |
 | `V12__fix_billing_plans_and_jobs_columns.sql` | Chuẩn hóa cột bảng billing và jobs | Sửa ràng buộc/cột tương thích JPA |
-| `V13__p7_auth_otp_oidc_session_media.sql` | OTP xác thực email, Google OIDC, session revocation & media binding | Thêm `users.token_version`, `users.google_sub`, `users.auth_provider`, `users.avatar_media_id`; thêm `companies.logo_media_id`, `companies.cover_media_id`; tạo bảng `email_verification_otps`, `media_assets` |
+| `V14__p7_auth_otp_oidc_session_media.sql` | OTP xác thực email, Google OIDC, session revocation & media binding (`V13` dành cho PR #67 `V13__media_objects.sql`) | Thêm `users.token_version`, `users.google_sub`, `users.auth_provider`, `users.avatar_media_id`; thêm `companies.logo_media_id`, `companies.cover_media_id`; tạo bảng `email_verification_otps`, `media_assets` |
 
 ---
 
@@ -207,7 +207,7 @@ erDiagram
 
 > **Lưu ý về Khóa ngoại Đa hình & Mở rộng V13:**
 > - Hai bảng `processing_jobs(entity_type, entity_id)` và `embeddings(entity_type, entity_id)` không dùng ràng buộc FK vật lý trong SQL vì trỏ đa hình tới nhiều bảng (`cv_version`, `job`, `application`). Quyền sở hữu khi đọc `processing_jobs` được kiểm tra tại tầng ứng dụng bởi `ResourceOwnershipService.checkProcessingJobAccess(...)`.
-> - Từ `V13`: `email_verification_otps(user_id FK -> users.id)` lưu `otp_hash` (SHA-256), `expires_at`, `used_at`, `attempt_count`; `media_assets(owner_user_id FK -> users.id)` lưu metadata & đường dẫn asset cho `users.avatar_media_id`, `companies.logo_media_id`, `companies.cover_media_id`; `users.token_version` hỗ trợ thu hồi JWT tức thì khi đổi/reset mật khẩu; `users.google_sub` + `users.auth_provider` hỗ trợ Google OIDC.
+> - Từ `V14`: `email_verification_otps(user_id FK -> users.id)` lưu `otp_hash` (SHA-256), `expires_at`, `used_at`, `attempt_count`; `media_assets(owner_user_id FK -> users.id)` lưu metadata & đường dẫn asset cho `users.avatar_media_id`, `companies.logo_media_id`, `companies.cover_media_id`; `users.token_version` hỗ trợ thu hồi JWT tức thì khi đổi/reset mật khẩu; `users.google_sub` + `users.auth_provider` hỗ trợ Google OIDC.
 
 ---
 
