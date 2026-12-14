@@ -85,8 +85,8 @@
 
 | Mục | Tài nguyên / Điều kiện còn thiếu | Owner hỗ trợ | Ca bị ảnh hưởng |
 | :--- | :--- | :--- | :--- |
-| **BL-01** | `PK-03` Live SMTP Delivery: cần `APP_MAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` + hộp thư test | Gia Khang (Mail Pipeline) | `PK-03` (verify/resend OTP & forgot password qua SMTP thật; ghi `request_id`/`mail_id`, che OTP/reset link/creds) |
-| **BL-02** | `PK-06` Live Google OAuth E2E: cần `GOOGLE_OAUTH_CLIENT_ID` + Authorized Origins/Redirect URIs + tài khoản Google Test User | Project Owner / QA | `PK-06 Live` theo [`GOOGLE_OAUTH_RUNBOOK.md`](../../GOOGLE_OAUTH_RUNBOOK.md) (xác nhận tạo user/profile, login lại cùng `google_sub`, tên trên `GET /api/v1/users/me` sau reload; tách riêng với `GoogleOAuthIT` 4/4 PASS trên CI) |
+| **BL-01** | `PK-03` Live SMTP Delivery: cần `APP_MAIL_ENABLED=true`, `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` + hộp thư test | Gia Khang (Mail Pipeline) | `PK-03` (verify/resend OTP & forgot password qua SMTP thật; ghi `request_id`/`mail_id`, che OTP/reset link/creds) |
+| **BL-02** | `PK-06` Live Google OAuth E2E: cần `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `VITE_GOOGLE_CLIENT_ID` + Authorized Origins/Redirect URIs + tài khoản Google Test User | Project Owner / QA | `PK-06 Live` theo [`GOOGLE_OAUTH_RUNBOOK.md`](../../GOOGLE_OAUTH_RUNBOOK.md) (xác nhận tạo user/profile, login lại cùng `google_sub`, tên trên `GET /api/v1/users/me` sau reload; tách riêng với `GoogleOAuthIT` 4/4 PASS trên CI) |
 | **BL-03** | Xác nhận chéo Producer/Consumer theo từng owner & đóng mismatch **MM-03**, **MM-05** (phối hợp VK-09) | BE/AI/FE Owners + Việt Khang + Gia Khang | Chốt `RC_CONTRACT_MATRIX.md` trước khi bỏ trạng thái `INCOMPLETE` |
 
 ---
@@ -111,7 +111,7 @@
   - **CI (`Demo checks` on docs SHA `3238819`):** https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951842740 (**4/4 PASS**)
 
   ## Open / Blocked Items (RC Status: INCOMPLETE)
-  - `PK-03` Live SMTP delivery: **BLOCKED** pending SMTP test credentials & test mailbox (Gia Khang).
-  - `PK-06` Live Google OAuth Test User E2E: **BLOCKED** pending `GOOGLE_OAUTH_CLIENT_ID` & Google Test User (Project Owner / QA).
+  - `PK-03` Live SMTP delivery: **BLOCKED** pending `SPRING_MAIL_*` test credentials & test mailbox (Gia Khang).
+  - `PK-06` Live Google OAuth Test User E2E: **BLOCKED** pending `GOOGLE_CLIENT_ID` & Google Test User (Project Owner / QA).
   - Cross-module `RC_CONTRACT_MATRIX.md` sign-offs (`Pending confirmation` by module owners & VK-09).
   ```

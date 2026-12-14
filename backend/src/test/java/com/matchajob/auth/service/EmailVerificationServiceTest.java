@@ -152,7 +152,7 @@ class EmailVerificationServiceTest {
 
         assertThatThrownBy(() -> service.verifyOtp(new VerifyEmailOtpRequest("cand@matchajob.vn", "000000")))
                 .isInstanceOf(OtpInvalidException.class);
-        verify(otpRepository).incrementAttemptCount(otpId);
+        verify(otpRepository).incrementAttemptAndInvalidateIfMax(eq(otpId), eq(5), any(Instant.class));
 
         EmailVerificationOtp expiredOtp = EmailVerificationOtp.builder()
                 .id(UUID.randomUUID())
@@ -213,5 +213,93 @@ class EmailVerificationServiceTest {
         assertThat(resent.getExpiresInMinutes()).isEqualTo(10);
         verify(otpRepository).invalidateActiveOtpsForUser(eq(userId), any(Instant.class));
         verify(mailSender).sendVerificationOtp(eq("cand@matchajob.vn"), eq("Cand"), anyString(), eq(10));
+    }
+
+    @Test
+    @DisplayName("5. Repeated resend clicks during 60s cooldown return 429 without exhausting 15m quota")
+    void resendOtp_cooldownClicksDoNotBurnRateLimitQuota() {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder()
+                .id(userId)
+                .email("cool@matchajob.vn")
+                .fullName("Cool User")
+                .role("candidate")
+                .status("pending_verification")
+                .isVerified(false)
+                .build();
+
+        EmailVerificationOtp recentOtp = EmailVerificationOtp.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .email("cool@matchajob.vn")
+                .createdAt(Instant.now().minusSeconds(10))
+                .expiresAt(Instant.now().plus(9, ChronoUnit.MINUTES))
+                .build();
+
+        when(userRepository.findByEmail("cool@matchajob.vn")).thenReturn(Optional.of(user));
+        when(otpRepository.findTopByEmailAndUsedAtIsNullAndInvalidatedAtIsNullOrderByCreatedAtDesc("cool@matchajob.vn"))
+                .thenReturn(Optional.of(recentOtp));
+
+        // 6 clicks inside 60s cooldown must all fail with 429 cooldown without consuming the 5-req/15m quota
+        for (int i = 0; i < 6; i++) {
+            assertThatThrownBy(() -> service.resendOtp(new ResendOtpRequest("cool@matchajob.vn")))
+                    .isInstanceOf(RateLimitExceededException.class);
+        }
+
+        // Once cooldown passes, resend must succeed immediately
+        EmailVerificationOtp oldOtp = EmailVerificationOtp.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .email("cool@matchajob.vn")
+                .createdAt(Instant.now().minusSeconds(90))
+                .expiresAt(Instant.now().plus(8, ChronoUnit.MINUTES))
+                .build();
+        when(otpRepository.findTopByEmailAndUsedAtIsNullAndInvalidatedAtIsNullOrderByCreatedAtDesc("cool@matchajob.vn"))
+                .thenReturn(Optional.of(oldOtp));
+        when(otpRepository.saveAndFlush(any(EmailVerificationOtp.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OtpActionResponse ok = service.resendOtp(new ResendOtpRequest("cool@matchajob.vn"));
+        assertThat(ok.getExpiresInMinutes()).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("6. Resend OTP returns uniform 200 for suspended/verified users; wrong OTP after used OTP returns 400")
+    void resendOtp_uniformAndVerifyWrongAfterUsedReturns400() {
+        User suspended = User.builder()
+                .id(UUID.randomUUID())
+                .email("susp@matchajob.vn")
+                .role("candidate")
+                .status("suspended")
+                .isVerified(false)
+                .build();
+        when(userRepository.findByEmail("susp@matchajob.vn")).thenReturn(Optional.of(suspended));
+
+        OtpActionResponse uniform = service.resendOtp(new ResendOtpRequest("susp@matchajob.vn"));
+        assertThat(uniform.getIsVerified()).isNull();
+        assertThat(uniform.getStatus()).isNull();
+        verify(mailSender, never()).sendVerificationOtp(eq("susp@matchajob.vn"), any(), any(), anyInt());
+
+        User verified = User.builder()
+                .id(UUID.randomUUID())
+                .email("used@matchajob.vn")
+                .role("candidate")
+                .status("active")
+                .isVerified(true)
+                .build();
+        EmailVerificationOtp usedOtp = EmailVerificationOtp.builder()
+                .id(UUID.randomUUID())
+                .userId(verified.getId())
+                .email("used@matchajob.vn")
+                .otpHash(EmailVerificationService.sha256Hex("123456"))
+                .usedAt(Instant.now().minusSeconds(60))
+                .build();
+        when(userRepository.findByEmail("used@matchajob.vn")).thenReturn(Optional.of(verified));
+        when(otpRepository.findTopByEmailAndUsedAtIsNullAndInvalidatedAtIsNullOrderByCreatedAtDesc("used@matchajob.vn"))
+                .thenReturn(Optional.empty());
+        when(otpRepository.findTopByEmailOrderByCreatedAtDesc("used@matchajob.vn"))
+                .thenReturn(Optional.of(usedOtp));
+
+        assertThatThrownBy(() -> service.verifyOtp(new VerifyEmailOtpRequest("used@matchajob.vn", "999999")))
+                .isInstanceOf(OtpInvalidException.class);
     }
 }

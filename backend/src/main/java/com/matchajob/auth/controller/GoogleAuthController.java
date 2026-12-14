@@ -3,10 +3,12 @@ package com.matchajob.auth.controller;
 import com.matchajob.auth.dto.GoogleAuthRequest;
 import com.matchajob.auth.dto.LoginResponse;
 import com.matchajob.auth.google.GoogleAuthService;
+import com.matchajob.security.AuthRateLimiter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -35,7 +37,11 @@ public class GoogleAuthController {
             @ApiResponse(responseCode = "409", description = "Email collision with existing local/admin account")
     })
     @PostMapping("/google")
-    public ResponseEntity<LoginResponse> googleAuth(@Valid @RequestBody GoogleAuthRequest request) {
-        return ResponseEntity.ok(googleAuthService.authenticate(request));
+    public ResponseEntity<LoginResponse> googleAuth(
+            @Valid @RequestBody GoogleAuthRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        String clientIp = AuthRateLimiter.resolveClientIp(httpRequest);
+        return ResponseEntity.ok(googleAuthService.authenticate(request, clientIp));
     }
 }

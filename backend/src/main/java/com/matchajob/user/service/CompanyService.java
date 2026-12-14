@@ -202,42 +202,65 @@ public class CompanyService {
             company.setAbout(request.resolveAbout());
         }
 
-        if (request.hasField("logo_media_id")) {
-            UUID logoMediaId = request.getLogoMediaId();
-            if (logoMediaId == null) {
-                company.setLogoMediaId(null);
-                company.setLogoUrl(null);
-            } else {
-                if (mediaService == null) {
-                    throw new IllegalStateException("Media service is not configured");
-                }
-                MediaAsset asset = mediaService.resolveOwnedCompanyMedia(
-                        userId, companyId, logoMediaId, MediaService.TYPE_COMPANY_LOGO);
-                company.setLogoMediaId(asset.getId());
-                company.setLogoUrl(asset.getPublicUrl());
+        UUID previousLogoMediaId = company.getLogoMediaId();
+        UUID replacedLogoToDelete = null;
+        if (request.hasField("logo_media_id") && request.getLogoMediaId() != null) {
+            if (mediaService == null) {
+                throw new IllegalStateException("Media service is not configured");
             }
+            MediaAsset asset = mediaService.resolveOwnedCompanyMedia(
+                    userId, companyId, request.getLogoMediaId(), MediaService.TYPE_COMPANY_LOGO);
+            if (previousLogoMediaId != null && !previousLogoMediaId.equals(asset.getId())) {
+                replacedLogoToDelete = previousLogoMediaId;
+            }
+            company.setLogoMediaId(asset.getId());
+            company.setLogoUrl(asset.getPublicUrl());
         } else if (request.hasField("logo_url") || (!partial && request.getLogoUrl() != null)) {
+            if (previousLogoMediaId != null) {
+                replacedLogoToDelete = previousLogoMediaId;
+            }
             company.setLogoUrl(trimToNull(request.getLogoUrl()));
             company.setLogoMediaId(null);
+        } else if (request.hasField("logo_media_id")) {
+            if (previousLogoMediaId != null) {
+                replacedLogoToDelete = previousLogoMediaId;
+            }
+            company.setLogoMediaId(null);
+            company.setLogoUrl(null);
         }
 
-        if (request.hasField("cover_media_id")) {
-            UUID coverMediaId = request.getCoverMediaId();
-            if (coverMediaId == null) {
-                company.setCoverMediaId(null);
-                company.setCoverImageUrl(null);
-            } else {
-                if (mediaService == null) {
-                    throw new IllegalStateException("Media service is not configured");
-                }
-                MediaAsset asset = mediaService.resolveOwnedCompanyMedia(
-                        userId, companyId, coverMediaId, MediaService.TYPE_COMPANY_COVER);
-                company.setCoverMediaId(asset.getId());
-                company.setCoverImageUrl(asset.getPublicUrl());
+        UUID previousCoverMediaId = company.getCoverMediaId();
+        UUID replacedCoverToDelete = null;
+        if (request.hasField("cover_media_id") && request.getCoverMediaId() != null) {
+            if (mediaService == null) {
+                throw new IllegalStateException("Media service is not configured");
             }
+            MediaAsset asset = mediaService.resolveOwnedCompanyMedia(
+                    userId, companyId, request.getCoverMediaId(), MediaService.TYPE_COMPANY_COVER);
+            if (previousCoverMediaId != null && !previousCoverMediaId.equals(asset.getId())) {
+                replacedCoverToDelete = previousCoverMediaId;
+            }
+            company.setCoverMediaId(asset.getId());
+            company.setCoverImageUrl(asset.getPublicUrl());
         } else if (request.hasField("cover_image_url") || (!partial && request.getCoverImageUrl() != null)) {
+            if (previousCoverMediaId != null) {
+                replacedCoverToDelete = previousCoverMediaId;
+            }
             company.setCoverImageUrl(trimToNull(request.getCoverImageUrl()));
             company.setCoverMediaId(null);
+        } else if (request.hasField("cover_media_id")) {
+            if (previousCoverMediaId != null) {
+                replacedCoverToDelete = previousCoverMediaId;
+            }
+            company.setCoverMediaId(null);
+            company.setCoverImageUrl(null);
+        }
+
+        if (replacedLogoToDelete != null && mediaService != null) {
+            mediaService.softDeleteMedia(replacedLogoToDelete);
+        }
+        if (replacedCoverToDelete != null && mediaService != null) {
+            mediaService.softDeleteMedia(replacedCoverToDelete);
         }
 
         company.setUpdatedAt(Instant.now());

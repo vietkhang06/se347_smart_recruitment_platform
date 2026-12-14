@@ -29,7 +29,12 @@ public interface EmailVerificationOtpRepository extends JpaRepository<EmailVerif
     int consumeOtpAtomically(@Param("id") UUID id, @Param("now") Instant now);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE EmailVerificationOtp o SET o.attemptCount = o.attemptCount + 1 "
+    @Query("UPDATE EmailVerificationOtp o SET o.attemptCount = o.attemptCount + 1, "
+            + "o.invalidatedAt = CASE WHEN (o.attemptCount + 1) >= :maxAttempts THEN :now ELSE o.invalidatedAt END "
             + "WHERE o.id = :id AND o.usedAt IS NULL AND o.invalidatedAt IS NULL")
-    int incrementAttemptCount(@Param("id") UUID id);
+    int incrementAttemptAndInvalidateIfMax(
+            @Param("id") UUID id,
+            @Param("maxAttempts") int maxAttempts,
+            @Param("now") Instant now
+    );
 }

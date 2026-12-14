@@ -16,6 +16,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -131,7 +133,8 @@ public class PasswordManagementService {
                     + URLEncoder.encode(normalizedEmail, StandardCharsets.UTF_8);
 
             if (mailSender != null) {
-                mailSender.sendPasswordReset(user.getEmail(), user.getFullName(), frontendBaseUrl + resetPath, tokenTtlMinutes);
+                String fullResetLink = frontendBaseUrl + resetPath;
+                sendResetMailAfterCommit(user.getEmail(), user.getFullName(), fullResetLink);
             }
 
             if (canExposeDevResetToken()) {
@@ -150,16 +153,23 @@ public class PasswordManagementService {
 
     @Transactional
     public PasswordActionResponse resetPassword(ResetPasswordRequest request) {
+        return resetPassword(request, "unknown");
+    }
+
+    @Transactional
+    public PasswordActionResponse resetPassword(ResetPasswordRequest request, String clientIp) {
         if (request == null || request.getToken() == null || request.getToken().isBlank()) {
             throw new ResetTokenInvalidException("Reset token is missing or invalid");
         }
 
         validateStrongPassword(request.getNewPassword());
 
-        String tokenHash = sha256Hex(request.getToken().trim());
+        String normalizedIp = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : "unknown";
         if (rateLimiter != null) {
-            rateLimiter.checkAndConsume("reset-password:" + tokenHash, 10, Duration.ofMinutes(15));
+            rateLimiter.checkAndConsume("reset-password:ip:" + normalizedIp, 10, Duration.ofMinutes(15));
         }
+
+        String tokenHash = sha256Hex(request.getToken().trim());
 
         Instant now = Instant.now();
         int consumed = tokenRepository.consumeTokenAtomically(tokenHash, now);
@@ -188,6 +198,9 @@ public class PasswordManagementService {
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        if ("google".equalsIgnoreCase(user.getAuthProvider())) {
+            user.setAuthProvider("hybrid");
+        }
         user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
         user.setUpdatedAt(now);
         userRepository.saveAndFlush(user);
@@ -247,6 +260,26 @@ public class PasswordManagementService {
                 .message("Đổi mật khẩu thành công.")
                 .updatedAt(now)
                 .build();
+    }
+
+    private void sendResetMailAfterCommit(String toEmail, String fullName, String resetLink) {
+        Runnable task = () -> {
+            try {
+                mailSender.sendPasswordReset(toEmail, fullName, resetLink, tokenTtlMinutes);
+            } catch (RuntimeException ex) {
+                log.error("Failed to send password reset email [cause={}]", ex.getClass().getSimpleName());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
+        }
     }
 
     private void validateStrongPassword(String password) {

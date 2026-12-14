@@ -198,4 +198,51 @@ class PasswordManagementServiceTest {
         assertThat(resp.getMessage()).contains("thành công");
         assertThat(passwordEncoder.matches("UpdatedPass99!", user.getPasswordHash())).isTrue();
     }
+
+    @Test
+    @DisplayName("5. Google-only user resetting password transitions authProvider to hybrid and can changePassword afterward")
+    void googleOnlyUser_resetAndChangePassword() {
+        UUID userId = UUID.randomUUID();
+        User googleUser = User.builder()
+                .id(userId)
+                .email("guser@gmail.com")
+                .passwordHash(passwordEncoder.encode("RandomInternalSecret#1"))
+                .fullName("Google User")
+                .role("candidate")
+                .status("active")
+                .isVerified(true)
+                .authProvider("google")
+                .googleSub("sub-g-1")
+                .tokenVersion(0)
+                .build();
+
+        when(userRepository.findByEmail("guser@gmail.com")).thenReturn(Optional.of(googleUser));
+        when(tokenRepository.save(any(PasswordResetToken.class))).thenAnswer(inv -> inv.getArgument(0));
+        ForgotPasswordResponse forgot = devService.requestPasswordReset(
+                ForgotPasswordRequest.builder().email("guser@gmail.com").build()
+        );
+        assertThat(forgot.getDevResetPath()).contains("token=");
+
+        String rawToken = "google-reset-tok";
+        String tokenHash = PasswordManagementService.sha256Hex(rawToken);
+        PasswordResetToken stored = PasswordResetToken.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .tokenHash(tokenHash)
+                .expiresAt(Instant.now().plus(10, ChronoUnit.MINUTES))
+                .build();
+        when(tokenRepository.consumeTokenAtomically(eq(tokenHash), any(Instant.class))).thenReturn(1);
+        when(tokenRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(stored));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(googleUser));
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        devService.resetPassword(ResetPasswordRequest.builder().token(rawToken).newPassword("HybridPass123!").build(), "127.0.0.1");
+        assertThat(googleUser.getAuthProvider()).isEqualTo("hybrid");
+        assertThat(googleUser.getTokenVersion()).isEqualTo(1);
+
+        assertThatThrownBy(() -> devService.changePassword(
+                userId,
+                ChangePasswordRequest.builder().currentPassword("WrongPass1!").newPassword("AnotherPass123!").build()
+        )).isInstanceOf(InvalidCurrentPasswordException.class);
+    }
 }

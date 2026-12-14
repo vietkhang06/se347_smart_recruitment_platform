@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -84,7 +86,7 @@ public class EmailVerificationService {
                 .build();
         otpRepository.saveAndFlush(otp);
 
-        mailSender.sendVerificationOtp(user.getEmail(), user.getFullName(), rawOtp, otpTtlMinutes);
+        sendOtpAfterCommit(user.getEmail(), user.getFullName(), rawOtp);
         log.info("Issued verification OTP for user {} (ttl={}m)", user.getId(), otpTtlMinutes);
     }
 
@@ -94,11 +96,13 @@ public class EmailVerificationService {
             throw new AuthValidationException("Email is required");
         }
         String normalizedEmail = AuthService.normalizeEmail(request.getEmail());
-        rateLimiter.checkAndConsume("otp-resend:" + normalizedEmail, RATE_LIMIT_MAX_RESEND, RATE_LIMIT_WINDOW);
 
         Optional<User> userOpt = userRepository.findByEmail(normalizedEmail);
-        if (userOpt.isEmpty() || userOpt.get().getDeletedAt() != null) {
-            // Do not disclose account existence on public endpoint
+        if (userOpt.isEmpty() || userOpt.get().getDeletedAt() != null
+                || "suspended".equalsIgnoreCase(userOpt.get().getStatus())
+                || (Boolean.TRUE.equals(userOpt.get().getIsVerified())
+                        && "active".equalsIgnoreCase(userOpt.get().getStatus()))) {
+            // Uniform response prevents email/status enumeration on public endpoint
             return OtpActionResponse.builder()
                     .message("Nếu email tồn tại và chưa xác thực, mã OTP mới đã được gửi.")
                     .cooldownSeconds(resendCooldownSeconds)
@@ -107,19 +111,6 @@ public class EmailVerificationService {
         }
 
         User user = userOpt.get();
-        if ("suspended".equalsIgnoreCase(user.getStatus())) {
-            throw new AccountSuspendedException("Account has been suspended");
-        }
-        if (Boolean.TRUE.equals(user.getIsVerified()) && "active".equalsIgnoreCase(user.getStatus())) {
-            return OtpActionResponse.builder()
-                    .message("Tài khoản đã được xác thực trước đó.")
-                    .status(user.getStatus())
-                    .isVerified(true)
-                    .cooldownSeconds(0)
-                    .expiresInMinutes(0)
-                    .build();
-        }
-
         Instant now = Instant.now();
         Optional<EmailVerificationOtp> latestActiveOpt =
                 otpRepository.findTopByEmailAndUsedAtIsNullAndInvalidatedAtIsNullOrderByCreatedAtDesc(normalizedEmail);
@@ -134,10 +125,12 @@ public class EmailVerificationService {
             }
         }
 
+        rateLimiter.checkAndConsume("otp-resend:" + normalizedEmail, RATE_LIMIT_MAX_RESEND, RATE_LIMIT_WINDOW);
+
         issueAndSendInitialOtp(user);
 
         return OtpActionResponse.builder()
-                .message("Mã xác thực mới đã được gửi đến hộp thư của bạn.")
+                .message("Nếu email tồn tại và chưa xác thực, mã OTP mới đã được gửi.")
                 .status(user.getStatus())
                 .isVerified(false)
                 .cooldownSeconds(resendCooldownSeconds)
@@ -167,9 +160,15 @@ public class EmailVerificationService {
         Optional<EmailVerificationOtp> activeOpt =
                 otpRepository.findTopByEmailAndUsedAtIsNullAndInvalidatedAtIsNullOrderByCreatedAtDesc(normalizedEmail);
 
+        String submittedHash = sha256Hex(submittedOtp);
         if (activeOpt.isEmpty()) {
             Optional<EmailVerificationOtp> latestAny = otpRepository.findTopByEmailOrderByCreatedAtDesc(normalizedEmail);
-            if (latestAny.isPresent() && latestAny.get().getUsedAt() != null) {
+            if (latestAny.isPresent()
+                    && latestAny.get().getUsedAt() != null
+                    && latestAny.get().getOtpHash() != null
+                    && MessageDigest.isEqual(
+                            submittedHash.getBytes(StandardCharsets.UTF_8),
+                            latestAny.get().getOtpHash().getBytes(StandardCharsets.UTF_8))) {
                 throw new OtpAlreadyUsedException("Mã xác thực OTP này đã được sử dụng. Vui lòng yêu cầu mã mới.");
             }
             throw new OtpInvalidException("Mã xác thực OTP không hợp lệ hoặc đã bị thay thế.");
@@ -182,17 +181,19 @@ public class EmailVerificationService {
             throw new OtpExpiredException("Mã xác thực OTP đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.");
         }
 
-        String submittedHash = sha256Hex(submittedOtp);
         boolean matches = MessageDigest.isEqual(
                 submittedHash.getBytes(StandardCharsets.UTF_8),
                 otpRecord.getOtpHash().getBytes(StandardCharsets.UTF_8)
         );
 
         if (!matches) {
-            otpRepository.incrementAttemptCount(otpRecord.getId());
-            int nextAttempts = (otpRecord.getAttemptCount() != null ? otpRecord.getAttemptCount() : 0) + 1;
-            if (nextAttempts >= maxAttempts) {
-                otpRepository.invalidateActiveOtpsForUser(user.getId(), now);
+            otpRepository.incrementAttemptAndInvalidateIfMax(otpRecord.getId(), maxAttempts, now);
+            EmailVerificationOtp refreshed = otpRepository.findById(otpRecord.getId()).orElse(null);
+            int nextAttempts = refreshed != null && refreshed.getAttemptCount() != null
+                    ? refreshed.getAttemptCount()
+                    : (otpRecord.getAttemptCount() != null ? otpRecord.getAttemptCount() : 0) + 1;
+            boolean exhausted = (refreshed != null && refreshed.getInvalidatedAt() != null) || nextAttempts >= maxAttempts;
+            if (exhausted) {
                 throw new RateLimitExceededException(
                         "Bạn đã nhập sai OTP quá số lần cho phép. Vui lòng yêu cầu mã mới.",
                         resendCooldownSeconds
@@ -220,6 +221,26 @@ public class EmailVerificationService {
                 .isVerified(true)
                 .verifiedAt(now)
                 .build();
+    }
+
+    private void sendOtpAfterCommit(String toEmail, String fullName, String rawOtp) {
+        Runnable task = () -> {
+            try {
+                mailSender.sendVerificationOtp(toEmail, fullName, rawOtp, otpTtlMinutes);
+            } catch (RuntimeException ex) {
+                log.error("Failed to send verification OTP email [cause={}]", ex.getClass().getSimpleName());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
+        }
     }
 
     private String generateSixDigitOtp() {

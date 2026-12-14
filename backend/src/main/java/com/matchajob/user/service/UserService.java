@@ -94,6 +94,8 @@ public class UserService {
             }
         }
 
+        UUID previousAvatarMediaId = user.getAvatarMediaId();
+        UUID replacedAvatarToDelete = null;
         if (request.hasAvatarMediaId() && request.getAvatarMediaId() != null) {
             if (mediaService == null) {
                 throw new IllegalStateException("Media service is not configured");
@@ -101,6 +103,9 @@ public class UserService {
             MediaAsset asset = mediaService.resolveOwnedUserAvatar(user.getId(), request.getAvatarMediaId());
             if (!java.util.Objects.equals(asset.getId(), user.getAvatarMediaId())
                     || !java.util.Objects.equals(asset.getPublicUrl(), user.getAvatarUrl())) {
+                if (previousAvatarMediaId != null && !previousAvatarMediaId.equals(asset.getId())) {
+                    replacedAvatarToDelete = previousAvatarMediaId;
+                }
                 user.setAvatarMediaId(asset.getId());
                 user.setAvatarUrl(asset.getPublicUrl());
                 changed = true;
@@ -108,16 +113,26 @@ public class UserService {
         } else if (request.hasAvatarUrl()) {
             String avatarUrl = trimToNull(request.getAvatarUrl());
             if (!java.util.Objects.equals(avatarUrl, user.getAvatarUrl()) || user.getAvatarMediaId() != null) {
+                if (previousAvatarMediaId != null) {
+                    replacedAvatarToDelete = previousAvatarMediaId;
+                }
                 user.setAvatarUrl(avatarUrl);
                 user.setAvatarMediaId(null);
                 changed = true;
             }
         } else if (request.hasAvatarMediaId()) {
             if (user.getAvatarMediaId() != null || user.getAvatarUrl() != null) {
+                if (previousAvatarMediaId != null) {
+                    replacedAvatarToDelete = previousAvatarMediaId;
+                }
                 user.setAvatarMediaId(null);
                 user.setAvatarUrl(null);
                 changed = true;
             }
+        }
+
+        if (replacedAvatarToDelete != null && mediaService != null) {
+            mediaService.softDeleteMedia(replacedAvatarToDelete);
         }
 
         if (request.hasTimezone()) {

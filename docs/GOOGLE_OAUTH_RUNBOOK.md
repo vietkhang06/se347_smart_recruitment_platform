@@ -15,7 +15,7 @@
 3. **Quy tắc Identity & Collision:**
    - Nhận diện ổn định bằng `users.google_sub` (không dùng email làm khóa nhận diện lâu dài).
    - Nếu `google_sub` đã tồn tại $\rightarrow$ đăng nhập lại ngay (cập nhật `last_login_at`).
-   - Nếu `google_sub` chưa có nhưng `email` đã tồn tại $\rightarrow$ mặc định trả **409 `GOOGLE_EMAIL_COLLISION`** để tránh chiếm tài khoản local (chỉ tự động liên kết `hybrid` nếu `APP_AUTH_GOOGLE_ALLOW_VERIFIED_EMAIL_LINK=true`, tài khoản đã `is_verified=true` và không phải `admin`).
+   - Nếu `google_sub` chưa có nhưng `email` đã tồn tại $\rightarrow$ mặc định trả **409 `GOOGLE_EMAIL_COLLISION`** để tránh chiếm tài khoản local (chỉ tự động liên kết `hybrid` nếu `GOOGLE_ALLOW_VERIFIED_EMAIL_LINK=true`, tài khoản đã `is_verified=true` và không phải `admin`).
    - Nếu là user mới $\rightarrow$ tạo `User` (`auth_provider='google'`, `is_verified=true`, `status='active'`) + `CandidateProfile` (nếu `role='candidate'`) trong **cùng `@Transactional`**. Từ chối `ADMIN` với `400 INVALID_REGISTRATION_ROLE`.
 
 ---

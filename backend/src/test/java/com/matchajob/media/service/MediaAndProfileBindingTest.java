@@ -213,5 +213,48 @@ class MediaAndProfileBindingTest {
         );
         assertThatThrownBy(() -> companyService.updateCompany(employerId, companyId, stealLogo, true))
                 .isInstanceOf(AccessDeniedException.class);
+
+        // Precedence fix: logo_media_id: null + non-null logo_url must preserve logo_url (same for cover)
+        UpdateCompanyRequest urlWithNullMedia = objectMapper.readValue(
+                "{\"logo_media_id\":null,\"logo_url\":\"https://cdn.example.com/logo.png\",\"cover_media_id\":null,\"cover_image_url\":\"https://cdn.example.com/cover.png\"}",
+                UpdateCompanyRequest.class
+        );
+        CompanyResponse withUrls = companyService.updateCompany(employerId, companyId, urlWithNullMedia, true);
+        assertThat(withUrls.getLogoUrl()).isEqualTo("https://cdn.example.com/logo.png");
+        assertThat(withUrls.getLogoMediaId()).isNull();
+        assertThat(withUrls.getCoverImageUrl()).isEqualTo("https://cdn.example.com/cover.png");
+        assertThat(withUrls.getCoverMediaId()).isNull();
+    }
+
+    @Test
+    @DisplayName("4. Media upload boundary/negative cases: >5MB, invalid media_type, candidate company_logo, missing company_id, soft-deleted read")
+    void mediaUpload_negativeAndBoundaryCases() {
+        UUID candId = UUID.randomUUID();
+        User cand = User.builder().id(candId).email("c@matchajob.vn").role("candidate").status("active").isVerified(true).build();
+        when(userRepository.findById(candId)).thenReturn(Optional.of(cand));
+
+        byte[] oversized = new byte[5 * 1024 * 1024 + 10];
+        System.arraycopy(PNG_HEADER, 0, oversized, 0, PNG_HEADER.length);
+        MockMultipartFile bigFile = new MockMultipartFile("file", "big.png", "image/png", oversized);
+        assertThatThrownBy(() -> mediaService.uploadMedia(candId, bigFile, MediaService.TYPE_USER_AVATAR, null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        MockMultipartFile smallPng = new MockMultipartFile("file", "ok.png", "image/png", PNG_HEADER);
+        assertThatThrownBy(() -> mediaService.uploadMedia(candId, smallPng, "invalid_type", null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> mediaService.uploadMedia(candId, smallPng, MediaService.TYPE_COMPANY_LOGO, UUID.randomUUID()))
+                .isInstanceOf(AccessDeniedException.class);
+
+        UUID empId = UUID.randomUUID();
+        User emp = User.builder().id(empId).email("e@matchajob.vn").role("employer").status("active").isVerified(true).build();
+        when(userRepository.findById(empId)).thenReturn(Optional.of(emp));
+        assertThatThrownBy(() -> mediaService.uploadMedia(empId, smallPng, MediaService.TYPE_COMPANY_LOGO, null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        UUID deletedId = UUID.randomUUID();
+        when(mediaAssetRepository.findByIdAndDeletedAtIsNull(deletedId)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> mediaService.loadMediaContent(deletedId))
+                .isInstanceOf(java.util.NoSuchElementException.class);
     }
 }

@@ -102,20 +102,41 @@ public class MediaService {
         Files.createDirectories(targetPath.getParent());
         Files.write(targetPath, bytes);
 
-        MediaAsset saved = mediaAssetRepository.saveAndFlush(MediaAsset.builder()
-                .id(assetId)
-                .ownerUserId(userId)
-                .companyId(TYPE_USER_AVATAR.equals(mediaType) ? null : companyId)
-                .mediaType(mediaType)
-                .storageKey(storageKey)
-                .publicUrl("/api/v1/media/" + assetId)
-                .mimeType(detectedMime)
-                .fileSizeBytes((long) bytes.length)
-                .createdAt(Instant.now())
-                .build());
+        MediaAsset saved;
+        try {
+            saved = mediaAssetRepository.saveAndFlush(MediaAsset.builder()
+                    .id(assetId)
+                    .ownerUserId(userId)
+                    .companyId(TYPE_USER_AVATAR.equals(mediaType) ? null : companyId)
+                    .mediaType(mediaType)
+                    .storageKey(storageKey)
+                    .publicUrl("/api/v1/media/" + assetId)
+                    .mimeType(detectedMime)
+                    .fileSizeBytes((long) bytes.length)
+                    .createdAt(Instant.now())
+                    .build());
+        } catch (RuntimeException ex) {
+            try {
+                Files.deleteIfExists(targetPath);
+            } catch (IOException cleanupEx) {
+                log.warn("Failed to cleanup orphan media file {}: {}", storageKey, cleanupEx.getMessage());
+            }
+            throw ex;
+        }
 
         log.info("Uploaded media asset {} [type={}, owner={}]", saved.getId(), mediaType, userId);
         return MediaUploadResponse.from(saved);
+    }
+
+    @Transactional
+    public void softDeleteMedia(UUID mediaId) {
+        if (mediaId == null) {
+            return;
+        }
+        mediaAssetRepository.findByIdAndDeletedAtIsNull(mediaId).ifPresent(asset -> {
+            asset.setDeletedAt(Instant.now());
+            mediaAssetRepository.saveAndFlush(asset);
+        });
     }
 
     @Transactional(readOnly = true)

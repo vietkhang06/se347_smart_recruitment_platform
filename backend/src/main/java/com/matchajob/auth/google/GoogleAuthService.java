@@ -11,11 +11,13 @@ import com.matchajob.user.model.CandidateProfile;
 import com.matchajob.user.model.User;
 import com.matchajob.user.repository.CandidateProfileRepository;
 import com.matchajob.user.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -26,7 +28,6 @@ import java.util.Optional;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class GoogleAuthService {
 
     private final GoogleOAuthProperties properties;
@@ -36,10 +37,48 @@ public class GoogleAuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final AuthRateLimiter rateLimiter;
+    private final TransactionTemplate transactionTemplate;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    @Transactional(rollbackFor = Exception.class)
+    public GoogleAuthService(
+            GoogleOAuthProperties properties,
+            GoogleIdentityVerifier identityVerifier,
+            UserRepository userRepository,
+            CandidateProfileRepository candidateProfileRepository,
+            PasswordEncoder passwordEncoder,
+            JwtTokenProvider jwtTokenProvider,
+            AuthRateLimiter rateLimiter
+    ) {
+        this(properties, identityVerifier, userRepository, candidateProfileRepository,
+                passwordEncoder, jwtTokenProvider, rateLimiter, null);
+    }
+
+    @Autowired
+    public GoogleAuthService(
+            GoogleOAuthProperties properties,
+            GoogleIdentityVerifier identityVerifier,
+            UserRepository userRepository,
+            CandidateProfileRepository candidateProfileRepository,
+            PasswordEncoder passwordEncoder,
+            JwtTokenProvider jwtTokenProvider,
+            AuthRateLimiter rateLimiter,
+            @Autowired(required = false) PlatformTransactionManager transactionManager
+    ) {
+        this.properties = properties;
+        this.identityVerifier = identityVerifier;
+        this.userRepository = userRepository;
+        this.candidateProfileRepository = candidateProfileRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtTokenProvider = jwtTokenProvider;
+        this.rateLimiter = rateLimiter;
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    }
+
     public LoginResponse authenticate(GoogleAuthRequest request) {
+        return authenticate(request, "unknown");
+    }
+
+    public LoginResponse authenticate(GoogleAuthRequest request, String clientIp) {
         if (!properties.isEnabled()) {
             throw new GoogleAuthException("Google OAuth/OIDC is not enabled on this server");
         }
@@ -47,8 +86,10 @@ public class GoogleAuthService {
             throw new AuthValidationException("Request body cannot be null");
         }
 
-        rateLimiter.checkAndConsume("google-auth:global", 60, Duration.ofMinutes(1));
+        String normalizedIp = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : "unknown";
+        rateLimiter.checkAndConsume("google-auth:ip:" + normalizedIp, 20, Duration.ofMinutes(1));
 
+        // External Google HTTP calls execute BEFORE opening a DB transaction
         String idToken = request.getIdToken();
         if ((idToken == null || idToken.isBlank()) && request.getCode() != null && !request.getCode().isBlank()) {
             idToken = identityVerifier.exchangeCodeForIdToken(
@@ -57,10 +98,31 @@ public class GoogleAuthService {
 
         GoogleIdentityVerifier.GoogleIdentity identity = identityVerifier.verifyIdToken(idToken, request.getNonce());
         String normalizedEmail = AuthService.normalizeEmail(identity.email());
-
-        // Never accept privileged role from client payload
         String requestedRole = resolveRequestedRole(request.getRole());
 
+        try {
+            if (transactionTemplate != null) {
+                return transactionTemplate.execute(status ->
+                        resolveUserAndIssueJwt(identity, normalizedEmail, requestedRole, request.getFullName()));
+            }
+            return resolveUserAndIssueJwt(identity, normalizedEmail, requestedRole, request.getFullName());
+        } catch (DataIntegrityViolationException ex) {
+            User concurrent = userRepository.findByGoogleSub(identity.sub()).orElse(null);
+            if (concurrent != null) {
+                validateAccountActive(concurrent);
+                return buildLoginResponse(concurrent);
+            }
+            throw new GoogleEmailCollisionException(
+                    "An account with this email already exists. Please sign in with your existing credentials.");
+        }
+    }
+
+    private LoginResponse resolveUserAndIssueJwt(
+            GoogleIdentityVerifier.GoogleIdentity identity,
+            String normalizedEmail,
+            String requestedRole,
+            String requestedFullName
+    ) {
         Optional<User> bySub = userRepository.findByGoogleSub(identity.sub());
         User user;
         if (bySub.isPresent()) {
@@ -74,13 +136,18 @@ public class GoogleAuthService {
             if (byEmail.isPresent()) {
                 user = handleEmailCollision(byEmail.get(), identity);
             } else {
-                user = createGoogleUser(identity, normalizedEmail, requestedRole, request.getFullName());
+                user = createGoogleUser(identity, normalizedEmail, requestedRole, requestedFullName);
             }
         }
+        return buildLoginResponse(user);
+    }
 
+    private LoginResponse buildLoginResponse(User user) {
         String roleUpper = user.getRole() != null ? user.getRole().toUpperCase(Locale.ROOT) : "CANDIDATE";
         int tokenVersion = user.getTokenVersion() != null ? user.getTokenVersion() : 0;
-        String jwt = jwtTokenProvider.generateToken(user.getId(), tokenVersion);
+        String jwt = tokenVersion == 0
+                ? jwtTokenProvider.generateToken(user.getId())
+                : jwtTokenProvider.generateToken(user.getId(), tokenVersion);
 
         return LoginResponse.builder()
                 .accessToken(jwt)

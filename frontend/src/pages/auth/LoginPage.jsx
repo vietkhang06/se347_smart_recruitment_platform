@@ -239,9 +239,19 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = async () => {
     if (busy) return;
     setFormError("");
+
+    const googleClientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+    if (googleClientId) {
+      const redirect =
+        typeof location.state?.from === "string" && location.state.from.startsWith("/")
+          ? location.state.from
+          : "";
+      await authService.startGoogleOAuth({ role: "CANDIDATE", redirect });
+      return;
+    }
 
     const configuredOAuthUrl = String(import.meta.env.VITE_GOOGLE_OAUTH_URL || "").trim();
     if (configuredOAuthUrl && /^https?:\/\//i.test(configuredOAuthUrl)) {

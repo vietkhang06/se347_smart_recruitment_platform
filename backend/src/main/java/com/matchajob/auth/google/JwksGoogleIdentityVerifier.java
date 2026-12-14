@@ -8,6 +8,7 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -43,7 +44,10 @@ public class JwksGoogleIdentityVerifier implements GoogleIdentityVerifier {
     public JwksGoogleIdentityVerifier(GoogleOAuthProperties properties, ObjectMapper objectMapper) {
         this.properties = properties;
         this.objectMapper = objectMapper;
-        this.restClient = RestClient.create();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(5_000);
+        requestFactory.setReadTimeout(5_000);
+        this.restClient = RestClient.builder().requestFactory(requestFactory).build();
     }
 
     @Override
@@ -77,6 +81,9 @@ public class JwksGoogleIdentityVerifier implements GoogleIdentityVerifier {
         String issuer = claims.getIssuer();
         if (issuer == null || !VALID_ISSUERS.contains(issuer)) {
             throw new GoogleAuthException("Google ID token issuer is invalid");
+        }
+        if (claims.getExpiration() == null) {
+            throw new GoogleAuthException("Google ID token is missing required expiration claim");
         }
 
         Set<String> audiences = claims.getAudience();
@@ -120,6 +127,9 @@ public class JwksGoogleIdentityVerifier implements GoogleIdentityVerifier {
         String effectiveRedirect = (redirectUri != null && !redirectUri.isBlank())
                 ? redirectUri.trim()
                 : properties.getRedirectUri();
+        if (!isAllowedRedirectUri(effectiveRedirect)) {
+            throw new GoogleAuthException("Google OAuth redirect_uri is not in configured allowlist");
+        }
 
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "authorization_code");
@@ -149,6 +159,25 @@ public class JwksGoogleIdentityVerifier implements GoogleIdentityVerifier {
             log.warn("Google OAuth code exchange failed: {}", ex.getClass().getSimpleName());
             throw new GoogleAuthException("Unable to exchange Google authorization code");
         }
+    }
+
+    private boolean isAllowedRedirectUri(String candidate) {
+        if (candidate == null || candidate.isBlank()) {
+            return false;
+        }
+        if (properties.getRedirectUri() != null && candidate.equals(properties.getRedirectUri().trim())) {
+            return true;
+        }
+        String extra = properties.getAllowedRedirectUris();
+        if (extra == null || extra.isBlank()) {
+            return false;
+        }
+        for (String item : extra.split(",")) {
+            if (candidate.equals(item.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String extractKid(String encodedHeader) {

@@ -2,6 +2,7 @@ package com.matchajob.media.controller;
 
 import com.matchajob.media.dto.MediaUploadResponse;
 import com.matchajob.media.service.MediaService;
+import com.matchajob.security.AuthRateLimiter;
 import com.matchajob.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.UUID;
 
 @Tag(name = "Media", description = "Image upload and retrieval for user avatars and company logos/covers")
@@ -27,6 +29,7 @@ import java.util.UUID;
 public class MediaController {
 
     private final MediaService mediaService;
+    private final AuthRateLimiter rateLimiter;
 
     @Operation(summary = "Upload image media asset", security = @SecurityRequirement(name = "BearerAuth"))
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -38,6 +41,7 @@ public class MediaController {
             @RequestParam(value = "company_id", required = false) UUID companyId
     ) throws IOException {
         UUID userId = SecurityUtils.extractUserId(authentication);
+        rateLimiter.checkAndConsume("media-upload:user:" + userId, 30, Duration.ofMinutes(10));
         MediaUploadResponse response = mediaService.uploadMedia(userId, file, mediaType, companyId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

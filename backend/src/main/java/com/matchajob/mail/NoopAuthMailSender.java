@@ -1,12 +1,12 @@
 package com.matchajob.mail;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Service;
 
 @Slf4j
 @Service
-@ConditionalOnProperty(prefix = "app.mail", name = "enabled", havingValue = "false", matchIfMissing = true)
+@ConditionalOnMissingBean(AuthMailSender.class)
 public class NoopAuthMailSender implements AuthMailSender {
 
     @Override

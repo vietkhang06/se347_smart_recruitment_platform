@@ -199,9 +199,15 @@ export default function RegisterPage() {
     }
   };
 
-  const handleGoogleRegister = () => {
+  const handleGoogleRegister = async () => {
     if (busy || success) return;
     setError("");
+
+    const googleClientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+    if (googleClientId) {
+      await authService.startGoogleOAuth({ role: "CANDIDATE" });
+      return;
+    }
 
     const configuredOAuthUrl = String(import.meta.env.VITE_GOOGLE_OAUTH_URL || "").trim();
     if (configuredOAuthUrl && /^https?:\/\//i.test(configuredOAuthUrl)) {

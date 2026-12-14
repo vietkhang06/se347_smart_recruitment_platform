@@ -3,6 +3,7 @@ package com.matchajob.mail;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 
 @Slf4j
 @Service
+@ConditionalOnBean(JavaMailSender.class)
 @ConditionalOnProperty(prefix = "app.mail", name = "enabled", havingValue = "true")
 public class SmtpAuthMailSender implements AuthMailSender {
 

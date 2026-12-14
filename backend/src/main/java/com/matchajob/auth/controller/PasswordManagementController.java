@@ -2,12 +2,14 @@ package com.matchajob.auth.controller;
 
 import com.matchajob.auth.dto.*;
 import com.matchajob.auth.service.PasswordManagementService;
+import com.matchajob.security.AuthRateLimiter;
 import com.matchajob.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -49,8 +51,12 @@ public class PasswordManagementController {
             @ApiResponse(responseCode = "410", description = "Reset token invalid, already used, or expired")
     })
     @PostMapping("/v1/auth/reset-password")
-    public ResponseEntity<PasswordActionResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        return ResponseEntity.ok(passwordManagementService.resetPassword(request));
+    public ResponseEntity<PasswordActionResponse> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        String clientIp = AuthRateLimiter.resolveClientIp(httpRequest);
+        return ResponseEntity.ok(passwordManagementService.resetPassword(request, clientIp));
     }
 
     @Operation(

@@ -22,6 +22,8 @@ public class GoogleOAuthProperties {
 
     private String redirectUri = "http://localhost:5173/auth/google/callback";
 
+    private String allowedRedirectUris = "";
+
     private String jwksUri = "https://www.googleapis.com/oauth2/v3/certs";
 
     private String tokenUri = "https://oauth2.googleapis.com/token";

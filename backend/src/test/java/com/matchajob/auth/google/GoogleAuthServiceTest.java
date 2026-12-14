@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -234,5 +235,36 @@ class GoogleAuthServiceTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    @DisplayName("5. Concurrent first-login DataIntegrityViolationException falls back to existing google_sub user cleanly")
+    void authenticate_concurrentFirstLogin_resolvesWithout500() {
+        UUID userId = UUID.randomUUID();
+        User createdByConcurrent = User.builder()
+                .id(userId)
+                .email("race@gmail.com")
+                .fullName("Race User")
+                .role("candidate")
+                .status("active")
+                .isVerified(true)
+                .googleSub("sub-race")
+                .tokenVersion(0)
+                .build();
+
+        GoogleAuthRequest req = new GoogleAuthRequest();
+        req.setIdToken("tok-race");
+
+        when(identityVerifier.verifyIdToken("tok-race", null))
+                .thenReturn(new GoogleIdentityVerifier.GoogleIdentity("sub-race", "race@gmail.com", true, "Race User", null, null));
+        when(userRepository.findByGoogleSub("sub-race"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(createdByConcurrent));
+        when(userRepository.findByEmail("race@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("duplicate key"));
+
+        LoginResponse resp = service.authenticate(req, "127.0.0.1");
+        assertThat(resp.getUser().getId()).isEqualTo(userId);
+        assertThat(resp.getAccessToken()).isNotBlank();
     }
 }
