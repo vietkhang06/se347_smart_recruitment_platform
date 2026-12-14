@@ -351,6 +351,7 @@ def test_experience_credit_requires_relevant_evidence(
     [
         ("Java developer, 5 years of experience.", 100, "skill_linked_duration", 5, False),
         ("Lập trình viên Java, 3 năm kinh nghiệm", 100, "skill_linked_duration", 3, False),
+        ("Java developer, no Docker, 5 years of experience.", 100, "skill_linked_duration", 5, False),
         ("Python developer, 5 years of experience.", 0, "unverified_scope", 0, True),
         ("Java developer, 5 years of experience in retail.", 60, "unverified_scope", 0, True),
         ("No experience with Java, 5 years of experience.", 0, "unverified_scope", 0, True),

@@ -184,7 +184,8 @@ _CLAUSE_BOUNDARY = re.compile(
     r"(?:i\s+|tôi\s+|toi\s+)?(?:have|has|use[ds]?|using|worked|work|know|built|"
     r"no|not|without|never|lack\w*|experience|experienced|familiar|skilled|proficient|"
     r"có|co|dùng|dung|sử dụng|su dung|đã|da|làm|lam|không|khong|chưa|chua|"
-    r"kinh nghiệm|kinh nghiem|thành thạo|thanh thao)\b|\d+(?:[.,]\d+)?\s*\+?\s*"
+    r"kinh nghiệm|kinh nghiem|thành thạo|thanh thao)\b|"
+    r"\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?|\s+(?:to|đến|den)\s+\d+(?:[.,]\d+)?)?\s*\+?\s*-?\s*"
     r"(?:years?|yrs?|months?|mos?|năm|nam|tháng|thang)\b))",
     re.IGNORECASE,
 )
@@ -213,17 +214,18 @@ _NEGATION_SCOPE_BREAK = re.compile(
     r"sử dụng|su dung|dùng|dung|với|voi|trong|bằng|bang|trên|tren|qua)\b"
 )
 
-_NEGATION_BRIDGE_SUFFIX = re.compile(
-    r"(?:^|\b)(?:"
+_NEGATION_BRIDGE_TERM = re.compile(
+    r"\b(?:"
     r"experience|experienced|exp|exposure|background|knowledge|proficiency|proficient|"
     r"expertise|familiar|familiarity|skills?|skilled|comfortable|competent|versed|"
     r"work(?:ed|ing)?|use[ds]?|using|built|build(?:ing)?|develop(?:ed|ing)?|"
-    r"cod(?:ed|ing)|written|writ(?:e|ing)|deploy(?:ed|ing)?|know(?:n|ing)?|"
-    r"require[ds]?|needed|need|ever|any|really|much|prior|direct|hands[- ]on|"
-    r"kinh nghiệm|kinh nghiem|kỹ năng|ky nang|làm việc|lam viec|làm|lam|"
-    r"tiếp xúc|tiep xuc|thành thạo|thanh thao|quen(?:\s+thuộc|\s+thuoc)?|"
-    r"từng|tung|biết|biet|có|co|đã|da"
-    r")$"
+    r"cod(?:ed|ing)|written|writ(?:e|ing)|know(?:n|ing)?|"
+    r"require(?:ment|ments|d|s)?|needed|need|able|how|ever|hands[- ]on|"
+    r"kinh nghiệm|kinh nghiem|kiến thức|kien thuc|kỹ năng|ky nang|"
+    r"làm việc|lam viec|làm|lam|tiếp xúc|tiep xuc|thành thạo|thanh thao|"
+    r"quen(?:\s+thuộc|\s+thuoc)?|từng|tung|biết|biet|"
+    r"yêu cầu|yeu cau|cần|bắt buộc|bat buoc|đòi hỏi|doi hoi|thể"
+    r")\b|^(?:the|can(?:\s+thiet)?)$"
 )
 
 _POSTFIX_NEGATION = re.compile(
@@ -248,11 +250,6 @@ def split_skill_sentences(text: str) -> List[str]:
             if part.strip(" ,:\t")]
 
 
-def clause_has_negation(clause: str) -> bool:
-    """Return True if a clause contains a negation trigger."""
-    return bool(_NEGATION.search(_normalize_text_for_search(clause)))
-
-
 def _is_negated_at(clean_text: str, pos: int) -> bool:
     """Check whether the nearest preceding negation still governs position `pos`."""
     preceding = [m for m in _NEGATION.finditer(clean_text) if m.start() < pos]
@@ -262,7 +259,7 @@ def _is_negated_at(clean_text: str, pos: int) -> bool:
     between = clean_text[neg.end():pos]
     for brk in _NEGATION_SCOPE_BREAK.finditer(between):
         prefix = between[:brk.start()].strip(" ,:-")
-        if prefix and not _NEGATION_BRIDGE_SUFFIX.search(prefix):
+        if prefix and not _NEGATION_BRIDGE_TERM.search(prefix):
             return False
     return True
 

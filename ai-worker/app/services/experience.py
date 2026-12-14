@@ -4,8 +4,8 @@ import re
 from collections.abc import Collection
 
 from app.services.normalizer import (
-    clause_has_negation,
     extract_experience_years,
+    extract_negated_skills_from_text,
     extract_skills_from_text,
     split_skill_clauses,
     split_skill_sentences,
@@ -41,8 +41,9 @@ def experience_credit(
         for clause in split_skill_clauses(sentence):
             skills = set(extract_skills_from_text(clause))
             years = extract_experience_years(clause)
-            if not skills and clause_has_negation(clause):
-                preceding_skills = set()
+            negated = extract_negated_skills_from_text(clause)
+            if negated:
+                preceding_skills -= negated
             if years:
                 if skills:
                     if skills & matched:
