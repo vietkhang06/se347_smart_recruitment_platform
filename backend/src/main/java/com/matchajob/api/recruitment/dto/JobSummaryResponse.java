@@ -50,6 +50,11 @@ public class JobSummaryResponse {
                         .filter(js -> js.getSkill() != null)
                         .map(js -> js.getSkill().getName())
                         .collect(Collectors.toList());
+        return from(job, companyName, skillNames);
+    }
+
+    public static JobSummaryResponse from(Job job, String companyName, List<String> skillNames) {
+        if (job == null) return null;
 
         return JobSummaryResponse.builder()
                 .id(job.getId())
@@ -72,7 +77,7 @@ public class JobSummaryResponse {
                 .status(job.getStatus())
                 .postedAt(job.getPostedAt())
                 .deadline(job.getDeadline())
-                .skills(skillNames)
+                .skills(skillNames != null ? skillNames : List.of())
                 .build();
     }
 }

@@ -63,6 +63,7 @@ class JobServiceTest {
                 resourceOwnershipService
         );
         lenient().when(jobRepository.findCompanyNamesByJobIds(anyCollection())).thenReturn(List.of());
+        lenient().when(jobRepository.findSkillNamesByJobIds(anyCollection())).thenReturn(List.of());
         userId = UUID.randomUUID();
         companyId = UUID.randomUUID();
         jobId = UUID.randomUUID();

@@ -414,8 +414,12 @@ public class JobService {
 
     private PageResponse<JobSummaryResponse> toSummaryPage(Page<Job> jobs) {
         Map<UUID, String> companyNames = companyNamesFor(jobs.getContent());
+        Map<UUID, List<String>> skillNames = skillNamesFor(jobs.getContent());
         return PageResponse.from(jobs.map(job ->
-                JobSummaryResponse.from(job, companyNames.get(job.getId()))));
+                JobSummaryResponse.from(
+                        job,
+                        companyNames.get(job.getId()),
+                        skillNames.getOrDefault(job.getId(), List.of()))));
     }
 
     private JobDetailResponse toDetailResponse(Job job) {
@@ -439,6 +443,24 @@ public class JobService {
             }
         }
         return names;
+    }
+
+    private Map<UUID, List<String>> skillNamesFor(List<Job> jobs) {
+        List<UUID> jobIds = jobs.stream()
+                .map(Job::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (jobIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, List<String>> skillsByJob = new HashMap<>();
+        for (Object[] row : jobRepository.findSkillNamesByJobIds(jobIds)) {
+            if (row[0] instanceof UUID jobId && row[1] instanceof String skillName) {
+                skillsByJob.computeIfAbsent(jobId, ignored -> new ArrayList<>()).add(skillName);
+            }
+        }
+        return skillsByJob;
     }
 
     private String generateUniqueSlug(String title) {

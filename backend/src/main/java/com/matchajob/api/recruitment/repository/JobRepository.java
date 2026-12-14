@@ -55,6 +55,16 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
             """, nativeQuery = true)
     List<Object[]> findCompanyNamesByJobIds(@Param("jobIds") Collection<UUID> jobIds);
 
+    @Query(value = """
+            SELECT js.job_id, s.name
+            FROM job_skills js
+            JOIN skills s ON s.id = js.skill_id
+            WHERE js.job_id IN (:jobIds)
+              AND s.deleted_at IS NULL
+            ORDER BY s.name ASC
+            """, nativeQuery = true)
+    List<Object[]> findSkillNamesByJobIds(@Param("jobIds") Collection<UUID> jobIds);
+
     // =========================================================================
     // Aggregation & Statistics Queries (Optimized, Indexed, Zero N+1)
     // =========================================================================
