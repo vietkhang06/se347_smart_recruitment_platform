@@ -597,10 +597,6 @@ function EmployerWorkspace({ companyId }) {
     () => IS_API ? [] : mockStore.getInterviews()
   );
 
-  const [plans, setPlans] = useState(
-    () => mockStore.getPlans()
-  );
-
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const refreshStoreData = useCallback(async () => {
@@ -644,7 +640,6 @@ function EmployerWorkspace({ companyId }) {
         errors.push(`Không tải được ${labels[index]}: ${reason}`);
       }
     });
-    setPlans(mockStore.getPlans());
     setLoadError(errors.join(". "));
     setLoading(false);
   }, [companyId]);
@@ -779,12 +774,6 @@ function EmployerWorkspace({ companyId }) {
   const recentActivity = buildEmployerActivity(jobs, candidates, interviews);
 
   const activeJobsCount = jobs.filter(isJobAcceptingApplications).length;
-
-  const newCandidatesCount = candidates.filter(
-    candidate =>
-      candidate.stage === "Mới" ||
-      candidate.stage === "Sàng lọc"
-  ).length;
 
   if (!company) return <Container className="py-5">
     <div className={loading ? "text-muted" : "alert alert-warning"} role={loading ? "status" : "alert"}>
