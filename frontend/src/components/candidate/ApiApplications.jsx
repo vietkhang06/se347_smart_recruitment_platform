@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Alert, Badge, Button, Card, Container, Form, Modal } from "react-bootstrap";
 import { candidateApi, STAGE_LABELS, stageLabel } from "../../services/candidateApi";
+import MatchingResultPanel from "../matching/MatchingResultPanel";
 const when = value => value ? new Date(value).toLocaleString("vi-VN") : "Chưa cập nhật";
 const localizeHistoryReason = reason => reason === "Application submitted" ? "Đã gửi hồ sơ ứng tuyển" : reason;
 
@@ -21,6 +22,7 @@ function ApplicationDetail({ id, onHide }) {
       <h2 className="h5">{data.jobTitle}</h2><p>{data.companyName}</p>
       <Badge bg={data.stage === "rejected" ? "danger" : "success"}>{stageLabel(data.stage)}</Badge>
       <p className="small mt-3">Ngày gửi: {when(data.appliedAt)} · Mã đơn: {data.applicationId}</p>
+      <MatchingResultPanel applicationId={id} active={true} />
       {data.coverLetter && <><h3 className="h6">Thư giới thiệu đã gửi</h3><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{data.coverLetter}</p></>}
       {data.rejectReason && <Alert variant="secondary">{data.rejectReason}</Alert>}
       <h3 className="h6">Lịch sử xử lý từ hệ thống</h3>

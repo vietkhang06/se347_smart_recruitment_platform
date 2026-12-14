@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { IS_API } from "../../../services/dataMode";
 import Card from "react-bootstrap/Card";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
@@ -92,7 +93,8 @@ export default function RankingView({
   jobs = [],
   candidates = [],
   onOpenCandidate,
-  onInviteCandidate
+  onInviteCandidate,
+  refreshTrigger = 0
 }) {
   const { showToast } = useToast();
   const [selectedJobId, setSelectedJobId] = useState(() => pickDefaultRankingJobId(jobs));
@@ -103,6 +105,7 @@ export default function RankingView({
   const [minScoreFilter, setMinScoreFilter] = useState("all");
   const [search, setSearch] = useState("");
   const rankingSeqRef = useRef(0);
+  const rankingAbortRef = useRef(null);
 
   // Sync selectedJobId khi danh sách jobs thay đổi
   useEffect(() => {
@@ -112,6 +115,9 @@ export default function RankingView({
   }, [jobs, selectedJobId]);
 
   const loadRanking = useCallback(async (jobId) => {
+    rankingAbortRef.current?.abort();
+    const controller = new AbortController();
+    rankingAbortRef.current = controller;
     const seq = ++rankingSeqRef.current;
     if (!jobId) {
       setRankingList([]);
@@ -121,11 +127,13 @@ export default function RankingView({
     setLoading(true);
     setError(null);
     try {
-      const data = await applicationService.getJobRanking(jobId);
-      if (seq !== rankingSeqRef.current) return;
+      const data = IS_API
+        ? await applicationService.getJobRanking(jobId, { signal: controller.signal })
+        : await applicationService.getJobRanking(jobId);
+      if (seq !== rankingSeqRef.current || controller.signal.aborted) return;
       setRankingList(Array.isArray(data) ? data : []);
     } catch (err) {
-      if (seq !== rankingSeqRef.current) return;
+      if (seq !== rankingSeqRef.current || controller.signal.aborted) return;
       setError(formatAuthHttpError(err) || "Không thể tải bảng xếp hạng AI cho vị trí này.");
       setRankingList([]);
     } finally {
@@ -137,7 +145,11 @@ export default function RankingView({
     if (selectedJobId) {
       loadRanking(selectedJobId);
     }
-  }, [selectedJobId, loadRanking]);
+    return () => {
+      rankingAbortRef.current?.abort();
+      rankingSeqRef.current += 1;
+    };
+  }, [selectedJobId, refreshTrigger, loadRanking]);
 
   const currentJob = jobs.find((j) => String(j.id) === String(selectedJobId));
 
@@ -442,9 +454,9 @@ export default function RankingView({
                             <span className="badge bg-secondary bg-opacity-10 text-body" style={{ fontSize: "11px" }}>
                               {item.stage}
                             </span>
-                            {podiumProvenance.scoringLabel && <Badge bg={podiumProvenance.scoringBadgeVariant} text="dark" style={{ fontSize: "10px" }}>{podiumProvenance.scoringLabel}</Badge>}
+                            {podiumProvenance.scoringLabel && <Badge bg={podiumProvenance.scoringBadgeVariant} text="dark" className="text-wrap text-break text-start" style={{ fontSize: "10px" }}>{podiumProvenance.scoringLabel}</Badge>}
                             {podiumProvenance.sourceLabel && (
-                              <Badge bg={podiumProvenance.badgeVariant} text={podiumProvenance.badgeVariant === "secondary" ? undefined : "dark"} style={{ fontSize: "10px" }}>
+                              <Badge bg={podiumProvenance.badgeVariant} text={podiumProvenance.badgeVariant === "secondary" ? undefined : "dark"} className="text-wrap text-break text-start" style={{ fontSize: "10px" }}>
                                 {podiumProvenance.sourceLabel}
                               </Badge>
                             )}
@@ -515,9 +527,9 @@ export default function RankingView({
                           <h6 className="fw-bold mb-0 text-truncate">{item.candidateName}</h6>
                           <div className="d-flex flex-wrap gap-1 mt-1">
                             <span className="badge bg-secondary bg-opacity-25 text-body small">{item.stage}</span>
-                            {provenance.scoringLabel && <Badge bg={provenance.scoringBadgeVariant} text="dark" style={{ fontSize: "10px" }}>{provenance.scoringLabel}</Badge>}
+                            {provenance.scoringLabel && <Badge bg={provenance.scoringBadgeVariant} text="dark" className="text-wrap text-break text-start" style={{ fontSize: "10px" }}>{provenance.scoringLabel}</Badge>}
                             {provenance.sourceLabel && (
-                              <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} style={{ fontSize: "10px" }}>
+                              <Badge bg={provenance.badgeVariant} text={provenance.badgeVariant === "secondary" ? undefined : "dark"} className="text-wrap text-break text-start" style={{ fontSize: "10px" }}>
                                 {provenance.sourceLabel}
                               </Badge>
                             )}

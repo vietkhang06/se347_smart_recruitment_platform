@@ -135,7 +135,7 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
     }
 
     if (phone.trim()) {
-      const cleanPhone = phone.replace(/[\s\-\.\(\)]/g, "");
+      const cleanPhone = phone.replace(/[\s\-.()]/g, "");
       if (!/^\d{8,12}$/.test(cleanPhone)) {
         newErrors.phone = "Số điện thoại phải từ 8 đến 12 số";
       }
