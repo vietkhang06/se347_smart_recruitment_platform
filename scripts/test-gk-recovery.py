@@ -3,12 +3,13 @@ import argparse
 import hashlib
 from http.client import HTTPException
 import json
+import secrets
 from pathlib import Path
 import shutil
 import tempfile
 import time
 from urllib.request import Request, urlopen
-from phase7_ops import Ops, sha
+from phase7_ops import Ops, ROOT, sha, read_env
 
 
 def main():
@@ -23,7 +24,7 @@ def main():
     args=parser.parse_args()
     if not args.project_name.startswith('matchajob-gk-test-'):parser.error('Only a dedicated matchajob-gk-test-* source may be mutated')
     work=Path(args.work_directory).resolve();work.mkdir(exist_ok=args.resume_after_restore,parents=True)
-    env=dict(line.split('=',1) for line in Path(args.env_file).read_text(encoding='utf-8-sig').splitlines() if '=' in line and not line.startswith('#'))
+    env=read_env(args.env_file)
     source=Ops(args.project_name,args.env_file);source.require_database()
     state=json.loads(Path(args.state).read_text());results=[]
     if args.resume_after_restore:
@@ -89,6 +90,19 @@ def main():
         with urlopen(Request(target.base_url()+path,headers={'Authorization':'Bearer '+token}),timeout=30) as response:
             digest=hashlib.sha256(response.read()).hexdigest()
             check('Restored '+kind+' HTTP bytes/hash',response.code==200 and digest==expected,sha256=digest)
+    # Downloads alone cannot detect a restored volume that appuser cannot write.
+    cv_route='/v1/candidates/'+state['candidate_id']+'/cv'
+    for kind,route,name,mime,content in [
+        ('media','/v1/media?purpose=avatar','restore-write.png','image/png',(ROOT/'backend/src/test/resources/media/gk.png').read_bytes()),
+        ('CV',cv_route+'?sync=true','restore-write.pdf','application/pdf',(ROOT/'ai-worker/tests/fixtures/cv_en_backend.pdf').read_bytes()+b'\n% recovery-write-'+secrets.token_hex(8).encode()+b'\n')]:
+        boundary='GK'+secrets.token_hex(12)
+        body=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {mime}\r\n\r\n').encode()+content+f'\r\n--{boundary}--\r\n'.encode()
+        with urlopen(Request(target.base_url()+route,body,{'Authorization':'Bearer '+token,'Content-Type':'multipart/form-data; boundary='+boundary}),timeout=120) as response:
+            uploaded=json.loads(response.read())
+            check('Restored '+kind+' volume writable through upload',response.code==(201 if kind=='media' else 202))
+        path=uploaded['url'].removeprefix('/api') if kind=='media' else cv_route+'/'+uploaded['cv_version_id']+'/download'
+        with urlopen(Request(target.base_url()+path,headers={'Authorization':'Bearer '+token}),timeout=30) as response:
+            check('Restored new '+kind+' upload readback/hash',response.code==200 and hashlib.sha256(response.read()).digest()==hashlib.sha256(content).digest())
     bad=Path(tempfile.mkdtemp(prefix='tampered-',dir=work));shutil.copytree(backup,bad,dirs_exist_ok=True)
     with (bad/'media.tar.gz').open('ab') as stream:stream.write(b'TAMPER')
     invalid_target=Ops(restore_project+'-corrupt',restore_env)

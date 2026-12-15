@@ -97,4 +97,11 @@ class MediaStorageIT {
         assertThatThrownBy(()->service.upload(owner,"avatar",new MockMultipartFile("file","wide.png","image/png",bytes.toByteArray())))
                 .isInstanceOf(MediaException.class).hasMessage("Image dimensions exceed the media limit");
     }
+    @Test void defaultPixelBudgetRejectsCompressedImagesAboveFourMegapixels() throws Exception {
+        UUID owner=user("candidate");
+        var bytes=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2001,2000,java.awt.image.BufferedImage.TYPE_BYTE_BINARY),"png",bytes);
+        assertThatThrownBy(()->service.upload(owner,"avatar",new MockMultipartFile("file","compressed.png","image/png",bytes.toByteArray())))
+                .isInstanceOf(MediaException.class).hasMessage("Image dimensions exceed the media limit");
+    }
 }

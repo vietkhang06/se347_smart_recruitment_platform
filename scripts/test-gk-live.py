@@ -5,7 +5,7 @@ import hashlib,json,secrets,time,threading
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request,urlopen
-from phase7_ops import Ops,ROOT
+from phase7_ops import Ops,ROOT,read_env
 
 
 def pdf_with_padding(padding=0):
@@ -51,7 +51,7 @@ def main():
             return (json.loads(body) if 'json' in response.headers.get('Content-Type','') else body),response_headers
     call('GK readiness real DB/vector/worker','GET','/actuator/health/readiness')
     call('GK root health including configured SMTP','GET','/actuator/health')
-    env=dict(line.split('=',1) for line in Path(args.env_file).read_text().splitlines() if '=' in line and not line.startswith('#'))
+    env=read_env(args.env_file)
     password=env['GK_SEED_PASSWORD'];tokens={}
     for role in ('candidate','othercandidate','employer'):
         result,_=call('Seed '+role+' login','POST','/v1/auth/login',payload={'email':f'gk-demo-{role}@example.test','password':password})

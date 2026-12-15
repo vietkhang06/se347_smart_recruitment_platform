@@ -49,7 +49,7 @@ Log chi tiết, prompt làm việc, tracking cá nhân và dữ liệu đo từn
 
 ## Final hardening PR #67 (12/12/2026)
 
-Baseline reviewed: `759f00f3ab232ccbc973c7de74d7a8ea7f2dd325`. Candidate is the six-file hardening change based on that SHA; obtain its exact commit from the local candidate branch / PR checks after publication. CI of the baseline does **not** certify this candidate. Candidate CI: **NOT_RUN until pushed**.
+Historical hardening baseline: `759f00f3ab232ccbc973c7de74d7a8ea7f2dd325`; six-file candidate `4f039837283013f962078fc8a7531ebf26c702b7` subsequently passed both [PR CI](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48942287823) and [push CI](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48942283738). These runs certify that historical candidate, not the RC remediation below.
 
 | Finding | Resolution | Actual evidence / limit |
 |---|---|---|
@@ -67,7 +67,7 @@ Tier 1 (each PR): existing BE/FE/AI suites, Compose validation and lightweight o
 
 This round proves synthetic V12/V13 storage recovery before application boot. Restored-stack HTTP login/download, full-stack build/HMR/readiness/seed/fault/stability rerun and the 12 binding/FE acceptance cases are **NOT_RUN** in this round unless separately recorded. Historical runtime figures above remain historical. No production-readiness, independent reviewer acceptance, real legacy-DB acceptance or durable-outbox claim is made. No Auth/Profile/Company/FE source or existing migration is changed.
 
-### Candidate local regression results
+### Candidate local regression results (12/12/2026, before RC remediation)
 
 | Suite | Passed | Failed | Skipped | Status |
 |---|---:|---:|---:|---|
@@ -84,3 +84,44 @@ This round proves synthetic V12/V13 storage recovery before application boot. Re
 | Cross-owner binding / FE URL E2E | - | - | - | NOT_RUN; owner implementation OUT_OF_SCOPE |
 
 Environment corrections, without source changes: default FE lint initially found no files because the isolated export is under an ignored parent directory; rerun `npm run lint -- --no-ignore src vite.config.js` passed. Host AI pytest initially failed collection because FastAPI was absent. First container mount of only ai-worker omitted sibling contract fixtures (11 fixture-path failures); mounting the complete candidate repository read-only and running `python -m pytest -q -p no:cacheprovider tests` from ai-worker passed all 98. Container had no network, used installed dependencies and candidate source/fixtures, not its bundled app source. No mock replaced the live SMTP/PostgreSQL or synthetic restore proof. FE build retains the existing >500 kB chunk warning.
+
+## RC remediation — 15/12/2026
+
+Baseline: `4f039837283013f962078fc8a7531ebf26c702b7`, review của Zikenic ngày 14/12. Kết quả dưới đây thuộc bản sửa local trên baseline này, chưa commit/push; CI xanh của baseline không chứng nhận bản sửa. Không tự resolve review, approve hoặc merge.
+
+| Review | Bản sửa / bằng chứng |
+|---|---|
+| Must Fix 1: migration tương lai | Pin target 13; probe V14 giả trong build output local, xóa sau kiểm thử để không xung đột migration tương lai của owner. RED khi lên 14, GREEN sau pin; không thêm/sửa migration thật. |
+| Must Fix 2: transaction mail | `sendAfterCommit` bắt buộc actual transaction, fallback=false; listener tự bắt lỗi delivery và log loại lỗi. Unit guard + IT commit DB dù delivery lỗi; rollback không gửi. |
+| Must Fix 3: media validation | Filename cần phần tên/extension; soft-delete trả 403; IOException/RuntimeException decoder trả 400, giữ MediaException đã có. Unit fault injection decoder và integration bytes thật. |
+| Should Fix 4–5: heap/query | Default 4 MP thay 16 MP, test PNG nén vượt giới hạn; content controller dùng lại metadata đã query, không query lần hai. |
+| Should Fix 6–7: smoke/mail config | Shell đọc serving mode có fallback dev, exit 0; validate SMTP_FROM và host khi bật mail; chỉ retry lỗi connection/socket, không retry auth/parse/recipient failure. |
+| Should Fix 8–9: recovery/tests | Probe POST media/CV mới sau restore, download/readback SHA256; chuyển test mail không cần Mailpit sang unit chạy mặc định, thêm origin/config/retry guards. |
+| Nits | V7 nhận --project-name; read_env dùng chung cho seed/live/recovery/stability, bỏ quote và reject assignment lỗi; chỉ register chấp nhận 409, GET/create không nuốt 404/409. Media ProblemDetail có type/timestamp/code. Ignore cá nhân chuyển sang git info/exclude local. |
+
+Kiểm chứng riêng bằng synthetic transaction trên Spring 6.1.13: `@TransactionalEventListener(AFTER_COMMIT)` dispatch qua afterCompletion; RuntimeException của listener gốc được log và không thoát khỏi commit. Nhận định review về invokeAfterCommit không áp dụng trực tiếp cho listener này ở phiên bản đang dùng. Adapter vẫn bắt lỗi tường minh để hợp đồng không phụ thuộc chi tiết Spring. Probe này không dùng DB; IT thật riêng xác nhận account đã commit còn nguyên khi delivery lỗi. Mail vẫn đồng bộ và không có outbox; giới hạn trong contract không thay đổi thành cam kết async/durable delivery.
+
+| Kiểm thử thực tế | Passed | Fail/error/skip cuối | Kết quả |
+|---|---:|---:|---|
+| Maven verify, PostgreSQL + Mailpit riêng | 501 unit + 235 integration | 0/0/0 | PASS |
+| Trong integration: SMTP live / media / migration | 3 / 8 / 1 | 0/0/0 | PASS |
+| FE Vitest / lint / build trong container | 258 test, 33 file / lint / build | 0 | PASS |
+| AI deterministic, candidate mount read-only, network disabled | 98 | 0 | PASS, 2 warning dependency |
+| Python 3.11 lightweight ops | 18 | 0 | PASS |
+| Compose demo/dev config | 2 lệnh | 0 | PASS |
+| Smoke demo static / dev trên container thật | 2 lượt | 0 | PASS trên PowerShell 5.1; serving mode unset trả dev/exit 0 |
+| Seed hai lần / live HTTP | 2 lần / 59 ca | 0 | PASS |
+| Seed với password trong dấu nháy ở env private | 1 lượt | 0 | PASS |
+| Recovery vào project mới, gồm upload/readback media và CV | 27 | 0 | PASS |
+| V7 reconciliation trên DB copy, project truyền tường minh | 6 | 0 | PASS |
+
+Lệnh tái lập: `mvn -B verify` với SPRING_TEST_DATASOURCE_* và GK_SMTP_LIVE=true/GK_SMTP_PORT/GK_MAILPIT_HTTP trỏ fixture riêng; FE `npm ci`, `npm run lint`, `npm test -- --maxWorkers=2`, `npm run build`; AI `AI_PROVIDER=deterministic python -m pytest -q tests`; `python scripts/test-phase7-ops.py`; seed/live/recovery theo các CLI ở đầu tài liệu, dùng output/state/env private và project mới. V7: `python scripts/test-gk-v7-copy.py --project-name <qa-project> --env-file <private-env> --dump <synthetic-dump> --output <private-result>`.
+
+Lượt RED được giữ local: guard transaction, media validation, config/retry/listener mail, V14 tương lai và seed 404/409. Lượt verify đầu phát hiện assertion test UTF-8 bị ghi sai encoding khi chuyển test offline; khôi phục nguyên văn baseline rồi verify lại đạt. Probe recovery đầu dùng nhầm id thay vì cv_version_id; đã sửa theo CvUploadResponse, chạy lại toàn bộ trên project restore mới đạt 27/27, không bỏ qua gate resume. Không coi các lượt lỗi đó là PASS.
+
+Runtime dùng Maven artifact mới trên runtime base image hiện có; đã đối chiếu BOOT-INF/classes/resources trong container với artifact verify cuối, khớp hoàn toàn. FE build cho đúng backend port từng project; AI dùng dependencies image có sẵn và source candidate mount read-only. Không thay mock cho bằng chứng SMTP/DB/HTTP/recovery thật. Raw log, dump, env, image probe và prompt không đưa vào PR. Binding Profile/Company/FE liên owner, RC hợp nhất main mới, PowerShell 7.4 native preference và soak stability 600 giây chưa chạy trong vòng này; không tuyên bố production readiness hay nghiệm thu liên owner.
+
+
+### QA recheck tr??c push ? 15/12/2026
+
+?? t?o v? ?p d?ng prompt QA ri?ng, gi? local ngo?i Git. Gate y?u c?u ch?y l?i ops/Compose, full Maven verify v?i PostgreSQL v? Mailpit ri?ng, FE lint/test/build, AI deterministic, boot/smoke, seed hai l?n, live HTTP v? recovery v?o project m?i g?m upload/write/readback ?nh v? CV. Tr??c publish ??i chi?u source tree ?? test, checksum migration, secret/scope/diff-check v? gi? nguy?n workspace c?a owner kh?c. Ch? sau gate local m?i commit/push; k?t lu?n CI ph?i l?y t? SHA m?i, kh?ng d?ng run c?a 4f039837. Comment QA tr?n PR ghi SHA/run links/k?t qu? cu?i v? nh?ng ph?n NOT_RUN; kh?ng t? approve ho?c merge.

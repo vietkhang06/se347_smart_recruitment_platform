@@ -40,7 +40,7 @@ if (-not $failed) {
         $mode = docker @compose exec -T frontend printenv VITE_DATA_SOURCE
         $apiBase = docker @compose exec -T frontend printenv VITE_API_BASE_URL
         if ($mode -ne 'api' -or -not $apiBase) { throw 'frontend API configuration invalid' }
-        $servingMode = docker @compose exec -T frontend printenv FRONTEND_SERVING_MODE
+        $servingMode = docker @compose exec -T frontend sh -c 'printf %s "${FRONTEND_SERVING_MODE:-dev}"'
         if ($servingMode -eq 'static') {
             $builtConfig = Invoke-RestMethod -Uri "http://127.0.0.1:$frontPort/build-config.json" -TimeoutSec 15
             if ($builtConfig.data_source -ne $mode -or $builtConfig.api_base_url -ne $apiBase) {

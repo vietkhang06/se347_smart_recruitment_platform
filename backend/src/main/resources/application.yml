@@ -32,7 +32,7 @@ matchajob:
   media:
     directory: ${MATCHAJOB_MEDIA_DIR:target/uploads/media}
     max-file-size: ${MATCHAJOB_MEDIA_MAX_FILE_SIZE:5MB}
-    max-pixels: ${MATCHAJOB_MEDIA_MAX_PIXELS:16000000}
+    max-pixels: ${MATCHAJOB_MEDIA_MAX_PIXELS:4000000}
   mail:
     enabled: ${MATCHAJOB_MAIL_ENABLED:false}
     from: ${SMTP_FROM:no-reply@matchajob.test}

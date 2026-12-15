@@ -36,7 +36,7 @@ public class MediaService {
     public MediaService(JdbcTemplate jdbc, TransactionTemplate transactions,
             @Value("${matchajob.media.directory:target/uploads/media}") String directory,
             @Value("${matchajob.media.max-file-size:5MB}") DataSize maxSize,
-            @Value("${matchajob.media.max-pixels:16000000}") long maxPixels) throws IOException {
+            @Value("${matchajob.media.max-pixels:4000000}") long maxPixels) throws IOException {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.directory = Files.createDirectories(Path.of(directory).toAbsolutePath().normalize()).toRealPath();
@@ -47,13 +47,17 @@ public class MediaService {
 
     public MediaObject upload(UUID owner, String purpose, MultipartFile file) throws IOException {
         if (!List.of("avatar", "company_logo", "company_cover").contains(purpose)) bad("Invalid media purpose");
-        String role = jdbc.queryForObject("SELECT role FROM users WHERE id=? AND deleted_at IS NULL", String.class, owner);
+        var roles = jdbc.queryForList("SELECT role FROM users WHERE id=? AND deleted_at IS NULL", String.class, owner);
+        if (roles.isEmpty()) throw new MediaException(HttpStatus.FORBIDDEN, "Account is unavailable");
+        String role = roles.get(0);
         if (!"avatar".equals(purpose) && !"employer".equals(role))
             throw new MediaException(HttpStatus.FORBIDDEN, "Company media requires an employer");
         String name = file.getOriginalFilename();
         if (name == null || name.length() > 255 || name.contains("/") || name.contains("\\") || name.contains("..") || name.chars().anyMatch(Character::isISOControl))
             bad("Invalid media filename");
-        String extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        int dot = name.lastIndexOf('.');
+        if (dot <= 0 || dot == name.length() - 1) bad("Invalid media filename");
+        String extension = name.substring(dot + 1).toLowerCase(Locale.ROOT);
         String mime = Map.of("jpg", "image/jpeg", "jpeg", "image/jpeg", "png", "image/png", "webp", "image/webp").get(extension);
         if (mime == null || !mime.equalsIgnoreCase(file.getContentType())) bad("Only matching JPG, PNG or WebP content is accepted");
         if (file.getSize() > maxBytes) throw new MediaException(HttpStatus.PAYLOAD_TOO_LARGE, "Image exceeds media size limit");
@@ -78,7 +82,8 @@ public class MediaService {
                     bad("Image dimensions exceed the media limit");
                 if (reader.read(0) == null) bad("Image cannot be decoded");
             } finally { reader.dispose(); }
-        } catch (IOException e) { throw new MediaException(HttpStatus.BAD_REQUEST, "Invalid or truncated image"); }
+        } catch (MediaException e) { throw e; }
+        catch (IOException | RuntimeException e) { throw new MediaException(HttpStatus.BAD_REQUEST, "Invalid or truncated image"); }
         UUID id = UUID.randomUUID();
         String key = owner + "/" + id + "." + extension;
         Path destination = resolve(key);
@@ -109,7 +114,10 @@ public class MediaService {
     }
 
     public Resource content(UUID id) throws IOException {
-        MediaObject object = find(id, false);
+        return content(find(id, false));
+    }
+
+    Resource content(MediaObject object) throws IOException {
         Path file = resolve(object.objectKey());
         if (!Files.isRegularFile(file)) throw new MediaException(HttpStatus.NOT_FOUND, "Media content is unavailable");
         return new FileSystemResource(file);
@@ -129,6 +137,7 @@ public class MediaService {
             MediaObject object = find(id, true);
             requireOwner(object, owner);
             String url = object.url();
+            // shortcut: suffix lookup supports existing absolute URLs; index media IDs when bindings are modelled explicitly.
             Integer references = jdbc.queryForObject("SELECT (SELECT count(*) FROM users WHERE avatar_url LIKE ?) + (SELECT count(*) FROM companies WHERE logo_url LIKE ? OR cover_image_url LIKE ?)", Integer.class, "%"+url, "%"+url, "%"+url);
             if (references != null && references > 0) throw new MediaException(HttpStatus.CONFLICT, "Media is still referenced; clear the profile/company binding first");
             // Keep bytes until offline garbage collection, so a failed bind/replace never destroys the previous image.

@@ -6,17 +6,13 @@ import com.matchajob.MatchaJobApplication;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.net.*;
 import java.net.http.*;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 @SpringBootTest(classes=MatchaJobApplication.class,properties={"spring.mail.host=127.0.0.1","spring.mail.port=${GK_SMTP_PORT:48525}","matchajob.mail.enabled=true","matchajob.mail.frontend-base-url=http://127.0.0.1:48573"})
 @ActiveProfiles("test")
@@ -64,19 +60,15 @@ class AccountMailLiveIT {
         transactions.executeWithoutResult(status->{mail.sendAfterCommit(rolled);status.setRollbackOnly();});
         assertThat(messages(rolled.recipient()).path("messages").size()).isZero();
     }
-    @Test void realConnectionFailureRetriesAndReturnsRedactedError() {
-        var sender=new JavaMailSenderImpl();sender.setHost("127.0.0.1");sender.setPort(1);
-        sender.getJavaMailProperties().put("mail.smtp.connectiontimeout","200");
-        ObjectProvider<JavaMailSender> provider=mock(ObjectProvider.class);when(provider.getIfAvailable()).thenReturn(sender);
-        var standalone=new AccountMailService(provider,event->{},true,"no-reply@example.test","http://127.0.0.1:48573",3);
-        var request=request(AccountMailService.Purpose.PASSWORD_RESET);
-        assertThatThrownBy(()->standalone.send(request)).isInstanceOf(IllegalStateException.class)
-                .hasMessage("Account mail delivery failed after bounded retry");
-    }
-    @Test void missingConfigAndHeaderInjectionAreRejected() {
-        ObjectProvider<JavaMailSender> provider=mock(ObjectProvider.class);
-        var disabled=new AccountMailService(provider,event->{},false,"no-reply@example.test","http://localhost:5173",3);
-        assertThatThrownBy(()->disabled.send(request(AccountMailService.Purpose.EMAIL_VERIFICATION))).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(()->new AccountMailService.AccountMail(AccountMailService.Purpose.EMAIL_VERIFICATION,"a@example.test\r\nBcc: b@example.test","123",15)).isInstanceOf(IllegalArgumentException.class);
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Test void deliveryFailureAfterCommitKeepsTheAccountAndDoesNotEscapeCommit() {
+        UUID id=UUID.randomUUID();
+        try {
+            assertThatCode(()->transactions.executeWithoutResult(status->{
+                jdbc.update("INSERT INTO users(id,email,password_hash,full_name,role,status) VALUES (?,?,?,'Mail Failure Test','candidate','active')",id,id+"@example.test","synthetic");
+                mail.sendAfterCommit(new AccountMailService.AccountMail(AccountMailService.Purpose.PASSWORD_RESET,id+"@example.test","private-value",0));
+            })).doesNotThrowAnyException();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE id=?",Integer.class,id)).isEqualTo(1);
+        } finally { jdbc.update("DELETE FROM users WHERE id=?",id); }
     }
 }

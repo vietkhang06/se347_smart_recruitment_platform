@@ -14,6 +14,23 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def read_env(path):
+    values = {}
+    for line in Path(path).read_text(encoding='utf-8-sig').splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        key, separator, value = line.partition('=')
+        if not separator or not key.strip():
+            raise ValueError('Invalid environment assignment')
+        value = value.strip()
+        if value.startswith(('"', "'")):
+            if len(value) < 2 or value[-1] != value[0]:
+                raise ValueError('Unclosed environment quote')
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values
+
+
 def sha(path):
     with Path(path).open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
@@ -236,12 +253,12 @@ class Ops:
     def seed(self):
         self.require_database()
         base = self.base_url()
-        env_values=dict(line.split('=',1) for line in Path(self.env_file).read_text(encoding='utf-8-sig').splitlines() if '=' in line and not line.lstrip().startswith('#'))
+        env_values=read_env(self.env_file)
         password = os.environ.get('GK_SEED_PASSWORD') or env_values.get('GK_SEED_PASSWORD')
         if not password or len(password)<12 or len(password.encode())>72 or password.startswith('replace_') or not all(re.search(p,password) for p in ('[A-Z]','[a-z]','[0-9]','[^A-Za-z0-9]')):
             raise ValueError('Set a strong private GK_SEED_PASSWORD and reuse it for idempotent seed')
         tokens = {}
-        def call(method,path,payload=None,token=None,file=None):
+        def call(method,path,payload=None,token=None,file=None,allowed_status=()):
             body = json.dumps(payload).encode() if payload is not None else None
             headers = {'Content-Type':'application/json'} if payload is not None else {}
             if token: headers['Authorization']='Bearer '+token
@@ -252,12 +269,12 @@ class Ops:
             try:
                 response=urlopen(Request(base+path,body,headers,method=method),timeout=120)
             except HTTPError as error:
-                if error.code in (404,409): return {'_status':error.code}
+                if error.code in allowed_status: return {'_status':error.code}
                 raise RuntimeError(f'Seed HTTP request failed: {method} {path}, status {error.code}') from None
             with response: return json.loads(response.read())
         for role in ('candidate','othercandidate','employer'):
             email=f'gk-demo-{role}@example.test'
-            call('POST','/v1/auth/register',{'email':email,'password':password,'fullName':'GK Demo '+role,'role':'candidate' if role=='othercandidate' else role})
+            call('POST','/v1/auth/register',{'email':email,'password':password,'fullName':'GK Demo '+role,'role':'candidate' if role=='othercandidate' else role},allowed_status=(409,))
             tokens[role]=call('POST','/v1/auth/login',{'email':email,'password':password})['access_token']
         companies=call('GET','/v1/companies',token=tokens['employer'])
         company=next((item for item in companies if item['name']=='GK Acceptance Demo'),None)

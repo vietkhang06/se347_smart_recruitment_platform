@@ -6,7 +6,8 @@ from phase7_ops import Ops,ROOT
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--env-file',required=True);parser.add_argument('--dump',required=True);parser.add_argument('--output',required=True)
-    args=parser.parse_args();ops=Ops('matchajob-gk-test-20261208',args.env_file);ops.require_database()
+    parser.add_argument('--project-name',required=True)
+    args=parser.parse_args();ops=Ops(args.project_name,args.env_file);ops.require_database()
     database='matchajob_gk_v7_copy';results=[]
     def sql(query,apply=False):
         return ops.cc('exec','-T','database','sh','-c','psql -X -At -v ON_ERROR_STOP=1 -v apply='+str(apply).lower()+' -U "$POSTGRES_USER" -d '+database,data=query.encode()).decode().strip()

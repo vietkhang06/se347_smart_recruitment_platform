@@ -6,7 +6,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
@@ -39,13 +41,28 @@ public class AccountMailService {
             throw new IllegalArgumentException("Mail frontend base URL must be a trusted HTTP(S) URL");
         this.origin=origin.replaceAll("/+$", "");
         this.maxAttempts=Math.max(1,Math.min(3,maxAttempts));
+        try {
+            if (from==null || from.contains("\r") || from.contains("\n")) throw new MessagingException();
+            new InternetAddress(from,true).validate();
+        } catch (MessagingException e) { throw new IllegalArgumentException("Invalid account mail sender"); }
+        if (enabled) configuredSender();
     }
 
     /** Business owner publishes this event inside the token/account transaction. */
-    public void sendAfterCommit(AccountMail request) { events.publishEvent(request); }
+    public void sendAfterCommit(AccountMail request) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Account mail requires an active transaction");
+        events.publishEvent(request);
+    }
 
-    @TransactionalEventListener(phase=TransactionPhase.AFTER_COMMIT, fallbackExecution=true)
-    public void onCommitted(AccountMail request) { deliver(request); }
+    @TransactionalEventListener(phase=TransactionPhase.AFTER_COMMIT, fallbackExecution=false)
+    public void onCommitted(AccountMail request) {
+        try { deliver(request); }
+        catch (RuntimeException e) {
+            // The account is already committed; delivery failure must not turn its response into HTTP 500.
+            log.warn("Account mail delivery failed after commit: errorType={}",e.getClass().getSimpleName());
+        }
+    }
 
     /** Explicit delivery for callers already outside a business transaction. */
     public Receipt send(AccountMail request) {
@@ -55,8 +72,7 @@ public class AccountMailService {
     }
 
     private Receipt deliver(AccountMail request) {
-        JavaMailSender sender=senders.getIfAvailable();
-        if (!enabled || sender==null) throw new IllegalStateException("Account mail is not configured");
+        JavaMailSender sender=configuredSender();
         try {
             new InternetAddress(request.recipient(),true).validate();
             if (request.value()==null || request.value().isBlank() || request.ttlMinutes()<1 || request.ttlMinutes()>1440)
@@ -79,6 +95,7 @@ public class AccountMailService {
                     return new Receipt(message.getMessageID(),attempt,"SMTP_ACCEPTED");
                 } catch(MailException e) {
                     log.warn("Account mail SMTP attempt failed: attempt={}, errorType={}",attempt,e.getClass().getSimpleName());
+                    if (!retryable(e)) throw new IllegalStateException("Account mail delivery failed permanently");
                     if(attempt==maxAttempts) throw new IllegalStateException("Account mail delivery failed after bounded retry");
                     try { Thread.sleep(100L*attempt); }
                     catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IllegalStateException("Account mail delivery interrupted"); }
@@ -86,6 +103,28 @@ public class AccountMailService {
             }
         } catch(MessagingException e) { throw new IllegalArgumentException("Invalid account mail address/configuration"); }
         throw new IllegalStateException("Account mail delivery failed");
+    }
+
+    private JavaMailSender configuredSender() {
+        JavaMailSender sender=senders.getIfAvailable();
+        if (!enabled || sender==null || sender instanceof JavaMailSenderImpl smtp && (smtp.getHost()==null || smtp.getHost().isBlank()))
+            throw new IllegalStateException("Account mail is not configured");
+        return sender;
+    }
+
+    private boolean retryable(MailException error) {
+        if (!(error instanceof MailSendException send)) return false;
+        if (!send.getFailedMessages().isEmpty())
+            return send.getFailedMessages().values().stream().allMatch(this::connectionFailure);
+        return connectionFailure(error);
+    }
+
+    private boolean connectionFailure(Throwable error) {
+        for (Throwable cause=error;cause!=null;cause=cause.getCause()) {
+            if (cause instanceof jakarta.mail.SendFailedException || cause instanceof jakarta.mail.AuthenticationFailedException) return false;
+            if (cause instanceof java.net.SocketException || cause instanceof java.net.SocketTimeoutException) return true;
+        }
+        return false;
     }
     public enum Purpose { EMAIL_VERIFICATION, PASSWORD_RESET }
     public record AccountMail(Purpose purpose,String recipient,String value,int ttlMinutes) {

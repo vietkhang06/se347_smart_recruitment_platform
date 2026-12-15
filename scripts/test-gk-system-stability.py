@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib,json,re,time
 from pathlib import Path
 from urllib.request import Request,urlopen
-from phase7_ops import Ops
+from phase7_ops import Ops,read_env
 
 
 def main():
@@ -20,7 +20,7 @@ def main():
         parser.error('Use isolated matchajob-gk-test-* project, >=600 seconds and 1..5 restart cycles')
     ops=Ops(args.project_name,args.env_file);ops.require_database()
     state=json.loads(Path(args.state).read_text(encoding='utf-8'))
-    env=dict(l.split('=',1) for l in Path(args.env_file).read_text(encoding='utf-8-sig').splitlines() if '=' in l and not l.startswith('#'))
+    env=read_env(args.env_file)
     front_port=ops.cc('exec','-T','frontend','printenv','PORT').decode().strip()
     front='http://127.0.0.1:'+ops.cc('port','frontend',front_port).decode().strip().rsplit(':',1)[-1]
     base=ops.base_url()

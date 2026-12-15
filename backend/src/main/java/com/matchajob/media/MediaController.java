@@ -33,7 +33,7 @@ public class MediaController {
                 .contentLength(object.sizeBytes()).cacheControl(CacheControl.noStore())
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'; sandbox")
-                .body(service.content(id));
+                .body(service.content(object));
     }
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('CANDIDATE','EMPLOYER')")
@@ -43,6 +43,10 @@ public class MediaController {
     }
     @ExceptionHandler(MediaException.class)
     public ResponseEntity<ProblemDetail> error(MediaException e) {
-        return ResponseEntity.status(e.status()).body(ProblemDetail.forStatusAndDetail(e.status(),e.getMessage()));
+        var problem = ProblemDetail.forStatusAndDetail(e.status(),e.getMessage());
+        problem.setType(java.net.URI.create("https://matchajob.com/errors/media-error"));
+        problem.setProperty("timestamp", java.time.Instant.now().toString());
+        problem.setProperty("code", "MEDIA_"+e.status().name());
+        return ResponseEntity.status(e.status()).body(problem);
     }
 }

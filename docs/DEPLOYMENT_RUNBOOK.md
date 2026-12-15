@@ -133,6 +133,8 @@ Restore chỉ nhận project mới chưa có container/volume, kiểm checksum v
 
 Manifest format2 bắt buộc có đúng ba checksum postgres.dump, cv.tar.gz và media.tar.gz. Thiếu/thừa hoặc khác hash bị từ chối trước khi tạo tài nguyên đích.
 
+Sau restore phải kiểm **quyền ghi** bằng account QA: POST media avatar và CV mới, sau đó GET/download và so SHA256 của cả hai. `scripts/test-gk-recovery.py` thực hiện các bước này sau kiểm equality trước boot và login/download ảnh/CV cũ. GET thành công chưa chứng minh appuser ghi được volume. Archive giữ UID/GID/mode nguồn; tool không tự chown hay sửa quyền nguồn. Nếu upload lỗi quyền, dừng nghiệm thu, giữ backup/volume để điều tra UID/GID của image và archive; chỉ sửa ownership offline trên project restore được phép, sau đó chạy lại upload/readback. Không chạy chown/GC đồng thời writer hoặc trên DB/volume thật chưa được phép.
+
 Env restore cần COMPOSE_FILE=compose.demo.yaml và bộ host ports/API URL/CORS riêng. Frontend restore phải được build cho VITE_API_BASE_URL của project restore; dùng lại bundle trỏ port nguồn sẽ bị smoke từ chối. Khi diễn tập bằng test-gk-recovery.py, truyền --project-name cho QA nguồn và --build-restored-stack để chuẩn bị các image đúng project/URL.
 
 Fingerprint schema giữ columns/defaults, FK/CHECK và indexes. Chỉ chuẩn hóa phép ép kiểu tương đương của mảng literal varchar sang text mà PostgreSQL viết lại sau pg_restore, kể cả partial-index predicate; không bỏ điều kiện, giá trị hay tên/index/constraint khỏi đối chiếu.

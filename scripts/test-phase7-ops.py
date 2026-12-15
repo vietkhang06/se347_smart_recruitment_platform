@@ -7,9 +7,34 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch,Mock
-from phase7_ops import Ops,inspect_archive,verify_references,canonical_schema_definition
+from urllib.error import HTTPError
+from phase7_ops import Ops,inspect_archive,verify_references,canonical_schema_definition,read_env
 
 class OpsTests(unittest.TestCase):
+    def test_env_reader_preserves_quoted_values_and_rejects_malformed_assignments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env=Path(directory)/'qa.env'
+            env.write_text("\ufeff# private fixture\n KEY = 'a=b # literal'\nEMPTY=\n",encoding='utf-8')
+            self.assertEqual(read_env(env),{'KEY':'a=b # literal','EMPTY':''})
+            for malformed in ('KEY="unclosed','missing-equals','=empty-key'):
+                env.write_text(malformed,encoding='utf-8')
+                with self.assertRaises(ValueError):read_env(env)
+    def test_seed_does_not_swallow_missing_company_list_or_company_conflict(self):
+        for failure in ('list','create'):
+            with tempfile.TemporaryDirectory() as directory:
+                env=Path(directory)/'qa.env';env.write_text('GK_SEED_PASSWORD="Test-Only-Password42!"\n')
+                ops=Ops.__new__(Ops);ops.env_file=str(env);ops.require_database=Mock();ops.base_url=Mock(return_value='http://127.0.0.1:1/api')
+                def call(request,timeout):
+                    path=request.full_url.removeprefix('http://127.0.0.1:1/api')
+                    if path.endswith('/register'):raise HTTPError(request.full_url,409,'fixture',{},None)
+                    if path.endswith('/login'):
+                        self.assertEqual(json.loads(request.data)['password'],'Test-Only-Password42!')
+                        return io.BytesIO(b'{"access_token":"synthetic"}')
+                    if path=='/v1/companies' and request.method=='GET' and failure=='create':return io.BytesIO(b'[]')
+                    raise HTTPError(request.full_url,404 if failure=='list' else 409,'fixture',{},None)
+                with patch.dict('os.environ',{'GK_SEED_PASSWORD':''}),patch('phase7_ops.urlopen',side_effect=call):
+                    with self.assertRaisesRegex(RuntimeError,'Seed HTTP request failed: '+('GET' if failure=='list' else 'POST')):
+                        ops.seed()
     def archive(self,name='cv.pdf',kind=tarfile.REGTYPE):
         directory=tempfile.TemporaryDirectory();self.addCleanup(directory.cleanup)
         path=Path(directory.name)/'test.tar.gz'

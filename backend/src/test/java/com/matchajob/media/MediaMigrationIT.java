@@ -28,7 +28,7 @@ class MediaMigrationIT {
                 }
                 for(String table:tables)before.put(table,tableRows(copyStatement,table));
                 String checksums=tableRows(copyStatement,"flyway_schema_history");
-                var upgraded=Flyway.configure().dataSource(copyUrl,user,password).load();
+                var upgraded=Flyway.configure().dataSource(copyUrl,user,password).target("13").load();
                 upgraded.migrate();upgraded.validate();
                 for(String table:tables)assertThat(tableRows(copyStatement,table)).as(table).isEqualTo(before.get(table));
                 try(var rows=copyStatement.executeQuery("SELECT coalesce(string_agg(to_jsonb(t)::text,E'\\n' ORDER BY to_jsonb(t)::text),'') FROM (SELECT * FROM flyway_schema_history WHERE version::integer<=12) t")) {
