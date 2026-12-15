@@ -364,3 +364,56 @@ it("đổi tài khoản không nhận kết quả thao tác của tài khoản c
 
   expect(oldSignal).toBeInstanceOf(AbortSignal);
 });
+
+it("P7-22: hai job thao tac song song, loi mot job khong rollback job con lai", async () => {
+  let finishOne;
+  let finishTwo;
+  state.save.mockImplementation((jobId) =>
+    new Promise((resolve, reject) => {
+      if (jobId === "job-1") finishOne = { resolve, reject };
+      if (jobId === "job-2") finishTwo = { resolve, reject };
+    })
+  );
+  // First response is initial list; after an ambiguous write failure,
+  // the reconciliation must reflect the committed second job.
+  state.ids.mockResolvedValueOnce({ jobIds: [], count: 0 })
+    .mockResolvedValueOnce({ jobIds: ["job-2"], count: 1 });
+
+  renderFavorites();
+  await ready();
+  fireEvent.click(screen.getByRole("button", { name: "Đổi trạng thái job-1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Đổi trạng thái job-2" }));
+  expect(ids()).toBe("job-1,job-2");
+  expect(state.save).toHaveBeenCalledTimes(2);
+
+  await act(async () => {
+    finishTwo.resolve({ jobId: "job-2", saved: true, totalSaved: 1 });
+  });
+  expect(ids()).toContain("job-2");
+
+  await act(async () => {
+    finishOne.reject(new Error("Request timeout"));
+  });
+  await waitFor(() => {
+    expect(state.ids).toHaveBeenCalledTimes(2);
+    expect(ids()).toBe("job-2");
+  });
+  expect(state.showToast).toHaveBeenCalledWith(
+    expect.stringContaining("Không cập nhật được"), "danger"
+  );
+});
+
+it("P7-22: API tra trang thai save sai thi rollback, khong thong bao thanh cong", async () => {
+  state.save.mockResolvedValueOnce({ jobId: "job-1", saved: false, totalSaved: 0 });
+  state.ids.mockResolvedValueOnce({ jobIds: [], count: 0 });
+
+  renderFavorites();
+  await ready();
+  fireEvent.click(screen.getByRole("button", { name: "Đổi trạng thái job-1" }));
+
+  await waitFor(() => {
+    expect(screen.getByTestId("pending-1").textContent).toBe("false");
+    expect(ids()).toBe("");
+  });
+  expect(state.showToast).not.toHaveBeenCalledWith("Đã lưu việc làm.");
+});
