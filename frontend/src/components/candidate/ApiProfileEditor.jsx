@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Container, Row, Col, Card, Form, Button, Alert } from "react-bootstrap";
 import { candidateProfileService } from "../../services/profileService";
 import ApiCvManager from "./ApiCvManager";
+import ApiAvatarUploader from "./ApiAvatarUploader";
 import ChangePasswordModal from "../common/ChangePasswordModal";
 const fields = [
   ["headline", "Chức danh mong muốn", 255], ["location", "Địa điểm", 255],
@@ -64,6 +65,9 @@ export default function ApiProfileEditor({ user }) {
       </fieldset></Form>
     </Card></Col>
     <Col lg={4}>
+      <Card className="matcha-card p-4 border-0 shadow-sm mb-4">
+        <ApiAvatarUploader user={user} />
+      </Card>
       <Card className="matcha-card p-4 border-0 shadow-sm mb-4"><h2 className="h5">CV hiện tại</h2>
         <ApiCvManager candidateId={profile.id} />
         {profile.ai_cv_score != null && <p className="mt-3">Điểm CV: {profile.ai_cv_score}/100</p>}

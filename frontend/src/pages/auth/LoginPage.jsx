@@ -16,6 +16,7 @@ import {
   getRoleHomePath,
   isReturnPathAllowedForRole
 } from "../../services/authPolicy";
+import { startCandidateGoogleOidc } from "../../services/candidateGoogleOidc";
 import {
   validateEmail as validateEmailValue,
   validateLoginPassword as validatePasswordValue
@@ -239,9 +240,22 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = async () => {
     if (busy) return;
     setFormError("");
+    setOauthNotice("");
+
+    // Candidate-only PKCE flow; shared Employer OAuth path stays unchanged.
+    if (new URLSearchParams(location.search).get("role") !== "employer" &&
+        import.meta.env.VITE_GOOGLE_CLIENT_ID) {
+      try {
+        const url = await startCandidateGoogleOidc();
+        window.location.assign(url);
+      } catch (error) {
+        setOauthNotice(error?.message || "Không thể mở đăng nhập Google.");
+      }
+      return;
+    }
 
     const configuredOAuthUrl = String(import.meta.env.VITE_GOOGLE_OAUTH_URL || "").trim();
     if (configuredOAuthUrl && /^https?:\/\//i.test(configuredOAuthUrl)) {

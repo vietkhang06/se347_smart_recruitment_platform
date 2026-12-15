@@ -8,6 +8,7 @@ import Button from "react-bootstrap/Button";
 import ThemeToggleSwitch from "./ThemeToggleSwitch";
 import { useAuth } from "../../context/AuthContext";
 import { useFavorites } from "../../context/FavoritesContext";
+import { resolveBackendAvatarUrl } from "../../services/candidateAvatarApi";
 import { BILLING_CHANGED_EVENT, billingService } from "../../services/billingService";
 
 export default function Header() {
@@ -17,6 +18,7 @@ export default function Header() {
   const location = useLocation();
   const currentPath = location.pathname;
   const currentHash = location.hash ? location.hash.replace("#", "") : "overview";
+  const avatarSrc = resolveBackendAvatarUrl(user?.avatarUrl);
 
   // State quản lý đóng/mở menu trên mobile/tablet
   const [navExpanded, setNavExpanded] = useState(false);
@@ -201,9 +203,9 @@ export default function Header() {
                 <span className="user-avatar-pill">
                   <span className="avatar-gradient-ring">
                     <span className="avatar-gradient-inner overflow-hidden">
-                      {user.avatarUrl && /^(https?:\/\/|data:image\/)/i.test(user.avatarUrl) ? (
+                      {avatarSrc ? (
                         <img
-                          src={user.avatarUrl}
+                          src={avatarSrc}
                           alt={user.name || "Avatar"}
                           style={{ width: "100%", height: "100%", objectFit: "cover" }}
                         />
@@ -243,9 +245,9 @@ export default function Header() {
                 </div>
                 <div className="avatar-gradient-ring flex-shrink-0">
                   <div className="avatar-gradient-inner overflow-hidden">
-                    {user.avatarUrl && /^(https?:\/\/|data:image\/)/i.test(user.avatarUrl) ? (
+                    {avatarSrc ? (
                       <img
-                        src={user.avatarUrl}
+                        src={avatarSrc}
                         alt={user.name || "Avatar"}
                         style={{ width: "100%", height: "100%", objectFit: "cover" }}
                       />
