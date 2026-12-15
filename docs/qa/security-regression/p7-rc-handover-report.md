@@ -1,15 +1,13 @@
 # MatchaJob – P7-11, P7-12, P7-13, P7-18 & RC Security Handover Report
 
-- **Ngày báo cáo:** 2026-12-12 (Cập nhật đối soát SHA, danh sách owner & Draft PR cho kiểm chéo RC)
+- **Ngày báo cáo:** 2026-12-15 (Cập nhật xử lý `[P1]` re-review PR #70: session concurrency, Google OAuth FE & rate-limit proxy trust)
 - **Người thực hiện:** Phúc Khang
 - **Nhánh Git:** Local `feat/auth-role-seed-security-regression-erd` / Remote `feat/p7-auth-otp-oidc-media-rc`
 - **Chuỗi Commit & Diff Audit:**
-  - Base `origin/main`: `8d81b58`
-  - Code SHA: `66f92e3` (chuỗi: `fe40bf2` -> `b0fe711` -> `66f92e3`) — CI [`Demo checks #48951531556`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951531556) (**4/4 PASS**)
-  - Docs SHA: `3238819` (diff `66f92e3..3238819` chỉ sửa 2 file docs `+54/-35`: `RC_CONTRACT_MATRIX.md`, `p7-rc-handover-report.md`) — CI [`Demo checks #48951842740`](https://github.com/vietkhang06/se347_smart_recruitment_platform/actions/runs/48951842740) (**4/4 PASS**)
-- **PR hiện tại:** Chưa tạo PR trên GitHub (`gh pr list --head feat/p7-auth-otp-oidc-media-rc` = `[]`)
-- **Link tạo Draft PR (base `main`):** `https://github.com/vietkhang06/se347_smart_recruitment_platform/pull/new/feat/p7-auth-otp-oidc-media-rc`
-- **Trạng thái bàn giao tổng thể:** **INCOMPLETE** *(Unit/Fixture/PostgreSQL 16 IT đã **PASS** trên CI SHA `66f92e3` & `3238819`; còn thiếu Live SMTP `PK-03`, Live Google Test User `PK-06`, và xác nhận chéo Producer/Consumer trong `RC_CONTRACT_MATRIX.md`)*
+  - Base `origin/main`: `a70a007` (đã merge `origin/main` PR #69 tại `7b56357`)
+  - Mốc P7 trước đó: `66f92e3` -> `3238819` -> `83020da` -> `c5bc049` -> `64ca980`
+- **PR hiện tại:** [PR #70](https://github.com/vietkhang06/se347_smart_recruitment_platform/pull/70) (base `main`)
+- **Trạng thái bàn giao tổng thể:** **INCOMPLETE** *(Unit/Fixture/PostgreSQL 16 IT đã **PASS**; còn thiếu Live SMTP `PK-03`, Live Google Test User `PK-06`, xác nhận chéo Producer/Consumer trong `RC_CONTRACT_MATRIX.md`, và thống nhất tích hợp liên module PR #67 / #73)*
 
 > **Lưu ý về Checklist gốc (`PK-01–12`):** Không tìm thấy tệp checklist `PK-01–12` trong repository (`batch_search` trả 0 kết quả). Các ca `PK-01` đến `PK-12` bên dưới được ánh xạ theo hành vi chuẩn của Auth/OTP/Password/Google/Profile/Media/RBAC/DB-resilience. Không có secret hay token thật nào được ghi vào repository hoặc báo cáo này. `run-security-tests.sh` được giữ nguyên trạng thái untracked và nguyên nội dung.
 
@@ -21,7 +19,7 @@
 
 | Bộ kiểm thử | Lệnh thực thi | Kết quả | Trạng thái | Môi trường & SHA |
 | :--- | :--- | :--- | :---: | :--- |
-| **Full Non-DB Surefire Suite** *(gồm P7-11, P7-12, P7-13, P7-18 unit tests mới)* | `.\mvnw.cmd -B test "-Dtest=!**/*IT*,!**/*IntegrationTest*,!**/JobQueryPerformanceAndStatsTest"` | **498 tests run, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESS`, 38.724s) | **PASS** | Windows, Java 21, `8d81b58`+WT |
+| **Full Non-DB Surefire Suite** *(gồm P7-11, P7-12, P7-13, P7-18 & `AuthRateLimiterTest`)* | `.\mvnw.cmd -B test "-Dtest=!**/*IT*,!**/*IntegrationTest*,!**/JobQueryPerformanceAndStatsTest"` | **509 tests run, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESS`) | **PASS** | Windows, Java 21, `64ca980`+WT |
 | **Mốc đối chiếu trước đó** | Cùng lệnh trên trước khi thêm 11 unit test mới (`EmailVerificationServiceTest` 4, `GoogleAuthServiceTest` 4, `MediaAndProfileBindingTest` 3) | **487 tests run, 0 failures, 0 errors, 0 skipped** | **PASS** | Windows, Java 21, `8d81b58`+WT |
 
 ### 1.2 PostgreSQL 16 Runtime (`mvn -B verify`), FE, AI Worker & External Pipelines
@@ -30,7 +28,7 @@
 | :--- | :--- | :--- | :---: | :--- |
 | **CI Backend Surefire + DB Unit (`mvn -B verify`)** | GitHub Actions `Demo checks #48951531556` (Job `150559683884`) | **500 tests run, 0 failures, 0 errors, 0 skipped** (gồm `JobQueryPerformanceAndStatsTest` 2/2) | **PASS** | Ubuntu + `pgvector/pgvector:pg16`, `66f92e3` |
 | **CI Backend Failsafe PostgreSQL 16 (`mvn -B verify`)** | GitHub Actions `Demo checks #48951531556` (Job `150559683884`) | **238 tests run, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESS`): `EmailVerificationOtpIT` (5/5), `PasswordResetAndSessionIT` (4/4), `GoogleOAuthIT` (4/4), `ProfileCompanyMediaBindingIT` (2/2), cùng toàn bộ `*IT` | **PASS** | Ubuntu + `pgvector/pgvector:pg16`, `66f92e3` |
-| **Frontend Lint, Vitest & Build (Local + CI)** | `npm ci && npm run lint && npm test && npm run build` | **Local:** `33/33` files, `258/258` tests PASS, `vite build` 870ms.<br>**CI (`150559683887`):** `33/33` files PASS, `vite build` 786ms | **PASS** | Local Node v26.13.0 (`8d81b58`+WT) & CI Node 22 (`66f92e3`) |
+| **Frontend Lint, Vitest & Build (Local)** | `npm run lint && npm test && npm run build` | **Local:** `37/37` files, `279/279` tests PASS, `vite build` 1.11s | **PASS** | Local Node, `64ca980`+WT |
 | **AI Worker Pytest (CI)** | `pytest -q tests` (`AI_PROVIDER=deterministic`) | **98 passed, 2 warnings in 1.03s** (máy local Windows không cài Python) | **PASS** *(CI)* | CI Python 3.11 (`150559683675`), `66f92e3` |
 | **Compose Config** | `docker compose --env-file .env.example config -q` | **PASS** (5s, Job `150559683945`) | **PASS** | CI (`66f92e3`) |
 | **Local PostgreSQL `5433` Failsafe** | `.\mvnw.cmd -B test-compile failsafe:integration-test failsafe:verify "-Dit.test=EmailVerificationOtpIT"` | Exit code `1`: `Connection to localhost:5433 refused` (máy local không có Docker/PostgreSQL; đã gỡ blocker bằng CI PostgreSQL 16 ở trên) | **BLOCKED (Local) / PASS (CI)** | Local Windows |
@@ -43,6 +41,10 @@
 2. `66f92e3` — [EmailVerificationService.java](../../../backend/src/main/java/com/matchajob/auth/service/EmailVerificationService.java): thêm `noRollbackFor = {OtpInvalidException.class, RateLimitExceededException.class}` trên `verifyOtp` để `incrementAttemptCount` không bị rollback khi ném `400`.
 3. `66f92e3` — [MediaAsset.java](../../../backend/src/main/java/com/matchajob/media/model/MediaAsset.java): bỏ `@GeneratedValue(strategy = GenerationType.UUID)` để giữ nguyên `assetId` khớp với `public_url`.
 4. `66f92e3` — [UserService.java](../../../backend/src/main/java/com/matchajob/user/service/UserService.java): ưu tiên `avatar_url` khi payload JSON có đồng thời `avatar_media_id: null` và `avatar_url` non-null (`AdminAndUserHttpE2EIT`).
+5. `2026-12-15` (Re-review `[P1]` hardening trên PR #70):
+   - **Session revocation & stale update:** Thêm `@DynamicUpdate` trên `User`, khóa `pg_advisory_xact_lock` và gộp cập nhật `password_hash`, `auth_provider` (`google` -> `hybrid`), `token_version + 1` vào một atomic `@Modifying` query (`updatePasswordAndIncrementTokenVersionAtomically`), bổ sung end-to-end concurrency IT (`login` vs `change-password`, `reset-password` vs `change-password`).
+   - **Google OAuth FE & Compose:** Chống double-execution dưới `React.StrictMode` bằng in-flight promise cache theo `code:state` trong `authService.completeGoogleOAuthCallback`, nối `EmployerRegisterFlow` với `startGoogleOAuth({ role: "EMPLOYER", redirect: "/employer" })` + lưu nháp onboarding, và truyền `VITE_GOOGLE_CLIENT_ID` / `VITE_GOOGLE_REDIRECT_URI` trong `compose.yaml` & `.env.example`.
+   - **Rate limiting:** Áp dụng hard-cap `maxBuckets` (ưu tiên evict bucket 1-hit LRU và fail-closed khi toàn bộ slot đều đang active multi-hit) cùng cấu hình `app.security.trusted-proxies` (`APP_TRUSTED_PROXIES`) để chống giả mạo `X-Forwarded-For`.
 
 ---
 

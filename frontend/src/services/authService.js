@@ -111,6 +111,7 @@ function readConfiguredAuthPath(envKey) {
 }
 
 const GOOGLE_PKCE_STORAGE_KEY = "matchajob_google_pkce_state";
+let inflightGoogleCallback = { key: "", promise: null };
 
 function randomBase64Url(byteLength = 32) {
   const bytes = new Uint8Array(byteLength);
@@ -233,15 +234,17 @@ export const authService = {
     const path = readConfiguredAuthPath("VITE_AUTH_RESEND_OTP_PATH") || "/v1/auth/resend-otp";
     return httpClient.post(path, { email: normalize(email) }, { auth: false });
   },
-  async startGoogleOAuth({ role = "CANDIDATE", redirect = "" } = {}) {
+  async startGoogleOAuth({ role = "CANDIDATE", redirect = "", fullName = "" } = {}) {
     const config = getGoogleOAuthConfig();
     if (!config.enabled) {
       throw new Error("Google OAuth chưa được cấu hình (thiếu VITE_GOOGLE_CLIENT_ID).");
     }
+    inflightGoogleCallback = { key: "", promise: null };
     const codeVerifier = randomBase64Url(48);
     const codeChallenge = await sha256Base64Url(codeVerifier);
     const state = randomBase64Url(24);
     const nonce = randomBase64Url(24);
+    const trimmedName = String(fullName || "").trim();
 
     sessionStorage.setItem(
       GOOGLE_PKCE_STORAGE_KEY,
@@ -251,7 +254,8 @@ export const authService = {
         nonce,
         role: String(role || "CANDIDATE").toUpperCase(),
         redirectUri: config.redirectUri,
-        redirect: typeof redirect === "string" && redirect.startsWith("/") ? redirect : ""
+        redirect: typeof redirect === "string" && redirect.startsWith("/") ? redirect : "",
+        ...(trimmedName ? { fullName: trimmedName } : {})
       })
     );
 
@@ -268,44 +272,63 @@ export const authService = {
     window.location.assign(authUrl.toString());
   },
   async completeGoogleOAuthCallback({ code, state }) {
-    const rawSaved = sessionStorage.getItem(GOOGLE_PKCE_STORAGE_KEY);
-    sessionStorage.removeItem(GOOGLE_PKCE_STORAGE_KEY);
-    if (!rawSaved) {
-      throw new Error("Phiên xác thực Google đã hết hạn hoặc không hợp lệ.");
-    }
-    const saved = JSON.parse(rawSaved);
-    if (!state || state !== saved.state) {
-      throw new Error("Tham số state Google OAuth không khớp (nghi ngờ CSRF).");
-    }
-    if (!code) {
-      throw new Error("Thiếu authorization code từ Google.");
+    const callbackKey = `${String(code || "")}:${String(state || "")}`;
+    if ((code || state) && inflightGoogleCallback.key === callbackKey && inflightGoogleCallback.promise) {
+      return inflightGoogleCallback.promise;
     }
 
-    const response = await httpClient.post(
-      "/v1/auth/google",
-      {
-        code,
-        code_verifier: saved.codeVerifier,
-        redirect_uri: saved.redirectUri,
-        nonce: saved.nonce,
-        state,
-        role: saved.role
-      },
-      { auth: false }
-    );
-    if (!response?.access_token) {
-      throw new Error("Máy chủ không trả token đăng nhập Google.");
+    const runPromise = (async () => {
+      const rawSaved = sessionStorage.getItem(GOOGLE_PKCE_STORAGE_KEY);
+      sessionStorage.removeItem(GOOGLE_PKCE_STORAGE_KEY);
+      if (!rawSaved) {
+        throw new Error("Phiên xác thực Google đã hết hạn hoặc không hợp lệ.");
+      }
+      const saved = JSON.parse(rawSaved);
+      if (!state || state !== saved.state) {
+        throw new Error("Tham số state Google OAuth không khớp (nghi ngờ CSRF).");
+      }
+      if (!code) {
+        throw new Error("Thiếu authorization code từ Google.");
+      }
+
+      const response = await httpClient.post(
+        "/v1/auth/google",
+        {
+          code,
+          code_verifier: saved.codeVerifier,
+          redirect_uri: saved.redirectUri,
+          nonce: saved.nonce,
+          state,
+          role: saved.role,
+          ...(saved.fullName ? { full_name: saved.fullName } : {})
+        },
+        { auth: false }
+      );
+      if (!response?.access_token) {
+        throw new Error("Máy chủ không trả token đăng nhập Google.");
+      }
+      localStorage.setItem(TOKEN_KEY, response.access_token);
+      localStorage.removeItem("matchajob_active_candidate_id");
+      try {
+        const user = apiSession(await httpClient.get("/v1/users/me"));
+        persist(user);
+        return { user, redirect: saved.redirect || "" };
+      } catch (error) {
+        this.logout();
+        throw error;
+      }
+    })();
+
+    if (code || state) {
+      inflightGoogleCallback = { key: callbackKey, promise: runPromise };
+      runPromise.finally(() => {
+        if (inflightGoogleCallback.promise === runPromise) {
+          inflightGoogleCallback = { key: "", promise: null };
+        }
+      });
     }
-    localStorage.setItem(TOKEN_KEY, response.access_token);
-    localStorage.removeItem("matchajob_active_candidate_id");
-    try {
-      const user = apiSession(await httpClient.get("/v1/users/me"));
-      persist(user);
-      return { user, redirect: saved.redirect || "" };
-    } catch (error) {
-      this.logout();
-      throw error;
-    }
+
+    return runPromise;
   },
   async requestPasswordReset({ email }) {
     if (!IS_API) {
@@ -349,6 +372,7 @@ export const authService = {
     return this.loginWithCredentials(email, requestedRole, password);
   },
   logout() {
+    inflightGoogleCallback = { key: "", promise: null };
     storage.setUser(null);
     [TOKEN_KEY, "matchajob_active_user_id", "matchajob_active_candidate_id"].forEach(key => localStorage.removeItem(key));
     window.dispatchEvent(new Event("matchajob:auth-changed"));

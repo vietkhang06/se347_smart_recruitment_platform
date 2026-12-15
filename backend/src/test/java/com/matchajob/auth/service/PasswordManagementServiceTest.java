@@ -132,14 +132,17 @@ class PasswordManagementServiceTest {
                 .thenReturn(0);
         when(tokenRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(stored));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.updatePasswordAndIncrementTokenVersionAtomically(eq(userId), anyString(), any(Instant.class)))
+                .thenReturn(1);
 
         PasswordActionResponse resp = devService.resetPassword(
                 ResetPasswordRequest.builder().token(rawToken).newPassword("NewStrong123!").build()
         );
 
         assertThat(resp.getMessage()).contains("thành công");
-        assertThat(passwordEncoder.matches("NewStrong123!", user.getPasswordHash())).isTrue();
+        ArgumentCaptor<String> hashCaptor = ArgumentCaptor.forClass(String.class);
+        verify(userRepository).updatePasswordAndIncrementTokenVersionAtomically(eq(userId), hashCaptor.capture(), any(Instant.class));
+        assertThat(passwordEncoder.matches("NewStrong123!", hashCaptor.getValue())).isTrue();
         assertThat(stored.getUsedAt()).isNotNull();
 
         // Reusing the same token must fail with ResetTokenInvalidException (410)
@@ -189,14 +192,17 @@ class PasswordManagementServiceTest {
         )).isInstanceOf(SamePasswordException.class);
 
         // Valid password change
-        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.updatePasswordAndIncrementTokenVersionAtomically(eq(userId), anyString(), any(Instant.class)))
+                .thenReturn(1);
         PasswordActionResponse resp = devService.changePassword(
                 userId,
                 ChangePasswordRequest.builder().currentPassword("CurrentPass1!").newPassword("UpdatedPass99!").build()
         );
 
         assertThat(resp.getMessage()).contains("thành công");
-        assertThat(passwordEncoder.matches("UpdatedPass99!", user.getPasswordHash())).isTrue();
+        ArgumentCaptor<String> hashCaptor = ArgumentCaptor.forClass(String.class);
+        verify(userRepository).updatePasswordAndIncrementTokenVersionAtomically(eq(userId), hashCaptor.capture(), any(Instant.class));
+        assertThat(passwordEncoder.matches("UpdatedPass99!", hashCaptor.getValue())).isTrue();
     }
 
     @Test
@@ -234,11 +240,17 @@ class PasswordManagementServiceTest {
         when(tokenRepository.consumeTokenAtomically(eq(tokenHash), any(Instant.class))).thenReturn(1);
         when(tokenRepository.findByTokenHash(tokenHash)).thenReturn(Optional.of(stored));
         when(userRepository.findById(userId)).thenReturn(Optional.of(googleUser));
-        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.updatePasswordAndIncrementTokenVersionAtomically(eq(userId), anyString(), any(Instant.class)))
+                .thenAnswer(inv -> {
+                    googleUser.setPasswordHash(inv.getArgument(1));
+                    googleUser.setAuthProvider("hybrid");
+                    return 1;
+                });
 
         devService.resetPassword(ResetPasswordRequest.builder().token(rawToken).newPassword("HybridPass123!").build(), "127.0.0.1");
         assertThat(googleUser.getAuthProvider()).isEqualTo("hybrid");
-        verify(userRepository).incrementTokenVersionAtomically(userId);
+        assertThat(passwordEncoder.matches("HybridPass123!", googleUser.getPasswordHash())).isTrue();
+        verify(userRepository).updatePasswordAndIncrementTokenVersionAtomically(eq(userId), anyString(), any(Instant.class));
 
         assertThatThrownBy(() -> devService.changePassword(
                 userId,

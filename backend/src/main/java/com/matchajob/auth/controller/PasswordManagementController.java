@@ -27,6 +27,7 @@ import java.util.UUID;
 public class PasswordManagementController {
 
     private final PasswordManagementService passwordManagementService;
+    private final AuthRateLimiter rateLimiter;
 
     @Operation(
             summary = "Request password reset link",
@@ -55,7 +56,7 @@ public class PasswordManagementController {
             @Valid @RequestBody ResetPasswordRequest request,
             HttpServletRequest httpRequest
     ) {
-        String clientIp = AuthRateLimiter.resolveClientIp(httpRequest);
+        String clientIp = rateLimiter.extractClientIp(httpRequest);
         return ResponseEntity.ok(passwordManagementService.resetPassword(request, clientIp));
     }
 

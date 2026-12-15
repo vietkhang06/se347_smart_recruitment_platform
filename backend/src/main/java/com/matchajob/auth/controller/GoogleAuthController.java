@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class GoogleAuthController {
 
     private final GoogleAuthService googleAuthService;
+    private final AuthRateLimiter rateLimiter;
 
     @Operation(
             summary = "Authenticate with Google OIDC",
@@ -41,7 +42,7 @@ public class GoogleAuthController {
             @Valid @RequestBody GoogleAuthRequest request,
             HttpServletRequest httpRequest
     ) {
-        String clientIp = AuthRateLimiter.resolveClientIp(httpRequest);
+        String clientIp = rateLimiter.extractClientIp(httpRequest);
         return ResponseEntity.ok(googleAuthService.authenticate(request, clientIp));
     }
 }

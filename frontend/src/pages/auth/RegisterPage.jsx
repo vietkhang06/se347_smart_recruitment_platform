@@ -205,7 +205,11 @@ export default function RegisterPage() {
 
     const googleClientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
     if (googleClientId) {
-      await authService.startGoogleOAuth({ role: "CANDIDATE" });
+      try {
+        await authService.startGoogleOAuth({ role: "CANDIDATE", fullName: name.trim() });
+      } catch (err) {
+        setError(err?.message || "Không thể khởi tạo đăng nhập Google.");
+      }
       return;
     }
 

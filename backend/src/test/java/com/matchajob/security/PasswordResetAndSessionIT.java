@@ -289,31 +289,59 @@ class PasswordResetAndSessionIT {
     }
 
     @Test
-    @DisplayName("5. Concurrent atomic token_version increments have zero lost updates and revoke prior JWTs")
-    void tokenVersion_concurrentAtomicIncrement_noLostUpdate(
-            @Autowired org.springframework.transaction.PlatformTransactionManager txManager
-    ) throws Exception {
-        String email = emailPrefix + ".tvrace@example.com";
-        User user = createActiveUser(email, "TvPass#2026!");
-        String oldToken = login(email, "TvPass#2026!");
+    @DisplayName("5. Concurrent login vs change-password does not overwrite password_hash or token_version")
+    void loginVsChangePassword_concurrentRace_noStaleOverwrite() throws Exception {
+        String email = emailPrefix + ".loginrace@example.com";
+        User user = createActiveUser(email, "InitRace#2026!");
+        String preChangeToken = login(email, "InitRace#2026!");
 
-        var txTemplate = new org.springframework.transaction.support.TransactionTemplate(txManager);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         try {
-            var task = (java.util.concurrent.Callable<Integer>) () -> {
+            Future<String> loginFuture = pool.submit(() -> {
                 ready.countDown();
                 start.await();
-                return txTemplate.execute(status -> userRepository.incrementTokenVersionAtomically(user.getId()));
-            };
-            Future<Integer> f1 = pool.submit(task);
-            Future<Integer> f2 = pool.submit(task);
+                var res = mockMvc.perform(post("/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "email", email,
+                                        "password", "InitRace#2026!"
+                                ))))
+                        .andReturn()
+                        .getResponse();
+                if (res.getStatus() == 200) {
+                    return objectMapper.readTree(res.getContentAsString()).path("access_token").asText("");
+                }
+                return "STATUS:" + res.getStatus();
+            });
+
+            Future<Integer> changeFuture = pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return mockMvc.perform(post("/v1/users/me/change-password")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + preChangeToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "currentPassword", "InitRace#2026!",
+                                        "newPassword", "NewRace#2026!"
+                                ))))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+            });
+
             ready.await();
             start.countDown();
 
-            assertThat(f1.get()).isEqualTo(1);
-            assertThat(f2.get()).isEqualTo(1);
+            String loginOutcome = loginFuture.get();
+            assertThat(changeFuture.get()).isEqualTo(200);
+
+            // If concurrent login succeeded before change-password committed, its tv=0 token MUST now be rejected
+            if (!loginOutcome.startsWith("STATUS:")) {
+                mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + loginOutcome))
+                        .andExpect(status().isUnauthorized());
+            }
         } finally {
             pool.shutdownNow();
         }
@@ -322,9 +350,129 @@ class PasswordResetAndSessionIT {
                 .param(user.getId())
                 .query(Integer.class)
                 .single();
-        assertThat(finalVersion).isEqualTo(2);
+        assertThat(finalVersion).isEqualTo(1);
 
-        mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + oldToken))
+        mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + preChangeToken))
                 .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email,
+                                "password", "InitRace#2026!"
+                        ))))
+                .andExpect(status().isUnauthorized());
+
+        String freshToken = login(email, "NewRace#2026!");
+        mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + freshToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("6. Concurrent reset-password vs change-password serializes cleanly with zero lost token_version updates")
+    void resetVsChangePassword_concurrentRace_serializesCleanly() throws Exception {
+        String email = emailPrefix + ".pwvsrace@example.com";
+        User user = createActiveUser(email, "FirstPass#2026!");
+        String oldToken = login(email, "FirstPass#2026!");
+
+        String rawResetToken = requestResetAndExtractRawToken(email);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Integer> resetFuture = pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return mockMvc.perform(post("/v1/auth/reset-password")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "token", rawResetToken,
+                                        "newPassword", "ResetWins#2026!"
+                                ))))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+            });
+
+            Future<Integer> changeFuture = pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return mockMvc.perform(post("/v1/users/me/change-password")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + oldToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "currentPassword", "FirstPass#2026!",
+                                        "newPassword", "ChangeWins#2026!"
+                                ))))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+            });
+
+            ready.await();
+            start.countDown();
+
+            int resetStatus = resetFuture.get();
+            int changeStatus = changeFuture.get();
+            assertThat(List.of(resetStatus, changeStatus))
+                    .isIn(List.of(200, 400), List.of(410, 200));
+
+            String winningPassword = resetStatus == 200 ? "ResetWins#2026!" : "ChangeWins#2026!";
+
+            Integer versionAfterRace = jdbcClient.sql("SELECT token_version FROM users WHERE id = ?")
+                    .param(user.getId())
+                    .query(Integer.class)
+                    .single();
+            assertThat(versionAfterRace).isEqualTo(1);
+
+            mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + oldToken))
+                    .andExpect(status().isUnauthorized());
+
+            String v1Token = login(email, winningPassword);
+            mockMvc.perform(post("/v1/users/me/change-password")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + v1Token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "currentPassword", winningPassword,
+                                    "newPassword", "FinalPass#2026!"
+                            ))))
+                    .andExpect(status().isOk());
+
+            Integer versionAfterSecondChange = jdbcClient.sql("SELECT token_version FROM users WHERE id = ?")
+                    .param(user.getId())
+                    .query(Integer.class)
+                    .single();
+            assertThat(versionAfterSecondChange).isEqualTo(2);
+
+            mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + v1Token))
+                    .andExpect(status().isUnauthorized());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("7. Spoofed X-Forwarded-For headers from untrusted remoteAddr cannot bypass reset-password IP rate limit")
+    void resetPassword_spoofedXForwardedFor_cannotBypassIpRateLimit() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/v1/auth/reset-password")
+                            .header("X-Forwarded-For", "203.0.113." + (10 + i))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "token", "non-existent-token-" + i,
+                                    "newPassword", "StrongPass#2026!"
+                            ))))
+                    .andExpect(status().isGone());
+        }
+
+        mockMvc.perform(post("/v1/auth/reset-password")
+                        .header("X-Forwarded-For", "203.0.113.250")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "token", "non-existent-token-11",
+                                "newPassword", "StrongPass#2026!"
+                        ))))
+                .andExpect(status().isTooManyRequests());
     }
 }

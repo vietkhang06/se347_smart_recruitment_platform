@@ -171,6 +171,10 @@ public class PasswordManagementService {
 
         String tokenHash = sha256Hex(request.getToken().trim());
 
+        PasswordResetToken candidate = tokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new ResetTokenInvalidException("Reset token is invalid"));
+        userRepository.acquireAdvisoryXactLock(candidate.getUserId().getMostSignificantBits());
+
         Instant now = Instant.now();
         int consumed = tokenRepository.consumeTokenAtomically(tokenHash, now);
         if (consumed != 1) {
@@ -185,10 +189,7 @@ public class PasswordManagementService {
             throw new ResetTokenInvalidException("Reset token is invalid");
         }
 
-        PasswordResetToken resetToken = tokenRepository.findByTokenHash(tokenHash)
-                .orElseThrow(() -> new ResetTokenInvalidException("Reset token is invalid"));
-
-        User user = userRepository.findById(resetToken.getUserId())
+        User user = userRepository.findById(candidate.getUserId())
                 .orElseThrow(() -> new ResetTokenInvalidException("Associated account no longer exists"));
         if (user.getDeletedAt() != null) {
             throw new ResetTokenInvalidException("Associated account no longer exists");
@@ -197,13 +198,11 @@ public class PasswordManagementService {
             throw new AccountSuspendedException("Account has been suspended");
         }
 
-        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-        if ("google".equalsIgnoreCase(user.getAuthProvider())) {
-            user.setAuthProvider("hybrid");
+        String encodedPassword = passwordEncoder.encode(request.getNewPassword());
+        int updated = userRepository.updatePasswordAndIncrementTokenVersionAtomically(user.getId(), encodedPassword, now);
+        if (updated != 1) {
+            throw new ResetTokenInvalidException("Associated account no longer exists");
         }
-        user.setUpdatedAt(now);
-        userRepository.saveAndFlush(user);
-        userRepository.incrementTokenVersionAtomically(user.getId());
 
         tokenRepository.invalidateActiveTokensForUser(user.getId(), now);
 
@@ -230,6 +229,8 @@ public class PasswordManagementService {
 
         validateStrongPassword(request.getNewPassword());
 
+        userRepository.acquireAdvisoryXactLock(userId.getMostSignificantBits());
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("User not found with id: " + userId));
         if (user.getDeletedAt() != null) {
@@ -248,10 +249,14 @@ public class PasswordManagementService {
         }
 
         Instant now = Instant.now();
-        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-        user.setUpdatedAt(now);
-        userRepository.saveAndFlush(user);
-        userRepository.incrementTokenVersionAtomically(user.getId());
+        int updated = userRepository.updatePasswordAndIncrementTokenVersionAtomically(
+                user.getId(),
+                passwordEncoder.encode(request.getNewPassword()),
+                now
+        );
+        if (updated != 1) {
+            throw new UserNotFoundException("User has been deleted");
+        }
         tokenRepository.invalidateActiveTokensForUser(user.getId(), now);
 
         log.info("User {} changed password successfully and revoked prior sessions", user.getId());

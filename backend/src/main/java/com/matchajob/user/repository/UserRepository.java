@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,4 +29,19 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE User u SET u.tokenVersion = COALESCE(u.tokenVersion, 0) + 1 WHERE u.id = :id")
     int incrementTokenVersionAtomically(@Param("id") UUID id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE User u
+            SET u.passwordHash = :passwordHash,
+                u.authProvider = CASE WHEN LOWER(u.authProvider) = 'google' THEN 'hybrid' ELSE u.authProvider END,
+                u.tokenVersion = COALESCE(u.tokenVersion, 0) + 1,
+                u.updatedAt = :updatedAt
+            WHERE u.id = :id AND u.deletedAt IS NULL
+            """)
+    int updatePasswordAndIncrementTokenVersionAtomically(
+            @Param("id") UUID id,
+            @Param("passwordHash") String passwordHash,
+            @Param("updatedAt") Instant updatedAt
+    );
 }
