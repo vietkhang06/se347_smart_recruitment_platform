@@ -1,0 +1,5 @@
+# Opt-in only: exposes the isolated QA database for live Maven integration tests.
+services:
+  database:
+    ports:
+      - "127.0.0.1:${GK_TEST_DATABASE_PORT:-48833}:5432"

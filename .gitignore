@@ -12,6 +12,10 @@ frontend/.env.local
 frontend/.env.*.local
 !frontend/.env.example
 
+# Local QA credentials and database/object recovery artifacts
+outputs/**/private/
+backups/
+
 # Dependencies & Build artifacts
 node_modules/
 target/

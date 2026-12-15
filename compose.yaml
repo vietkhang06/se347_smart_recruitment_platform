@@ -69,6 +69,18 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       - AI_WORKER_BASE_URL=${AI_WORKER_BASE_URL:-http://ai-worker:8000}
       - MATCHAJOB_UPLOAD_DIR=/data/cv
+      - MATCHAJOB_MEDIA_DIR=/data/media
+      - MATCHAJOB_MEDIA_MAX_FILE_SIZE=${MATCHAJOB_MEDIA_MAX_FILE_SIZE:-5MB}
+      - MATCHAJOB_MAIL_ENABLED=${MATCHAJOB_MAIL_ENABLED:-false}
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_AUTH=${SMTP_AUTH:-false}
+      - SMTP_STARTTLS=${SMTP_STARTTLS:-false}
+      - SMTP_FROM=${SMTP_FROM:-no-reply@matchajob.test}
+      - SMTP_MAX_ATTEMPTS=${SMTP_MAX_ATTEMPTS:-3}
+      - MAIL_FRONTEND_BASE_URL=${MAIL_FRONTEND_BASE_URL:-http://localhost:5173}
       - MATCHAJOB_CV_MAX_FILE_SIZE=${MATCHAJOB_CV_MAX_FILE_SIZE:-10MB}
       - MATCHAJOB_CV_MAX_REQUEST_SIZE=${MATCHAJOB_CV_MAX_REQUEST_SIZE:-11MB}
       - MATCHAJOB_CV_PROCESSING_ENABLED=${MATCHAJOB_CV_PROCESSING_ENABLED:-true}
@@ -89,6 +101,7 @@ services:
       - MATCHAJOB_SCORING_REVIEW_THRESHOLD=${MATCHAJOB_SCORING_REVIEW_THRESHOLD:-50}
     volumes:
       - cv_storage:/data/cv
+      - media_storage:/data/media
     depends_on:
       database:
         condition: service_healthy
@@ -133,9 +146,23 @@ services:
     networks:
       - matchajob_network
 
+  mailpit:
+    image: axllent/mailpit@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+    profiles: [qa-mail]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    ports:
+      - "127.0.0.1:${MAILPIT_HTTP_PORT:-8027}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1027}:1025"
+    networks: [matchajob_network]
+
 volumes:
   postgres_data:
   cv_storage:
+  media_storage:
 
 networks:
   matchajob_network:
