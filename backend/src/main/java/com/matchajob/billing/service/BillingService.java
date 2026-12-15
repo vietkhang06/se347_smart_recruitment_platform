@@ -71,7 +71,8 @@ public class BillingService {
             return fallback;
         }
         return jdbcClient.sql("""
-                SELECT LOWER(plan.name) AS plan_code, sub.started_at, sub.expires_at
+                SELECT LOWER(plan.name) AS plan_code, LOWER(plan.period) AS plan_period,
+                       sub.started_at, sub.expires_at
                 FROM company_subscriptions sub
                 JOIN billing_plans plan ON plan.id = sub.plan_id
                 WHERE sub.company_id = ?
@@ -86,18 +87,28 @@ public class BillingService {
                     if (verifiedPlan == null) {
                         return fallback;
                     }
-                    CompanySubscription unified = fallback != null ? fallback : new CompanySubscription();
-                    unified.setCompanyId(companyId);
-                    unified.setPlanCode(verifiedPlan.getCode());
-                    unified.setStatus(fallback != null && "cancelled_at_period_end".equalsIgnoreCase(fallback.getStatus())
-                            ? fallback.getStatus() : "active");
-                    if (rs.getTimestamp("started_at") != null) {
-                        unified.setCurrentPeriodStart(rs.getTimestamp("started_at").toInstant());
-                    }
-                    if (rs.getTimestamp("expires_at") != null) {
-                        unified.setCurrentPeriodEnd(rs.getTimestamp("expires_at").toInstant());
-                    }
-                    return unified;
+                    String rawPeriod = rs.getString("plan_period");
+                    String cycle = ("year".equals(rawPeriod) || "yearly".equals(rawPeriod) || "annual".equals(rawPeriod))
+                            ? "yearly" : "monthly";
+                    boolean sameFallbackPlan = fallback != null && verifiedPlan.getCode().equalsIgnoreCase(fallback.getPlanCode());
+                    String status = (sameFallbackPlan && "cancelled_at_period_end".equalsIgnoreCase(fallback.getStatus()))
+                            ? fallback.getStatus() : "active";
+                    return CompanySubscription.builder()
+                            .id(fallback != null ? fallback.getId() : null)
+                            .companyId(companyId)
+                            .planCode(verifiedPlan.getCode())
+                            .status(status)
+                            .autoRenew(sameFallbackPlan && Boolean.TRUE.equals(fallback.getAutoRenew()))
+                            .billingCycle(cycle)
+                            .currentPeriodStart(rs.getTimestamp("started_at") != null
+                                    ? rs.getTimestamp("started_at").toInstant()
+                                    : (fallback != null ? fallback.getCurrentPeriodStart() : null))
+                            .currentPeriodEnd(rs.getTimestamp("expires_at") != null
+                                    ? rs.getTimestamp("expires_at").toInstant()
+                                    : (fallback != null ? fallback.getCurrentPeriodEnd() : null))
+                            .cancelledAt(sameFallbackPlan ? fallback.getCancelledAt() : null)
+                            .cancelReason(sameFallbackPlan ? fallback.getCancelReason() : null)
+                            .build();
                 })
                 .optional()
                 .orElse(fallback);
@@ -173,10 +184,11 @@ public class BillingService {
     @Transactional
     public SubscriptionOverviewResponse cancelAutoRenewal(UUID userId, CancelRenewalRequest request) {
         CompanySummaryResponse company = requirePrimaryCompany(userId);
-        CompanySubscription subscription = loadAndReconcileSubscription(company.getId());
-        PlanCatalog currentPlan = resolveEffectivePlan(subscription);
+        CompanySubscription persisted = loadAndReconcileSubscription(company.getId());
+        CompanySubscription unified = resolveUnifiedSubscription(company.getId(), persisted);
+        PlanCatalog currentPlan = resolveEffectivePlan(unified);
 
-        if (currentPlan.isFree() || subscription == null) {
+        if (currentPlan.isFree() || unified == null) {
             throw new BillingOperationException(
                     HttpStatus.BAD_REQUEST,
                     "FREE_PLAN_NO_RENEWAL",
@@ -184,6 +196,18 @@ public class BillingService {
                     "Gói Starter miễn phí không có chu kỳ gia hạn tự động để hủy."
             );
         }
+
+        CompanySubscription subscription = persisted != null ? persisted : CompanySubscription.builder()
+                .companyId(company.getId())
+                .planCode(unified.getPlanCode())
+                .billingCycle(unified.getBillingCycle())
+                .currentPeriodStart(unified.getCurrentPeriodStart())
+                .currentPeriodEnd(unified.getCurrentPeriodEnd())
+                .build();
+        subscription.setPlanCode(unified.getPlanCode());
+        subscription.setBillingCycle(unified.getBillingCycle());
+        subscription.setCurrentPeriodStart(unified.getCurrentPeriodStart());
+        subscription.setCurrentPeriodEnd(unified.getCurrentPeriodEnd());
 
         if (!"cancelled_at_period_end".equalsIgnoreCase(subscription.getStatus())) {
             Instant now = Instant.now();
@@ -205,10 +229,11 @@ public class BillingService {
     @Transactional
     public SubscriptionOverviewResponse resumeAutoRenewal(UUID userId) {
         CompanySummaryResponse company = requirePrimaryCompany(userId);
-        CompanySubscription subscription = loadAndReconcileSubscription(company.getId());
-        PlanCatalog currentPlan = resolveEffectivePlan(subscription);
+        CompanySubscription persisted = loadAndReconcileSubscription(company.getId());
+        CompanySubscription unified = resolveUnifiedSubscription(company.getId(), persisted);
+        PlanCatalog currentPlan = resolveEffectivePlan(unified);
 
-        if (currentPlan.isFree() || subscription == null) {
+        if (currentPlan.isFree() || unified == null) {
             throw new BillingOperationException(
                     HttpStatus.BAD_REQUEST,
                     "FREE_PLAN_NO_RENEWAL",
@@ -218,7 +243,7 @@ public class BillingService {
         }
 
         Instant now = Instant.now();
-        if (subscription.getCurrentPeriodEnd() != null && subscription.getCurrentPeriodEnd().isBefore(now)) {
+        if (unified.getCurrentPeriodEnd() != null && unified.getCurrentPeriodEnd().isBefore(now)) {
             throw new BillingOperationException(
                     HttpStatus.BAD_REQUEST,
                     "SUBSCRIPTION_EXPIRED",
@@ -227,6 +252,13 @@ public class BillingService {
             );
         }
 
+        CompanySubscription subscription = persisted != null ? persisted : CompanySubscription.builder()
+                .companyId(company.getId())
+                .build();
+        subscription.setPlanCode(unified.getPlanCode());
+        subscription.setBillingCycle(unified.getBillingCycle());
+        subscription.setCurrentPeriodStart(unified.getCurrentPeriodStart());
+        subscription.setCurrentPeriodEnd(unified.getCurrentPeriodEnd());
         subscription.setAutoRenew(true);
         subscription.setStatus("active");
         subscription.setCancelledAt(null);
@@ -292,10 +324,7 @@ public class BillingService {
 
         int teamMembersUsed = Math.max(1, companyMemberRepository.findByCompanyId(company.getId()).size());
 
-        List<InvoiceDto> invoices = invoiceRepository.findByCompanyIdOrderByIssuedAtDesc(company.getId())
-                .stream()
-                .map(this::mapInvoice)
-                .toList();
+        List<InvoiceDto> invoices = loadUnifiedInvoices(company.getId());
 
         boolean canCancelRenewal = isPaid && autoRenew && "active".equalsIgnoreCase(status);
         boolean canResumeRenewal = isPaid && !autoRenew && "cancelled_at_period_end".equalsIgnoreCase(status);
@@ -375,6 +404,64 @@ public class BillingService {
                             .build();
                 })
                 .toList();
+    }
+
+    private List<InvoiceDto> loadUnifiedInvoices(UUID companyId) {
+        List<InvoiceDto> legacyInvoices = invoiceRepository.findByCompanyIdOrderByIssuedAtDesc(companyId)
+                .stream()
+                .map(this::mapInvoice)
+                .toList();
+        if (jdbcClient == null) {
+            return legacyInvoices;
+        }
+        List<InvoiceDto> payosInvoices = jdbcClient.sql("""
+                SELECT inv.id, inv.invoice_number, LOWER(plan.name) AS plan_code, plan.name AS plan_name,
+                       LOWER(plan.period) AS plan_period, inv.amount, inv.status, inv.issued_at, inv.paid_at
+                FROM billing_payment_invoices inv
+                JOIN billing_plans plan ON plan.id = inv.plan_id
+                WHERE inv.company_id = ?
+                ORDER BY inv.issued_at DESC, inv.id DESC
+                LIMIT 20
+                """)
+                .param(companyId)
+                .query((rs, rowNum) -> {
+                    String rawPeriod = rs.getString("plan_period");
+                    String cycle = ("year".equals(rawPeriod) || "yearly".equals(rawPeriod) || "annual".equals(rawPeriod))
+                            ? "yearly" : "monthly";
+                    Instant issuedAt = rs.getTimestamp("issued_at").toInstant();
+                    Instant paidAt = rs.getTimestamp("paid_at") != null ? rs.getTimestamp("paid_at").toInstant() : null;
+                    Instant periodStart = paidAt != null ? paidAt : issuedAt;
+                    Instant periodEnd = "yearly".equals(cycle)
+                            ? periodStart.plus(365, ChronoUnit.DAYS)
+                            : periodStart.plus(30, ChronoUnit.DAYS);
+                    return InvoiceDto.builder()
+                            .id(rs.getObject("id", UUID.class))
+                            .invoiceCode(rs.getString("invoice_number"))
+                            .planCode(rs.getString("plan_code"))
+                            .planName(rs.getString("plan_name"))
+                            .billingCycle(cycle)
+                            .amountVnd(rs.getLong("amount"))
+                            .paymentMethod("payos")
+                            .status(rs.getString("status"))
+                            .periodStart(periodStart)
+                            .periodEnd("paid".equalsIgnoreCase(rs.getString("status")) ? periodEnd : null)
+                            .issuedAt(issuedAt)
+                            .build();
+                })
+                .list();
+
+        if (legacyInvoices.isEmpty()) {
+            return payosInvoices;
+        }
+        java.util.List<InvoiceDto> combined = new java.util.ArrayList<>(payosInvoices.size() + legacyInvoices.size());
+        combined.addAll(payosInvoices);
+        combined.addAll(legacyInvoices);
+        combined.sort((a, b) -> {
+            Instant ia = a.getIssuedAt() != null ? a.getIssuedAt() : Instant.EPOCH;
+            Instant ib = b.getIssuedAt() != null ? b.getIssuedAt() : Instant.EPOCH;
+            return ib.compareTo(ia);
+        });
+        return combined;
     }
 
     private InvoiceDto mapInvoice(BillingInvoice inv) {

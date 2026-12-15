@@ -10,7 +10,11 @@ VALUES
     ('10000000-0000-0000-0000-000000000002', 'Growth', 1490000, 'month', 15,
      '["15 tin đang hoạt động","500 hồ sơ/tháng","5 thành viên","Báo cáo nâng cao"]'::jsonb, TRUE, 2),
     ('10000000-0000-0000-0000-000000000003', 'Scale', 4990000, 'month', 999,
-     '["Không giới hạn tin","Kho ứng viên mở rộng","Phân quyền nâng cao","Hỗ trợ ưu tiên"]'::jsonb, TRUE, 3)
+     '["Không giới hạn tin","Kho ứng viên mở rộng","Phân quyền nâng cao","Hỗ trợ ưu tiên"]'::jsonb, TRUE, 3),
+    ('10000000-0000-0000-0000-000000000004', 'Growth', 14304000, 'year', 15,
+     '["15 tin đang hoạt động","500 hồ sơ/tháng","5 thành viên","Báo cáo nâng cao"]'::jsonb, TRUE, 4),
+    ('10000000-0000-0000-0000-000000000005', 'Scale', 47904000, 'year', 999,
+     '["Không giới hạn tin","Kho ứng viên mở rộng","Phân quyền nâng cao","Hỗ trợ ưu tiên"]'::jsonb, TRUE, 5)
 ON CONFLICT (id) DO NOTHING;
 
 WITH ranked AS (
@@ -43,7 +47,15 @@ SELECT company.id,
        END,
        'active',
        now(),
-       now() + INTERVAL '30 days',
+       CASE
+           WHEN (SELECT COUNT(*)
+                 FROM jobs
+                 WHERE jobs.company_id = company.id
+                   AND jobs.deleted_at IS NULL
+                   AND LOWER(jobs.status) = 'active') > 2
+               THEN now() + INTERVAL '30 days'
+           ELSE NULL
+       END,
        (SELECT COUNT(*)::INTEGER
         FROM jobs
         WHERE jobs.company_id = company.id

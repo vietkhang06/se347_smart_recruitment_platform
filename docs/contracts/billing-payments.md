@@ -62,14 +62,14 @@ Set these variables in the local, untracked `.env` or deployment secret store. D
 | `PAYOS_CLIENT_ID` | PayOS client ID, sent only by the backend. |
 | `PAYOS_API_KEY` | PayOS API key, sent only by the backend. |
 | `PAYOS_CHECKSUM_KEY` | HMAC key for request, response, and callback signatures. |
-| `PAYOS_RETURN_URL` | Browser return URL, defaults to `/employer#billing` on local Vite. |
-| `PAYOS_CANCEL_URL` | Browser cancel URL, defaults to `/employer#billing` on local Vite. |
+| `PAYOS_RETURN_URL` | Browser return URL, defaults to `/employer?tab=billing` on local Vite. |
+| `PAYOS_CANCEL_URL` | Browser cancel URL, defaults to `/employer?tab=billing&cancel=true` on local Vite. |
 
 Use the PayOS sandbox credentials and configure the provider's webhook URL to the public backend route above. The default local callback URL is not reachable by PayOS without a tunnel or deployed environment.
 
 ## Operational notes
 
-- Flyway migration `V14__billing_checkout_invoices.sql` seeds Starter, Growth, and Scale plan rows, backfills a single active subscription per company, and creates payment, invoice, and webhook-deduplication tables.
+- Flyway migration `V15__billing_checkout_invoices.sql` seeds Starter, Growth (monthly/yearly), and Scale (monthly/yearly) plan rows, backfills a single active subscription per company, and creates payment, invoice, and webhook-deduplication tables.
 - Invoice records are persisted, but PDF/VAT document generation is not implemented by this contract.
 - Unconfigured gateway calls return `503`; provider errors return a gateway error and do not activate a plan.
 - Reconciliation is employer-triggered. Production operations should monitor pending orders and schedule safe reconciliation for callbacks that are delayed or lost.

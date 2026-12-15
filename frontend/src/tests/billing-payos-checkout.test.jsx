@@ -32,8 +32,9 @@ describe("Billing PayOS checkout in API mode", () => {
 
     getMock.mockResolvedValueOnce({
       plans: [
-        { id: "10000000-0000-0000-0000-000000000001", name: "Starter" },
-        { id: growthPlanId, name: "Growth" }
+        { id: "10000000-0000-0000-0000-000000000001", name: "Starter", period: "month" },
+        { id: growthPlanId, name: "Growth", period: "month" },
+        { id: "10000000-0000-0000-0000-000000000004", name: "Growth", period: "year" }
       ]
     });
     postMock.mockResolvedValueOnce({
@@ -66,6 +67,39 @@ describe("Billing PayOS checkout in API mode", () => {
       orderCode: 700000000001,
       companyId
     });
+  });
+
+  it("selects the yearly plan SKU when billingCycle is yearly", async () => {
+    const companyId = "d0000000-0000-0000-0000-000000000001";
+    const yearlyGrowthId = "10000000-0000-0000-0000-000000000004";
+
+    getMock.mockResolvedValueOnce({
+      plans: [
+        { id: "10000000-0000-0000-0000-000000000002", name: "Growth", period: "month" },
+        { id: yearlyGrowthId, name: "Growth", period: "year" }
+      ]
+    });
+    postMock.mockResolvedValueOnce({
+      orderCode: 700000000009,
+      status: "pending",
+      checkoutUrl: "https://pay.payos.vn/web/yearly-order"
+    });
+
+    const result = await billingService.upgradePlan({
+      planCode: "growth",
+      billingCycle: "yearly",
+      acceptedPolicy: true,
+      company: { id: companyId }
+    });
+
+    expect(postMock).toHaveBeenCalledWith(
+      "/v1/employer/billing/checkout",
+      expect.objectContaining({
+        companyId,
+        planId: yearlyGrowthId
+      })
+    );
+    expect(result.checkoutUrl).toBe("https://pay.payos.vn/web/yearly-order");
   });
 
   it("propagates 503 error when PayOS is disabled instead of falling back to mock upgrade", async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
 import Card from "react-bootstrap/Card";
@@ -59,11 +59,13 @@ function exportInvoicesCsv(invoices) {
 
 export default function BillingView({
   company = null,
+  companyId: companyIdProp = null,
   activeJobsCount = 0,
   monthlyApplicationsCount = 0
 }) {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const reconcilingOrderRef = useRef(null);
 
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -85,7 +87,7 @@ export default function BillingView({
   const userId = user?.id || null;
   const userEmail = user?.email || "";
   const userCompanyId = user?.companyId || null;
-  const companyId = company?.id || userCompanyId || null;
+  const companyId = companyIdProp || company?.id || userCompanyId || null;
   const companyName = company?.name || "";
 
   const fetchSubscription = useCallback(async () => {
@@ -136,9 +138,20 @@ export default function BillingView({
   useEffect(() => {
     if (!IS_API || !companyId) return;
     let active = true;
-    const params = new URLSearchParams(window.location.search);
-    const urlOrderCode = params.get("orderCode");
-    const isCancelParam = params.get("cancel") === "true" || params.get("status") === "CANCELLED";
+
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashRaw = String(window.location.hash || "");
+    const hashQueryIndex = hashRaw.indexOf("?");
+    const hashParams = hashQueryIndex >= 0
+      ? new URLSearchParams(hashRaw.slice(hashQueryIndex + 1))
+      : new URLSearchParams();
+
+    const rawUrlOrderCode = searchParams.get("orderCode") || hashParams.get("orderCode");
+    const isValidOrderCode = rawUrlOrderCode && /^\d+$/.test(rawUrlOrderCode) && Number(rawUrlOrderCode) > 0;
+    const isCancelParam =
+      searchParams.get("cancel") === "true" ||
+      hashParams.get("cancel") === "true" ||
+      String(searchParams.get("status") || hashParams.get("status") || "").toUpperCase() === "CANCELLED";
 
     let pendingOrder = null;
     try {
@@ -148,8 +161,35 @@ export default function BillingView({
       pendingOrder = null;
     }
 
-    const orderCode = urlOrderCode || (pendingOrder?.companyId === companyId ? pendingOrder.orderCode : null);
-    if (!orderCode) return;
+    const pendingCode = pendingOrder?.companyId === companyId ? String(pendingOrder.orderCode || "") : "";
+    const orderCode = isValidOrderCode
+      ? rawUrlOrderCode
+      : (/^\d+$/.test(pendingCode) && Number(pendingCode) > 0 ? pendingCode : null);
+
+    if (!orderCode || reconcilingOrderRef.current === orderCode) return;
+    reconcilingOrderRef.current = orderCode;
+
+    const cleanupPayosUrlParams = () => {
+      try {
+        const url = new URL(window.location.href);
+        let changed = false;
+        ["orderCode", "code", "id", "cancel", "status", "tab"].forEach((key) => {
+          if (url.searchParams.has(key)) {
+            url.searchParams.delete(key);
+            changed = true;
+          }
+        });
+        if (url.hash && url.hash.includes("?")) {
+          url.hash = url.hash.split("?")[0];
+          changed = true;
+        }
+        if (changed) {
+          window.history.replaceState(null, "", url.pathname + url.search + (url.hash || "#billing"));
+        }
+      } catch {
+        // Ignore history API errors
+      }
+    };
 
     billingService
       .reconcilePayment(companyId, orderCode)
@@ -162,6 +202,7 @@ export default function BillingView({
           } catch {
             // ignore
           }
+          cleanupPayosUrlParams();
           showToast("Thanh toán đã được xác nhận! Gói dịch vụ của bạn đã được kích hoạt.");
           loadSubscription();
         } else if (normalizedStatus === "cancelled" || normalizedStatus === "failed" || isCancelParam) {
@@ -170,11 +211,24 @@ export default function BillingView({
           } catch {
             // ignore
           }
+          cleanupPayosUrlParams();
           showToast("Giao dịch thanh toán chưa hoàn tất hoặc đã bị hủy. Hạn mức hiện tại được giữ nguyên.", "warning");
+        } else {
+          cleanupPayosUrlParams();
         }
       })
-      .catch(() => {
-        // Leave pending order for retry on next load
+      .catch((err) => {
+        if (!active) return;
+        cleanupPayosUrlParams();
+        showToast(
+          err?.message || "Không thể đối soát trạng thái thanh toán lúc này. Vui lòng thử tải lại trang.",
+          "warning"
+        );
+      })
+      .finally(() => {
+        if (reconcilingOrderRef.current === orderCode) {
+          reconcilingOrderRef.current = null;
+        }
       });
 
     return () => {
@@ -359,10 +413,16 @@ export default function BillingView({
                   Mặc định miễn phí
                 </span>
               )}
-              {isPaidPlan && !isCancelledAtEnd && (
+              {isPaidPlan && !isCancelledAtEnd && overview?.autoRenew && (
                 <span className="badge bg-success text-white px-2 py-1">
                   <i className="bi bi-arrow-repeat me-1" aria-hidden="true" />
                   Đang tự động gia hạn
+                </span>
+              )}
+              {isPaidPlan && !isCancelledAtEnd && !overview?.autoRenew && (
+                <span className="badge bg-info bg-opacity-10 text-info-emphasis border border-info px-2 py-1">
+                  <i className="bi bi-check-circle me-1" aria-hidden="true" />
+                  Đang hoạt động (chưa bật tự gia hạn)
                 </span>
               )}
               {isCancelledAtEnd && (
@@ -661,10 +721,31 @@ export default function BillingView({
                       {formatVnd(inv.amountVnd)}
                     </td>
                     <td className="text-center">
-                      <span className="status-badge status-badge-success">
-                        <i className="bi bi-check2-circle" style={{ fontSize: "11px" }} aria-hidden="true" />
-                        Đã thanh toán
-                      </span>
+                      {(() => {
+                        const invStatus = String(inv.status || "paid").toLowerCase();
+                        if (invStatus === "paid") {
+                          return (
+                            <span className="status-badge status-badge-success">
+                              <i className="bi bi-check2-circle" style={{ fontSize: "11px" }} aria-hidden="true" />
+                              Đã thanh toán
+                            </span>
+                          );
+                        }
+                        if (invStatus === "pending") {
+                          return (
+                            <span className="status-badge status-badge-warning">
+                              <i className="bi bi-hourglass-split" style={{ fontSize: "11px" }} aria-hidden="true" />
+                              Chờ thanh toán
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="status-badge status-badge-secondary">
+                            <i className="bi bi-x-circle" style={{ fontSize: "11px" }} aria-hidden="true" />
+                            {invStatus === "cancelled" ? "Đã hủy" : "Thất bại"}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="text-center">
                       <button

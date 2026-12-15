@@ -21,17 +21,17 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service("employerBillingService")
 public class BillingService {
+    private static final int CHECKOUT_LOCK_STRIPES = 64;
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
     private final ResourceOwnershipService ownershipService;
     private final BillingQuotaService quotaService;
     private final BillingPersistenceService persistenceService;
     private final PayosGatewayClient payosGatewayClient;
-    private final ConcurrentHashMap<UUID, Object> checkoutLocks = new ConcurrentHashMap<>();
+    private final Object[] checkoutLocks = new Object[CHECKOUT_LOCK_STRIPES];
 
     public BillingService(
             JdbcClient jdbcClient,
@@ -46,6 +46,9 @@ public class BillingService {
         this.quotaService = quotaService;
         this.persistenceService = persistenceService;
         this.payosGatewayClient = payosGatewayClient;
+        for (int i = 0; i < CHECKOUT_LOCK_STRIPES; i++) {
+            checkoutLocks[i] = new Object();
+        }
     }
 
     public Summary getSummary(UUID userId, UUID companyId) {
@@ -105,25 +108,22 @@ public class BillingService {
 
     public Checkout createCheckout(UUID userId, BillingDtos.CheckoutRequest request) {
         ownershipService.checkEmployerCompanyOwnership(userId, request.companyId());
+        payosGatewayClient.requireConfigured();
         PaymentRow payment = persistenceService.prepareCheckout(
                 request.companyId(), userId, request.planId(), request.idempotencyKey());
         if (payment.checkoutUrl() == null || payment.checkoutUrl().isBlank()) {
-            Object lock = checkoutLocks.computeIfAbsent(payment.id(), ignored -> new Object());
-            try {
-                synchronized (lock) {
-                    PaymentRow latest = persistenceService.findById(payment.id()).orElse(payment);
-                    if (latest.checkoutUrl() == null || latest.checkoutUrl().isBlank()) {
-                        PayosGatewayClient.CheckoutLink link = payosGatewayClient.createPaymentLink(
-                                latest.orderCode(),
-                                latest.amount(),
-                                "Plan-" + latest.orderCode());
-                        payment = persistenceService.storeCheckoutLink(latest.id(), link.checkoutUrl(), link.paymentLinkId());
-                    } else {
-                        payment = latest;
-                    }
+            Object lock = checkoutLocks[Math.floorMod(payment.id().hashCode(), CHECKOUT_LOCK_STRIPES)];
+            synchronized (lock) {
+                PaymentRow latest = persistenceService.findById(payment.id()).orElse(payment);
+                if (latest.checkoutUrl() == null || latest.checkoutUrl().isBlank()) {
+                    PayosGatewayClient.CheckoutLink link = payosGatewayClient.createPaymentLink(
+                            latest.orderCode(),
+                            latest.amount(),
+                            "Plan-" + latest.orderCode());
+                    payment = persistenceService.storeCheckoutLink(latest.id(), link.checkoutUrl(), link.paymentLinkId());
+                } else {
+                    payment = latest;
                 }
-            } finally {
-                checkoutLocks.remove(payment.id(), lock);
             }
         }
         return new Checkout(payment.orderCode(), payment.status(), payment.checkoutUrl(), payment.invoiceNumber(),

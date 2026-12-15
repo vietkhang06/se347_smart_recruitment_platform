@@ -41,8 +41,8 @@ matchajob:
       client-id: ${PAYOS_CLIENT_ID:}
       api-key: ${PAYOS_API_KEY:}
       checksum-key: ${PAYOS_CHECKSUM_KEY:}
-      return-url: ${PAYOS_RETURN_URL:http://localhost:5173/employer#billing}
-      cancel-url: ${PAYOS_CANCEL_URL:http://localhost:5173/employer#billing}
+      return-url: ${PAYOS_RETURN_URL:http://localhost:5173/employer?tab=billing}
+      cancel-url: ${PAYOS_CANCEL_URL:http://localhost:5173/employer?tab=billing&cancel=true}
 
 management:
   endpoints:

@@ -40,6 +40,40 @@ public class BillingPersistenceService {
             return payment;
         }
 
+        String targetPlanName = jdbcClient.sql("""
+                SELECT name
+                FROM billing_plans
+                WHERE id = ? AND is_active = TRUE AND price > 0
+                """)
+                .param(planId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "The selected plan is unavailable."));
+
+        String currentPlanName = jdbcClient.sql("""
+                SELECT plan.name
+                FROM company_subscriptions sub
+                JOIN billing_plans plan ON plan.id = sub.plan_id
+                WHERE sub.company_id = ?
+                  AND sub.status = 'active'
+                  AND (sub.expires_at IS NULL OR sub.expires_at > now())
+                ORDER BY sub.started_at DESC, sub.id DESC
+                LIMIT 1
+                """)
+                .param(companyId)
+                .query(String.class)
+                .optional()
+                .orElse("Starter");
+
+        int targetRank = planTierRank(targetPlanName);
+        int currentRank = planTierRank(currentPlanName);
+        if (targetRank < currentRank) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Downgrading to a lower tier is not allowed while a higher plan is active.");
+        }
+        if (targetRank == currentRank) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The company is already on this plan tier.");
+        }
+
         int inserted = jdbcClient.sql("""
                 INSERT INTO billing_payments (company_id, plan_id, created_by, order_code, idempotency_key, amount)
                 SELECT ?, plan.id, ?, nextval('billing_order_code_seq'), ?, plan.price
@@ -166,7 +200,11 @@ public class BillingPersistenceService {
                         rs.getString("plan_name"),
                         rs.getString("currency")))
                 .optional()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment order was not found."));
+                .orElse(null);
+        if (payment == null) {
+            // Acknowledge unknown/test orderCode (e.g. PayOS confirmWebhook probe orderCode=123) without failing.
+            return;
+        }
 
         if ("PAID".equalsIgnoreCase(signal.status()) && signal.amount() != payment.amount()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment amount does not match the invoice.");
@@ -307,5 +345,14 @@ public class BillingPersistenceService {
 
     private static String invoiceNumber(long orderCode) {
         return "MJ-" + orderCode;
+    }
+
+    private static int planTierRank(String planName) {
+        if (planName == null) return 0;
+        return switch (planName.trim().toLowerCase()) {
+            case "scale" -> 2;
+            case "growth" -> 1;
+            default -> 0;
+        };
     }
 }

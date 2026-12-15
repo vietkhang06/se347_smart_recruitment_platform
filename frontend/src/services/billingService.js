@@ -9,6 +9,7 @@ const CACHED_PLAN_KEY = "matchajob_cached_plan_summary_v1";
 
 const PAYMENT_METHOD_LABELS = {
   qr: "VietQR Chuyển khoản 24/7",
+  payos: "Cổng thanh toán PayOS (VietQR)",
   card: "Thẻ Quốc tế (Visa / Mastercard)",
   invoice: "Hợp đồng & Hóa đơn VAT"
 };
@@ -346,9 +347,21 @@ export const billingService = {
         );
       }
 
+      const targetCycle = String(billingCycle || "monthly").trim().toLowerCase() === "yearly"
+        ? "yearly"
+        : "monthly";
+      const normalizePeriod = (period) => {
+        const p = String(period || "").trim().toLowerCase();
+        return p === "year" || p === "yearly" || p === "annual" ? "yearly" : "monthly";
+      };
+
       const summary = await billingService.getSummary(resolvedCompanyId);
       const matchedPlan = Array.isArray(summary?.plans)
-        ? summary.plans.find((p) => String(p.name || "").trim().toLowerCase() === targetCode)
+        ? summary.plans.find(
+            (p) =>
+              String(p.name || "").trim().toLowerCase() === targetCode &&
+              normalizePeriod(p.period) === targetCycle
+          )
         : null;
       if (!matchedPlan?.id) {
         throw makeMockError(

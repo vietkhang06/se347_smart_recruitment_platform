@@ -115,6 +115,9 @@ public class PayosGatewayClient {
 
     public PaymentSignal verifyWebhook(JsonNode envelope) {
         requireConfigured();
+        if (envelope == null || !envelope.isObject()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid payment callback payload.");
+        }
         JsonNode data = envelope.path("data");
         String suppliedSignature = envelope.path("signature").asText("");
         if (!data.isObject() || suppliedSignature.isBlank()
@@ -148,18 +151,25 @@ public class PayosGatewayClient {
     }
 
     private boolean isValidSignature(JsonNode data, String signature) {
+        String normalized = signature == null ? "" : signature.trim().toLowerCase(java.util.Locale.ROOT);
         return MessageDigest.isEqual(
                 hmacSha256(canonicalData(data), properties.getChecksumKey()).getBytes(StandardCharsets.US_ASCII),
-                signature.getBytes(StandardCharsets.US_ASCII));
+                normalized.getBytes(StandardCharsets.US_ASCII));
     }
 
     private static String canonicalData(JsonNode data) {
         Map<String, String> values = new TreeMap<>();
         data.fields().forEachRemaining(entry -> {
             JsonNode value = entry.getValue();
-            String text = value.isNull() ? ""
-                    : value.isContainerNode() ? canonicalJson(value)
-                    : value.asText();
+            String text;
+            if (value == null || value.isNull()) {
+                text = "";
+            } else if (value.isContainerNode()) {
+                text = canonicalJson(value);
+            } else {
+                String raw = value.asText();
+                text = ("null".equals(raw) || "undefined".equals(raw)) ? "" : raw;
+            }
             values.put(entry.getKey(), text);
         });
         return values.entrySet().stream()
@@ -194,7 +204,7 @@ public class PayosGatewayClient {
         }
     }
 
-    private void requireConfigured() {
+    void requireConfigured() {
         if (!properties.isEnabled() || properties.getClientId().isBlank()
                 || properties.getApiKey().isBlank() || properties.getChecksumKey().isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "PayOS sandbox is not configured.");

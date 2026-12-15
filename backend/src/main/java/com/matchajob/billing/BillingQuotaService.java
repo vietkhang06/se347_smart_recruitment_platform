@@ -6,11 +6,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 @Service
 public class BillingQuotaService {
     private static final UUID STARTER_PLAN_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final JdbcClient jdbcClient;
 
     public BillingQuotaService(JdbcClient jdbcClient) {
@@ -19,15 +22,15 @@ public class BillingQuotaService {
 
     @Transactional
     public void reserveActiveJob(UUID companyId) {
+        jdbcClient.sql("SELECT id FROM companies WHERE id = ? FOR UPDATE")
+                .param(companyId)
+                .query(UUID.class)
+                .optional()
+                .orElseThrow(() -> new IllegalStateException("Company was not found for billing quota check."));
+
         ensureActiveSubscription(companyId);
         SubscriptionUsage usage = jdbcClient.sql("""
-                SELECT subscription.id,
-                       (SELECT COUNT(*)::INTEGER
-                        FROM jobs
-                        WHERE jobs.company_id = subscription.company_id
-                          AND jobs.deleted_at IS NULL
-                          AND LOWER(jobs.status) = 'active') AS jobs_used,
-                       plan.quota
+                SELECT subscription.id, plan.quota
                 FROM company_subscriptions subscription
                 JOIN billing_plans plan ON plan.id = subscription.plan_id
                 WHERE subscription.company_id = ?
@@ -40,12 +43,25 @@ public class BillingQuotaService {
                 .param(companyId)
                 .query((rs, rowNum) -> new SubscriptionUsage(
                         rs.getObject("id", UUID.class),
-                        rs.getInt("jobs_used"),
+                        0,
                         rs.getInt("quota")))
                 .optional()
                 .orElseThrow(() -> new IllegalStateException("No active billing subscription is available."));
 
-        if (usage.jobsUsed() >= usage.quota()) {
+        LocalDate todayVn = LocalDate.now(VN_ZONE);
+        int activeJobsUsed = jdbcClient.sql("""
+                SELECT COUNT(*)::INTEGER
+                FROM jobs
+                WHERE company_id = ?
+                  AND deleted_at IS NULL
+                  AND LOWER(status) = 'active'
+                  AND (deadline IS NULL OR deadline >= ?)
+                """)
+                .params(companyId, todayVn)
+                .query(Integer.class)
+                .single();
+
+        if (activeJobsUsed >= usage.quota()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The active job quota for this plan has been reached.");
         }
         jdbcClient.sql("""
@@ -53,7 +69,7 @@ public class BillingQuotaService {
                 SET jobs_used = ?, updated_at = now()
                 WHERE id = ?
                 """)
-                .params(usage.jobsUsed() + 1, usage.subscriptionId())
+                .params(activeJobsUsed + 1, usage.subscriptionId())
                 .update();
     }
 
