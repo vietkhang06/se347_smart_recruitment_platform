@@ -16,6 +16,7 @@ const RoleSelectPage = lazy(() => import("./pages/auth/RoleSelectPage"));
 const LoginPage = lazy(() => import("./pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("./pages/auth/RegisterPage"));
 const EmailVerificationPage = lazy(() => import("./pages/auth/EmailVerificationPage"));
+const CandidateGoogleCallbackPage = lazy(() => import("./pages/auth/CandidateGoogleCallbackPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/auth/ForgotPasswordPage"));
 const ResetPasswordPage = lazy(() => import("./pages/auth/ResetPasswordPage"));
 const ProfilePage = lazy(() => import("./pages/candidate/ProfilePage"));
@@ -42,7 +43,8 @@ const AUTH_ALWAYS_STANDALONE_ROUTES = new Set([
   "/role",
   "/login",
   "/register",
-  "/verify-email"
+  "/verify-email",
+  "/auth/google/callback"
 ]);
 
 const AUTH_GUEST_ONLY_STANDALONE_ROUTES = new Set([
@@ -94,6 +96,7 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/verify-email" element={<EmailVerificationPage />} />
+          <Route path="/auth/google/callback" element={<CandidateGoogleCallbackPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 
