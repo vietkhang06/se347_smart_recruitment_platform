@@ -2,9 +2,9 @@
 FROM maven:3.9-eclipse-temurin-21-alpine AS build
 WORKDIR /app
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
 COPY src ./src
-RUN mvn package -DskipTests -B
+RUN --mount=type=cache,id=matchajob-maven,target=/root/.m2,sharing=locked \
+    mvn package -DskipTests -B -ntp
 
 # Runtime stage
 FROM eclipse-temurin:21-jre-alpine
@@ -14,7 +14,7 @@ WORKDIR /app
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 COPY --from=build /app/target/*.jar app.jar
-RUN mkdir -p /data/cv && chown -R appuser:appgroup /app /data/cv
+RUN mkdir -p /data/cv /data/media && chown -R appuser:appgroup /app /data/cv /data/media
 USER appuser
 
 EXPOSE 8080

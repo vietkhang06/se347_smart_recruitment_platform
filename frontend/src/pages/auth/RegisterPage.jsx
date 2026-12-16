@@ -202,9 +202,17 @@ export default function RegisterPage() {
   const handleGoogleRegister = async () => {
     if (busy || success) return;
     setError("");
+    setOauthNotice("");
 
     const googleClientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
     if (googleClientId) {
+      if (!terms) {
+        setFieldErrors((current) => ({
+          ...current,
+          terms: "Vui lòng đồng ý với Điều khoản dịch vụ và Chính sách quyền riêng tư."
+        }));
+        return;
+      }
       try {
         await authService.startGoogleOAuth({ role: "CANDIDATE", fullName: name.trim() });
       } catch (err) {
@@ -347,6 +355,14 @@ export default function RegisterPage() {
       }
 
       const successMsg = formatRegisterSuccessMessage(result?.message, "candidate");
+      // Registration does not create a session. Pending users must verify email
+      // before attempting login; do not redirect them into a guaranteed 403.
+      const status = String(result?.status || "").trim().toLowerCase();
+      const requiresVerification = IS_API && (
+        result?.is_verified === false ||
+        result?.isVerified === false ||
+        status === "pending_verification"
+      );
       setHasSubmitted(false);
       setPassword("");
       setConfirmPassword("");
@@ -354,14 +370,27 @@ export default function RegisterPage() {
       setFieldErrors({});
       setDuplicateEmail(false);
       setSuccess(successMsg);
-      navigate("/login", {
-        replace: true,
-        state: {
-          registerSuccess: true,
-          registerMessage: successMsg,
-          prefillEmail: normalizedEmail
-        }
-      });
+      if (requiresVerification) {
+        navigate("/verify-email", {
+          replace: true,
+          state: {
+            email: normalizedEmail,
+            role: "candidate",
+            fromRegister: true,
+            registerMessage: successMsg,
+            sharedDraft: { name: name.trim(), email: normalizedEmail }
+          }
+        });
+      } else {
+        navigate("/login", {
+          replace: true,
+          state: {
+            registerSuccess: true,
+            registerMessage: successMsg,
+            prefillEmail: normalizedEmail
+          }
+        });
+      }
     } catch (err) {
       const isDup = isDuplicateEmailError(err);
       setDuplicateEmail(isDup);

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import AuthLayout from "../../components/auth/AuthLayout";
 import AuthButton from "../../components/auth/AuthButton";
 import { authService } from "../../services/authService";
+import { completeCandidateGoogleOidc } from "../../services/candidateGoogleOidc";
 
 function resolvePostLoginRoute(user, redirectPath) {
   if (typeof redirectPath === "string" && redirectPath.startsWith("/") && !redirectPath.startsWith("//")) {
@@ -36,6 +37,15 @@ export default function GoogleCallbackPage() {
       const code = searchParams.get("code") || "";
       const state = searchParams.get("state") || "";
       try {
+        const hasSharedPkce = Boolean(sessionStorage.getItem("matchajob_google_pkce_state"));
+        const hasLegacyCandidatePkce = Boolean(sessionStorage.getItem("matchajob_candidate_google_pkce"));
+        if (!hasSharedPkce && hasLegacyCandidatePkce) {
+          const legacyUser = await completeCandidateGoogleOidc(window.location.search);
+          if (!cancelled) {
+            navigate(resolvePostLoginRoute(legacyUser, ""), { replace: true });
+          }
+          return;
+        }
         const result = await authService.completeGoogleOAuthCallback({ code, state });
         if (!cancelled) {
           navigate(resolvePostLoginRoute(result.user, result.redirect), { replace: true });

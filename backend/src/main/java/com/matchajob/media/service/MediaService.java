@@ -26,7 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
-@Service
+@Service("mediaAssetService")
 public class MediaService {
 
     public static final String TYPE_USER_AVATAR = "user_avatar";

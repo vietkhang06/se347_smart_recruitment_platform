@@ -16,6 +16,7 @@ import {
   getRoleHomePath,
   isReturnPathAllowedForRole
 } from "../../services/authPolicy";
+import { authService } from "../../services/authService";
 import {
   validateEmail as validateEmailValue,
   validateLoginPassword as validatePasswordValue
@@ -242,6 +243,7 @@ export default function LoginPage() {
   const handleGoogleLogin = async () => {
     if (busy) return;
     setFormError("");
+    setOauthNotice("");
 
     const googleClientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
     if (googleClientId) {
@@ -249,7 +251,11 @@ export default function LoginPage() {
         typeof location.state?.from === "string" && location.state.from.startsWith("/")
           ? location.state.from
           : "";
-      await authService.startGoogleOAuth({ role: "CANDIDATE", redirect });
+      try {
+        await authService.startGoogleOAuth({ role: "CANDIDATE", redirect });
+      } catch (error) {
+        setOauthNotice(error?.message || "Không thể mở đăng nhập Google.");
+      }
       return;
     }
 

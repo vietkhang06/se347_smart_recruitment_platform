@@ -64,7 +64,7 @@ describe("Password Management & Subscription Billing Policy", () => {
     authContextMock.user = { ...DEFAULT_EMPLOYER_USER };
   });
 
-  it("ChangePasswordModal kiểm tra mật khẩu hiện tại sai, đổi thành công và hỏi xác nhận đăng xuất các thiết bị khác", async () => {
+  it("ChangePasswordModal kiểm tra mật khẩu sai, đổi thành công và không hứa thu hồi phiên từ xa", async () => {
     const onSuccess = vi.fn();
     const onHide = vi.fn();
 
@@ -91,7 +91,7 @@ describe("Password Management & Subscription Billing Policy", () => {
     fireEvent.click(submitBtn);
     expect(await screen.findByText(/Mật khẩu hiện tại không chính xác/i)).toBeTruthy();
 
-    // 2. Đổi thành công -> hiện bước hỏi xác nhận đăng xuất các thiết bị khác
+    // 2. Đổi thành công -> hiện thông báo giới hạn thu hồi phiên
     fireEvent.change(currentInput, { target: { value: "OldPass123!" } });
     authApiMock.changePassword.mockResolvedValueOnce({ message: "Đổi mật khẩu thành công." });
     fireEvent.click(submitBtn);
@@ -104,12 +104,13 @@ describe("Password Management & Subscription Billing Policy", () => {
     );
 
     const confirmPanel = await screen.findByTestId("password-session-confirm");
-    expect(confirmPanel.textContent).toContain("đăng xuất các tài khoản / thiết bị khác");
+    expect(confirmPanel.textContent).toContain("trang này không thể tự đăng xuất thiết bị khác");
     expect(onHide).not.toHaveBeenCalled();
 
-    // 3. Xác nhận mặc định ("Đăng xuất các thiết bị khác") -> ghi tín hiệu localStorage & đóng modal
-    fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
-    expect(localStorage.getItem("matchajob_logout_other_sessions_at")).toBeTruthy();
+    // 3. Hoàn tất không phát tín hiệu giả thu hồi JWT và đóng modal
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hoàn tất" }));
+    expect(localStorage.getItem("matchajob_logout_other_sessions_at")).toBeNull();
     expect(onSuccess).toHaveBeenCalledWith(expect.stringMatching(/Đổi mật khẩu thành công/i));
     expect(onHide).toHaveBeenCalled();
   });
@@ -154,10 +155,10 @@ describe("Password Management & Subscription Billing Policy", () => {
       })
     );
 
-    // Chuyển sang bước xác nhận đăng xuất các thiết bị khác, chọn giữ nguyên các phiên khác
+    // Chuyển sang thông báo hoàn tất, không cho chọn trạng thái phiên mà FE không kiểm soát
     expect(await screen.findByTestId("password-session-confirm")).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: /Duy trì đăng nhập trên các thiết bị khác/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hoàn tất" }));
 
     expect(localStorage.getItem("matchajob_logout_other_sessions_at")).toBeNull();
     expect(onSuccess).toHaveBeenCalledWith(expect.stringMatching(/Đặt lại mật khẩu thành công/i));
@@ -231,9 +232,9 @@ describe("Password Management & Subscription Billing Policy", () => {
     fireEvent.change(screen.getByLabelText("Xác nhận mật khẩu mới"), { target: { value: "UpdatedPass8!" } });
     fireEvent.click(screen.getByRole("button", { name: "Cập nhật mật khẩu" }));
 
-    // Sau khi đặt lại thành công -> hiện xác nhận đăng xuất thiết bị khác
+    // Sau khi đặt lại thành công -> hiện thông báo tình trạng phiên
     expect(await screen.findByTestId("password-session-confirm")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hoàn tất" }));
     expect(await screen.findByText("Employer Profile Target")).toBeTruthy();
     unmount();
   });
