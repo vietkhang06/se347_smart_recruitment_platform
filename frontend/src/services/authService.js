@@ -102,6 +102,38 @@ function readConfiguredAuthPath(envKey) {
   return raw.startsWith("/") ? raw : "";
 }
 
+const GOOGLE_PKCE_STORAGE_KEY = "matchajob_google_pkce_state";
+let inflightGoogleCallback = { key: "", promise: null };
+
+function randomBase64Url(byteLength = 32) {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+async function sha256Base64Url(plain) {
+  const encoded = new TextEncoder().encode(plain);
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+export function getGoogleOAuthConfig() {
+  const clientId = String(import.meta.env?.VITE_GOOGLE_CLIENT_ID || "").trim();
+  const configuredRedirect = String(import.meta.env?.VITE_GOOGLE_REDIRECT_URI || "").trim();
+  const redirectUri = configuredRedirect || `${window.location.origin}/auth/google/callback`;
+  return {
+    enabled: Boolean(clientId),
+    clientId,
+    redirectUri
+  };
+}
+
 export function getAuthVerificationCapabilities() {
   return {
     verifyEmail: true,
@@ -195,14 +227,122 @@ export const authService = {
     );
   },
   async verifyEmailOtp({ email, otp }) {
-    // Endpoint confirmed in Backend Auth PR #70 (not yet merged into main).
+    if (!IS_API) {
+      return {
+        message: "Xác thực địa chỉ email thành công (mock mode).",
+        status: "active",
+        is_verified: true
+      };
+    }
     const path = readConfiguredAuthPath("VITE_AUTH_VERIFY_EMAIL_PATH") || "/v1/auth/verify-email";
     return httpClient.post(path, { email: normalize(email), otp: String(otp || "").trim() }, { auth: false });
   },
   async resendEmailOtp({ email }) {
-    // Endpoint confirmed in Backend Auth PR #70 (not yet merged into main).
+    if (!IS_API) {
+      return {
+        message: "Mã xác thực mới đã được gửi (mock mode).",
+        cooldown_seconds: 60,
+        expires_in_minutes: 10
+      };
+    }
     const path = readConfiguredAuthPath("VITE_AUTH_RESEND_OTP_PATH") || "/v1/auth/resend-otp";
     return httpClient.post(path, { email: normalize(email) }, { auth: false });
+  },
+  async startGoogleOAuth({ role = "CANDIDATE", redirect = "", fullName = "" } = {}) {
+    const config = getGoogleOAuthConfig();
+    if (!config.enabled) {
+      throw new Error("Google OAuth chưa được cấu hình (thiếu VITE_GOOGLE_CLIENT_ID).");
+    }
+    inflightGoogleCallback = { key: "", promise: null };
+    const codeVerifier = randomBase64Url(48);
+    const codeChallenge = await sha256Base64Url(codeVerifier);
+    const state = randomBase64Url(24);
+    const nonce = randomBase64Url(24);
+    const trimmedName = String(fullName || "").trim();
+
+    sessionStorage.setItem(
+      GOOGLE_PKCE_STORAGE_KEY,
+      JSON.stringify({
+        codeVerifier,
+        state,
+        nonce,
+        role: String(role || "CANDIDATE").toUpperCase(),
+        redirectUri: config.redirectUri,
+        redirect: typeof redirect === "string" && redirect.startsWith("/") ? redirect : "",
+        ...(trimmedName ? { fullName: trimmedName } : {})
+      })
+    );
+
+    const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    authUrl.searchParams.set("client_id", config.clientId);
+    authUrl.searchParams.set("redirect_uri", config.redirectUri);
+    authUrl.searchParams.set("response_type", "code");
+    authUrl.searchParams.set("scope", "openid email profile");
+    authUrl.searchParams.set("state", state);
+    authUrl.searchParams.set("nonce", nonce);
+    authUrl.searchParams.set("code_challenge", codeChallenge);
+    authUrl.searchParams.set("code_challenge_method", "S256");
+    authUrl.searchParams.set("prompt", "select_account");
+    window.location.assign(authUrl.toString());
+  },
+  async completeGoogleOAuthCallback({ code, state }) {
+    const callbackKey = `${String(code || "")}:${String(state || "")}`;
+    if ((code || state) && inflightGoogleCallback.key === callbackKey && inflightGoogleCallback.promise) {
+      return inflightGoogleCallback.promise;
+    }
+
+    const runPromise = (async () => {
+      const rawSaved = sessionStorage.getItem(GOOGLE_PKCE_STORAGE_KEY);
+      sessionStorage.removeItem(GOOGLE_PKCE_STORAGE_KEY);
+      if (!rawSaved) {
+        throw new Error("Phiên xác thực Google đã hết hạn hoặc không hợp lệ.");
+      }
+      const saved = JSON.parse(rawSaved);
+      if (!state || state !== saved.state) {
+        throw new Error("Tham số state Google OAuth không khớp (nghi ngờ CSRF).");
+      }
+      if (!code) {
+        throw new Error("Thiếu authorization code từ Google.");
+      }
+
+      const response = await httpClient.post(
+        "/v1/auth/google",
+        {
+          code,
+          code_verifier: saved.codeVerifier,
+          redirect_uri: saved.redirectUri,
+          nonce: saved.nonce,
+          state,
+          role: saved.role,
+          ...(saved.fullName ? { full_name: saved.fullName } : {})
+        },
+        { auth: false }
+      );
+      if (!response?.access_token) {
+        throw new Error("Máy chủ không trả token đăng nhập Google.");
+      }
+      localStorage.setItem(TOKEN_KEY, response.access_token);
+      localStorage.removeItem("matchajob_active_candidate_id");
+      try {
+        const user = apiSession(await httpClient.get("/v1/users/me"));
+        persist(user);
+        return { user, redirect: saved.redirect || "" };
+      } catch (error) {
+        this.logout();
+        throw error;
+      }
+    })();
+
+    if (code || state) {
+      inflightGoogleCallback = { key: callbackKey, promise: runPromise };
+      runPromise.finally(() => {
+        if (inflightGoogleCallback.promise === runPromise) {
+          inflightGoogleCallback = { key: "", promise: null };
+        }
+      });
+    }
+
+    return runPromise;
   },
   async requestPasswordReset({ email }) {
     if (!IS_API) {
@@ -246,6 +386,7 @@ export const authService = {
     return this.loginWithCredentials(email, requestedRole, password);
   },
   logout() {
+    inflightGoogleCallback = { key: "", promise: null };
     storage.setUser(null);
     [TOKEN_KEY, "matchajob_active_user_id", "matchajob_active_candidate_id"].forEach(key => localStorage.removeItem(key));
     window.dispatchEvent(new Event("matchajob:auth-changed"));

@@ -280,9 +280,53 @@ export default function EmployerRegisterFlow({
     }
   };
 
-  const handleGoogleEmployerRegister = () => {
+  const handleGoogleEmployerRegister = async () => {
     if (busy) return;
     setFormError("");
+    setOauthNotice("");
+
+    const googleClientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+    if (googleClientId) {
+      const trimmedName = name.trim();
+      const normalizedMail = normalizeEmail(email);
+      const trimmedCompany = companyName.trim();
+      const cleanedPhone = phone.trim() ? normalizePhone(phone) : "";
+      const trimmedWebsite = website.trim();
+      const trimmedAddress = address.trim();
+
+      if (
+        IS_API &&
+        (trimmedName || normalizedMail || trimmedCompany || cleanedPhone || trimmedWebsite || trimmedAddress || companySize)
+      ) {
+        try {
+          sessionStorage.setItem(
+            PENDING_EMPLOYER_ONBOARDING_KEY,
+            JSON.stringify({
+              ...(normalizedMail ? { email: normalizedMail } : {}),
+              ...(trimmedName ? { fullName: trimmedName } : {}),
+              ...(trimmedCompany ? { companyName: trimmedCompany } : {}),
+              ...(cleanedPhone ? { phone: cleanedPhone } : {}),
+              ...(trimmedWebsite ? { website: trimmedWebsite } : {}),
+              ...(trimmedAddress ? { address: trimmedAddress } : {}),
+              ...(companySize ? { size: companySize } : {})
+            })
+          );
+        } catch {
+          // Bỏ qua nếu sessionStorage bị chặn
+        }
+      }
+
+      try {
+        await authService.startGoogleOAuth({
+          role: "EMPLOYER",
+          redirect: "/employer",
+          fullName: trimmedName
+        });
+      } catch (err) {
+        setFormError(err?.message || "Không thể khởi tạo đăng ký Nhà tuyển dụng qua Google.");
+      }
+      return;
+    }
 
     const configuredOAuthUrl = String(import.meta.env.VITE_GOOGLE_OAUTH_URL || "").trim();
     if (configuredOAuthUrl && /^https?:\/\//i.test(configuredOAuthUrl)) {

@@ -1,6 +1,7 @@
 package com.matchajob.common.exception;
 
 import com.matchajob.auth.exception.AuthException;
+import com.matchajob.auth.exception.RateLimitExceededException;
 import com.matchajob.billing.exception.BillingOperationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +42,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 ex.getMessage(),
                 ex.getErrorCode().toLowerCase().replace('_', '-'));
         problem.setProperty("code", ex.getErrorCode());
+        if (ex instanceof RateLimitExceededException rateEx) {
+            problem.setProperty("retryAfterSeconds", rateEx.getRetryAfterSeconds());
+            return ResponseEntity.status(ex.getStatus())
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(rateEx.getRetryAfterSeconds()))
+                    .body(problem);
+        }
         return ResponseEntity.status(ex.getStatus()).body(problem);
     }
 

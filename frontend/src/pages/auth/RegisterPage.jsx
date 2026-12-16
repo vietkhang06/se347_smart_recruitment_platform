@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { IS_API } from "../../services/dataMode";
-import { startCandidateGoogleOidc } from "../../services/candidateGoogleOidc";
 import { authService } from "../../services/authService";
 import {
   AuthLayout,
@@ -205,7 +204,8 @@ export default function RegisterPage() {
     setError("");
     setOauthNotice("");
 
-    if (import.meta.env.VITE_GOOGLE_CLIENT_ID) {
+    const googleClientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+    if (googleClientId) {
       if (!terms) {
         setFieldErrors((current) => ({
           ...current,
@@ -214,10 +214,9 @@ export default function RegisterPage() {
         return;
       }
       try {
-        const url = await startCandidateGoogleOidc();
-        window.location.assign(url);
-      } catch (error) {
-        setOauthNotice(error?.message || "Không thể mở đăng ký Google.");
+        await authService.startGoogleOAuth({ role: "CANDIDATE", fullName: name.trim() });
+      } catch (err) {
+        setError(err?.message || "Không thể khởi tạo đăng nhập Google.");
       }
       return;
     }

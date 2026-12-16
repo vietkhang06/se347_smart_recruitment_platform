@@ -8,6 +8,7 @@ import com.matchajob.user.model.User;
 import com.matchajob.user.repository.CandidateProfileRepository;
 import com.matchajob.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,6 +34,7 @@ public class AuthService {
     private final CandidateProfileRepository candidateProfileRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final EmailVerificationService emailVerificationService;
     private final boolean requireEmailVerification;
 
     public AuthService(
@@ -42,10 +44,23 @@ public class AuthService {
             JwtTokenProvider jwtTokenProvider,
             @Value("${app.auth.require-email-verification:true}") boolean requireEmailVerification
     ) {
+        this(userRepository, candidateProfileRepository, passwordEncoder, jwtTokenProvider, null, requireEmailVerification);
+    }
+
+    @Autowired
+    public AuthService(
+            UserRepository userRepository,
+            CandidateProfileRepository candidateProfileRepository,
+            PasswordEncoder passwordEncoder,
+            JwtTokenProvider jwtTokenProvider,
+            @Autowired(required = false) EmailVerificationService emailVerificationService,
+            @Value("${app.auth.require-email-verification:true}") boolean requireEmailVerification
+    ) {
         this.userRepository = userRepository;
         this.candidateProfileRepository = candidateProfileRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.emailVerificationService = emailVerificationService;
         this.requireEmailVerification = requireEmailVerification;
     }
 
@@ -103,7 +118,7 @@ public class AuthService {
             isVerified = true;
         }
 
-        String fullName = deriveFullName(normalizedEmail);
+        String fullName = resolveFullName(request.getFullName(), normalizedEmail);
         String dbRole = roleUpper.toLowerCase(Locale.ROOT);
 
         User user = User.builder()
@@ -129,6 +144,10 @@ public class AuthService {
                         .updatedAt(Instant.now())
                         .build();
                 candidateProfileRepository.saveAndFlush(profile);
+            }
+
+            if (requireEmailVerification && emailVerificationService != null) {
+                emailVerificationService.issueAndSendInitialOtp(user);
             }
         } catch (DataIntegrityViolationException ex) {
             if (isEmailUniqueViolation(ex)) {
@@ -180,7 +199,10 @@ public class AuthService {
         userRepository.save(user);
 
         String roleUpper = user.getRole() != null ? user.getRole().toUpperCase(Locale.ROOT) : "CANDIDATE";
-        String token = jwtTokenProvider.generateToken(user.getId());
+        int tokenVersion = user.getTokenVersion() != null ? user.getTokenVersion() : 0;
+        String token = tokenVersion == 0
+                ? jwtTokenProvider.generateToken(user.getId())
+                : jwtTokenProvider.generateToken(user.getId(), tokenVersion);
 
         log.info("User {} successfully logged in with role: {}", user.getId(), roleUpper);
 
@@ -211,6 +233,14 @@ public class AuthService {
             return localPart.substring(0, MAX_FULL_NAME_LENGTH);
         }
         return localPart;
+    }
+
+    public static String resolveFullName(String requestedFullName, String normalizedEmail) {
+        if (requestedFullName != null && !requestedFullName.isBlank()) {
+            String trimmed = requestedFullName.trim();
+            return trimmed.length() > MAX_FULL_NAME_LENGTH ? trimmed.substring(0, MAX_FULL_NAME_LENGTH) : trimmed;
+        }
+        return deriveFullName(normalizedEmail);
     }
 
     private boolean isEmailUniqueViolation(DataIntegrityViolationException ex) {

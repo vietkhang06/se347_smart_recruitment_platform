@@ -191,5 +191,33 @@ class SecurityFilterChainMockMvcTest {
         mockMvc.perform(get("/v1/saved-jobs").header("Authorization", "Bearer " + candidateToken))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    @DisplayName("11. Database outage returns 500 Problem JSON and recovers to 200 OK once DB is back")
+    void databaseOutageAndRecovery_returns500ThenRecoversTo200() throws Exception {
+        UUID userId = UUID.randomUUID();
+        String token = jwtTokenProvider.generateToken(userId, "recover@example.com", "candidate");
+        User activeUser = User.builder()
+                .id(userId)
+                .email("recover@example.com")
+                .role("candidate")
+                .status("active")
+                .isVerified(true)
+                .build();
+
+        when(userRepository.findById(userId))
+                .thenThrow(new QueryTimeoutException("Simulated DB outage"))
+                .thenReturn(Optional.of(activeUser));
+
+        mockMvc.perform(get("/test/protected")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.detail").value("Authentication service database is temporarily unavailable"));
+
+        mockMvc.perform(get("/test/protected")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
 }
 

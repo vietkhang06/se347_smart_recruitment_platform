@@ -22,7 +22,7 @@ public class MediaController {
     public ResponseEntity<Map<String,Object>> upload(Authentication auth, @RequestParam String purpose, @RequestParam MultipartFile file) throws IOException {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.upload(SecurityUtils.extractUserId(auth), purpose, file).response());
     }
-    @GetMapping("/{id}")
+    @GetMapping("/{id}/metadata")
     public Map<String,Object> metadata(@PathVariable UUID id, Authentication auth) {
         return service.metadata(id, SecurityUtils.extractUserId(auth)).response();
     }
