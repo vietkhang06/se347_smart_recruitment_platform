@@ -7,6 +7,14 @@ server:
 spring:
   application:
     name: matchajob-backend
+  mail:
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:true}
+          starttls:
+            enable: ${SMTP_STARTTLS:true}
+            required: ${SMTP_STARTTLS:true}
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
@@ -59,9 +67,18 @@ security:
     secret: ${JWT_SECRET}
 
 app:
+  mail:
+    enabled: ${APP_MAIL_ENABLED:true}
+    from: ${APP_MAIL_FROM:no-reply@matchajob.vn}
   auth:
     require-email-verification: ${REQUIRE_EMAIL_VERIFICATION:true}
     expose-dev-reset-token: false
+    google:
+      enabled: ${GOOGLE_OAUTH_ENABLED:false}
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:https://matchajob.vn/auth/google/callback}
+      allow-verified-email-link: false
   seed:
     demo-users:
       enabled: false

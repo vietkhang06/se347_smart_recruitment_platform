@@ -76,6 +76,7 @@ public class BillingQuotaService {
     @Transactional
     public void releaseActiveJob(UUID companyId) {
         ensureActiveSubscription(companyId);
+        LocalDate todayVn = LocalDate.now(VN_ZONE);
         jdbcClient.sql("""
                 UPDATE company_subscriptions
                 SET jobs_used = GREATEST((
@@ -84,13 +85,14 @@ public class BillingQuotaService {
                     WHERE jobs.company_id = company_subscriptions.company_id
                       AND jobs.deleted_at IS NULL
                       AND LOWER(jobs.status) = 'active'
+                      AND (jobs.deadline IS NULL OR jobs.deadline >= ?)
                 ) - 1, 0),
                     updated_at = now()
                 WHERE company_id = ?
                   AND status = 'active'
                   AND (expires_at IS NULL OR expires_at > now())
                 """)
-                .param(companyId)
+                .params(todayVn, companyId)
                 .update();
     }
 
@@ -107,21 +109,23 @@ public class BillingQuotaService {
                 .param(companyId)
                 .update();
 
+        LocalDate todayVn = LocalDate.now(VN_ZONE);
         jdbcClient.sql("""
                 INSERT INTO company_subscriptions (company_id, plan_id, status, started_at, expires_at, jobs_used)
-                SELECT ?, ?, 'active', now(), now() + INTERVAL '30 days',
+                SELECT ?, ?, 'active', now(), NULL,
                        (SELECT COUNT(*)::INTEGER
                         FROM jobs
                         WHERE jobs.company_id = ?
                           AND jobs.deleted_at IS NULL
-                          AND LOWER(jobs.status) = 'active')
+                          AND LOWER(jobs.status) = 'active'
+                          AND (jobs.deadline IS NULL OR jobs.deadline >= ?))
                 WHERE NOT EXISTS (
                     SELECT 1 FROM company_subscriptions
                     WHERE company_id = ? AND status = 'active'
                 )
                 ON CONFLICT (company_id) WHERE status = 'active' DO NOTHING
                 """)
-                .params(companyId, STARTER_PLAN_ID, companyId, companyId)
+                .params(companyId, STARTER_PLAN_ID, companyId, todayVn, companyId)
                 .update();
     }
 

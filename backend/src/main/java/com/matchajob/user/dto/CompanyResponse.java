@@ -29,8 +29,14 @@ public class CompanyResponse {
     @JsonProperty("logo_url")
     private String logoUrl;
 
+    @JsonProperty("logo_media_id")
+    private UUID logoMediaId;
+
     @JsonProperty("cover_image_url")
     private String coverImageUrl;
+
+    @JsonProperty("cover_media_id")
+    private UUID coverMediaId;
 
     private String industry;
 
@@ -76,7 +82,9 @@ public class CompanyResponse {
                 .name(company.getName())
                 .shortName(company.getShortName())
                 .logoUrl(company.getLogoUrl())
+                .logoMediaId(company.getLogoMediaId())
                 .coverImageUrl(company.getCoverImageUrl())
+                .coverMediaId(company.getCoverMediaId())
                 .industry(company.getIndustry())
                 .size(company.getSize())
                 .location(company.getLocation())

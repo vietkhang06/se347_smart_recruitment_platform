@@ -16,7 +16,7 @@ import {
   getRoleHomePath,
   isReturnPathAllowedForRole
 } from "../../services/authPolicy";
-import { startCandidateGoogleOidc } from "../../services/candidateGoogleOidc";
+import { authService } from "../../services/authService";
 import {
   validateEmail as validateEmailValue,
   validateLoginPassword as validatePasswordValue
@@ -245,12 +245,14 @@ export default function LoginPage() {
     setFormError("");
     setOauthNotice("");
 
-    // Candidate-only PKCE flow; shared Employer OAuth path stays unchanged.
-    if (new URLSearchParams(location.search).get("role") !== "employer" &&
-        import.meta.env.VITE_GOOGLE_CLIENT_ID) {
+    const googleClientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+    if (googleClientId) {
+      const redirect =
+        typeof location.state?.from === "string" && location.state.from.startsWith("/")
+          ? location.state.from
+          : "";
       try {
-        const url = await startCandidateGoogleOidc();
-        window.location.assign(url);
+        await authService.startGoogleOAuth({ role: "CANDIDATE", redirect });
       } catch (error) {
         setOauthNotice(error?.message || "Không thể mở đăng nhập Google.");
       }

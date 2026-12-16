@@ -18,6 +18,7 @@ import json
 import logging
 import platform
 import random
+import shlex
 import subprocess
 import sys
 import time
@@ -448,7 +449,8 @@ def benchmark_fallback_resilience() -> Dict[str, Any]:
             and gated.skills_score == 0
             and gated.experience_score == 0
             and gated.breakdown.get("experience_gated") is True
-            and "gated to 0%" in (gated.rationale or "")
+            and gated.breakdown.get("credited_experience_years") == 0
+            and "Credited 0 of 8 reported year(s)" in (gated.rationale or "")
         ),
     })
 
@@ -658,8 +660,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 f"PYTHONPATH=ai-worker uv run --python 3.12 --with-requirements ai-worker/requirements.txt "
                 f"python evaluation/run_final_benchmark.py --seed {args.seed} --warmup {args.warmup} "
                 f"--iterations {args.iterations} --stability-iterations {args.stability_iterations} "
-                f"--output evaluation/results/final_benchmark_results.json "
-                f"--verify-expected evaluation/results/expected_benchmark_snapshot.json"
+                f"--output {shlex.quote(args.output.as_posix())}"
+                + (f" --verify-expected {shlex.quote(args.verify_expected.as_posix())}"
+                   if args.verify_expected else "")
             ),
             "python_version": sys.version.split()[0],
             "platform": platform.platform(),

@@ -16,6 +16,10 @@ import { getMatchingProvenance } from "../../../utils/matchingProvenance";
 import { useToast } from "../../../context/ToastContext";
 import MatchaSelect from "../../../components/common/MatchaSelect";
 
+const comparableScore = (item) => Object.hasOwn(item, "rankingScore")
+  ? item.rankingScore
+  : item.overallScore;
+
 export function exportRankingCSV(items, jobTitle = "vi-tri") {
   const cell = (val) => {
     let text = String(val ?? "");
@@ -23,12 +27,13 @@ export function exportRankingCSV(items, jobTitle = "vi-tri") {
     return '"' + text.replace(/"/g, '""') + '"';
   };
   const rows = [
-    ["Thứ hạng", "Mã hồ sơ", "Họ tên ứng viên", "Giai đoạn", "Điểm tổng thể (%)", "Điểm kỹ năng (%)", "Điểm kinh nghiệm (%)", "Lý do AI đánh giá", "Ngày nộp"],
+    ["Thứ hạng", "Mã hồ sơ", "Họ tên ứng viên", "Giai đoạn", "Điểm xếp hạng (%)", "Điểm tổng thể (%)", "Điểm kỹ năng (%)", "Điểm kinh nghiệm (%)", "Lý do AI đánh giá", "Ngày nộp"],
     ...items.map((it) => [
       it.ranking,
       it.applicationId,
       it.candidateName,
       it.stage,
+      comparableScore(it),
       it.overallScore,
       it.skillsScore,
       it.experienceScore,
@@ -158,7 +163,7 @@ export default function RankingView({
     const q = (search || "").toLowerCase().trim();
     const matchName = !q || (item.candidateName || "").toLowerCase().includes(q) || (item.rationale || "").toLowerCase().includes(q);
     const matchStage = stageFilter === "all" || item.stage === stageFilter || item.stageCode === stageFilter;
-    const score = Number(item.overallScore || 0);
+    const score = comparableScore(item);
     const matchMinScore =
       minScoreFilter === "all"
         ? true
@@ -438,7 +443,7 @@ export default function RankingView({
                           <i className={`bi ${medal.icon} me-1`} />
                           {medal.label}
                         </span>
-                        <div className="fs-4 fw-bold text-success">{formatPercent(item.overallScore, 1, "—")}</div>
+                        <div className="fs-4 fw-bold text-success" title="Điểm xếp hạng">{formatPercent(comparableScore(item), 1, "—")}</div>
                       </div>
 
                       <div className="d-flex align-items-center gap-2 mb-2">
@@ -500,11 +505,12 @@ export default function RankingView({
             <div className="d-flex flex-column gap-3">
               {filteredRankings.map((item) => {
                 const medal = getMedalBadge(item.ranking);
-                const scoreVariant = item.overallScore == null
+                const score = comparableScore(item);
+                const scoreVariant = score == null
                   ? "secondary"
-                  : item.overallScore >= 85
+                  : score >= 85
                   ? "success"
-                  : item.overallScore >= 70
+                  : score >= 70
                   ? "info"
                   : "warning";
                 const provenance = getMatchingProvenance(item);
@@ -540,11 +546,11 @@ export default function RankingView({
                       {/* Điểm số & Thanh Progress bar */}
                       <Col xs={12} sm={5} md={4}>
                         <div className="d-flex justify-content-between align-items-center mb-1">
-                          <span className="small text-muted">Độ phù hợp tổng thể:</span>
-                          <span className="small fw-bold text-success">{formatPercent(item.overallScore, 1, "—")}</span>
+                          <span className="small text-muted">Điểm xếp hạng:</span>
+                          <span className="small fw-bold text-success">{formatPercent(score, 1, "—")}</span>
                         </div>
                         <ProgressBar
-                          now={item.overallScore ?? 0}
+                          now={score ?? 0}
                           variant={scoreVariant}
                           style={{ height: "6px" }}
                           className="mb-2"

@@ -52,29 +52,29 @@ public final class RankingPolicyComparator {
         Boolean fallbackUsed = item.getFallbackUsed();
         Boolean embeddingCompatible = item.getEmbeddingCompatible();
 
-        boolean isLegacy = overallScore != null && (
-                scoringMode == null
-                        || ("rule_based_fallback".equals(scoringMode) && Boolean.FALSE.equals(embeddingCompatible))
-                        || algorithmVersion == null
-        );
-        item.setIsLegacy(overallScore == null ? null : isLegacy);
-
+        boolean synthetic = "deterministic_sha256_synthetic".equals(semanticSource)
+                || "java_stub_synthetic".equals(semanticSource);
         ProvenanceTier tier = resolveTier(
                 overallScore, scoringMode, scoringSource, semanticSource,
-                algorithmVersion, fallbackUsed, embeddingCompatible);
+                algorithmVersion, fallbackUsed, embeddingCompatible, item.getEmbeddingFallbackUsed(),
+                synthetic && ruleScore != null);
+        boolean isLegacy = overallScore != null && (scoringMode == null || algorithmVersion == null
+                || ("rule_based_fallback".equals(scoringMode) && Boolean.FALSE.equals(embeddingCompatible))
+                || ("hybrid".equals(scoringMode) && !synthetic && tier != ProvenanceTier.REAL_HYBRID));
+        item.setIsLegacy(overallScore == null ? null : isLegacy);
         item.setProvenanceTier(tier.name());
 
         if (overallScore == null) {
             item.setRankingScore(null);
             item.setRankingScoreBasis("unscored");
-        } else if (("deterministic_sha256_synthetic".equals(semanticSource)
-                || "java_stub_synthetic".equals(semanticSource)) && ruleScore != null) {
+        } else if (synthetic && ruleScore != null) {
             item.setRankingScore(ruleScore);
             item.setRankingScoreBasis("rule_score_synthetic_adjusted");
-        } else if ("hybrid".equals(scoringMode) && "external_embedding_provider".equals(semanticSource)) {
+        } else if (tier == ProvenanceTier.REAL_HYBRID) {
             item.setRankingScore(overallScore);
             item.setRankingScoreBasis("real_hybrid");
-        } else if ("rule_based_fallback".equals(scoringMode)) {
+        } else if ("rule_based_fallback".equals(scoringMode)
+                || ("hybrid".equals(scoringMode) && ruleScore != null)) {
             item.setRankingScore(ruleScore != null ? ruleScore : overallScore);
             item.setRankingScoreBasis("rule_score_fallback");
         } else {
@@ -90,20 +90,20 @@ public final class RankingPolicyComparator {
             String semanticSource,
             String algorithmVersion,
             Boolean fallbackUsed,
-            Boolean embeddingCompatible) {
+            Boolean embeddingCompatible,
+            Boolean embeddingFallbackUsed,
+            boolean hasSyntheticRuleEvidence) {
         if (overallScore == null) {
             return ProvenanceTier.UNSCORED;
         }
         if ("hybrid".equals(scoringMode)
                 && Boolean.TRUE.equals(embeddingCompatible)
                 && "external_embedding_provider".equals(semanticSource)
-                && !Boolean.TRUE.equals(fallbackUsed)) {
+                && Boolean.FALSE.equals(embeddingFallbackUsed)) {
             return ProvenanceTier.REAL_HYBRID;
         }
         if (algorithmVersion != null && (
-                "deterministic_sha256_synthetic".equals(semanticSource)
-                        || "java_stub_synthetic".equals(semanticSource)
-                        || ("rule_based_fallback".equals(scoringMode)
+                hasSyntheticRuleEvidence || ("rule_based_fallback".equals(scoringMode)
                         && scoringSource != null
                         && !Boolean.FALSE.equals(embeddingCompatible)
                         && !Boolean.TRUE.equals(fallbackUsed)))) {
@@ -116,8 +116,8 @@ public final class RankingPolicyComparator {
         if (!(raw instanceof Number num)) {
             return null;
         }
-        int val = (int) Math.round(num.doubleValue());
-        return (val >= 0 && val <= 100) ? val : null;
+        double val = num.doubleValue();
+        return Double.isFinite(val) && val >= 0 && val <= 100 ? (int) Math.round(val) : null;
     }
 
     private static int tierRank(ApplicationRankingItem item) {

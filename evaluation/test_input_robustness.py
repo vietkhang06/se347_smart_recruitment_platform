@@ -106,7 +106,7 @@ def test_unrelated_candidate_with_high_experience_does_not_inflate_score(provide
     assert res_unrelated.overall_score == 0
     assert res_unrelated.breakdown["required_skills_matched"] == []
     assert res_unrelated.breakdown["experience_gated"] is True
-    assert "gated to 0%" in res_unrelated.rationale
+    assert "not supported by relevant skill evidence" in res_unrelated.rationale
 
     # Contrast with a partially qualified candidate who has 2 years and matched skills
     req_partial = MatchScoreRequest(
@@ -167,7 +167,7 @@ def test_experience_gating_boundary_and_empty_skill_set(provider):
     """
     Validates all 7 experience-gating scenarios per DO 3.2:
     1. Five required skills, zero matched -> unrelated candidate gets 0 exp credit.
-    2. Five required skills, one matched -> binary gating grants full experience credit.
+    2. Five required skills, one matched -> only explicit relevant duration is credited.
     3. Five required skills, all matched -> full skills and experience credit.
     4. No required skills, but explicit experience requirement -> experience evaluated independently.
     5. No required skills and no experience requirement -> score 0.
@@ -186,10 +186,10 @@ def test_experience_gating_boundary_and_empty_skill_set(provider):
     assert r1.overall_score == 0
     assert r1.breakdown["required_skills_matched"] == []
     assert r1.breakdown["experience_gated"] is True
-    assert "gated to 0%" in r1.rationale
+    assert "not supported by relevant skill evidence" in r1.rationale
 
     # Case 2 (Boundary): 5 required skills, 1 matched, 5 yrs exp vs 5 yrs required
-    # Binary gating gives 100% of experience points (40 pts) + 20% of skill points (12 pts) = 52 pts
+    # Explicit Python duration earns experience points; a generic duration does not.
     r2 = provider.calculate_match(MatchScoreRequest(
         job_id="case2", job_title="Backend Engineer",
         job_requirements="Required skills: Python, Django, PostgreSQL, Docker, AWS. Requires 5 years experience.",
@@ -199,6 +199,18 @@ def test_experience_gating_boundary_and_empty_skill_set(provider):
     assert r2.skills_score == 20
     assert r2.experience_score == 100
     assert r2.overall_score == 52
+    assert r2.breakdown["credited_experience_years"] == 5
+
+    r2_generic = provider.calculate_match(MatchScoreRequest(
+        job_id="case2-generic", job_title="Backend Engineer",
+        job_requirements="Required skills: Python, Django, PostgreSQL, Docker, AWS. Requires 5 years experience.",
+        candidate_skills=["Python"],
+        cv_text="Developer with 5 years experience. Familiar with Python."
+    ))
+    assert r2_generic.skills_score == 20
+    assert r2_generic.experience_score == 0
+    assert r2_generic.overall_score == 12
+    assert r2_generic.breakdown["experience_gated"] is True
 
     # Case 3: 5 required skills, 5 matched, 5 yrs exp vs 5 yrs required
     r3 = provider.calculate_match(MatchScoreRequest(
@@ -255,5 +267,5 @@ def test_experience_gating_boundary_and_empty_skill_set(provider):
     assert r7.experience_score == 0
     assert r7.overall_score == 0
     assert r7.breakdown["experience_gated"] is True
-    assert "gated to 0%" in r7.rationale
+    assert "not supported by relevant skill evidence" in r7.rationale
 

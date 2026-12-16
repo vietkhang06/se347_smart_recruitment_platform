@@ -25,7 +25,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpServerErrorException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -609,5 +613,106 @@ class MatchingServiceTest {
         assertThat(saved.getRationale()).isEqualTo("Excellent fit");
 
         verify(matchResultRepository).save(any(MatchResult.class));
+    }
+
+    @Test
+    void providerConfigurationError503IsNotRetried() {
+        UUID applicationId = UUID.randomUUID();
+        UUID jobId = UUID.randomUUID();
+        UUID cvVersionId = UUID.randomUUID();
+
+        ProcessingJob claimedJob = ProcessingJob.builder()
+                .id(UUID.randomUUID())
+                .jobType("APPLICATION_MATCHING")
+                .entityType("application")
+                .entityId(applicationId)
+                .status("PROCESSING")
+                .leaseToken("lease-test-token")
+                .leaseExpiresAt(java.time.Instant.now().plusSeconds(120))
+                .attemptCount(1)
+                .maxAttempts(3)
+                .build();
+
+        ApplicationEntity application = ApplicationEntity.builder().id(applicationId).jobId(jobId).build();
+        CvVersion cvVersion = CvVersion.builder().id(cvVersionId).rawText("CV text").build();
+        ApplicationCvSnapshot snapshot = ApplicationCvSnapshot.builder()
+                .applicationId(applicationId).cvVersion(cvVersion).build();
+        Job job = Job.builder().id(jobId).title("Engineer").build();
+
+        when(matchResultRepository.findByApplicationId(applicationId)).thenReturn(Optional.empty());
+        when(applicationRepository.findById(applicationId)).thenReturn(Optional.of(application));
+        when(applicationCvSnapshotRepository.findWithCvVersionByApplicationId(applicationId))
+                .thenReturn(Optional.of(snapshot));
+        when(jobRepository.findByIdAndDeletedAtIsNull(jobId)).thenReturn(Optional.of(job));
+        when(persistence.claim(applicationId)).thenReturn(Optional.of(claimedJob));
+
+        String body = "{\"code\":\"PROVIDER_CONFIGURATION_ERROR\",\"retryable\":false,\"detail\":\"Unsupported AI provider configuration.\"}";
+        when(aiWorkerClient.calculateMatchScore(any(MatchScoreRequest.class)))
+                .thenThrow(HttpServerErrorException.create(
+                        HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", HttpHeaders.EMPTY,
+                        body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> service.evaluateApplicationMatch(applicationId))
+                .isInstanceOfSatisfying(MatchingException.class, error -> {
+                    assertThat(error.getCode()).isEqualTo("MATCHING_WORKER_REJECTED");
+                    assertThat(error.isRetryable()).isFalse();
+                });
+
+        verify(persistence).fail(
+                eq(claimedJob),
+                eq("AI Worker provider configuration is invalid."),
+                eq(false)
+        );
+        verify(matchResultRepository, never()).save(any(MatchResult.class));
+    }
+
+    @Test
+    void genericWorker503RemainsRetryable() {
+        UUID applicationId = UUID.randomUUID();
+        UUID jobId = UUID.randomUUID();
+        UUID cvVersionId = UUID.randomUUID();
+
+        ProcessingJob claimedJob = ProcessingJob.builder()
+                .id(UUID.randomUUID())
+                .jobType("APPLICATION_MATCHING")
+                .entityType("application")
+                .entityId(applicationId)
+                .status("PROCESSING")
+                .leaseToken("lease-test-token")
+                .leaseExpiresAt(java.time.Instant.now().plusSeconds(120))
+                .attemptCount(1)
+                .maxAttempts(3)
+                .build();
+
+        ApplicationEntity application = ApplicationEntity.builder().id(applicationId).jobId(jobId).build();
+        CvVersion cvVersion = CvVersion.builder().id(cvVersionId).rawText("CV text").build();
+        ApplicationCvSnapshot snapshot = ApplicationCvSnapshot.builder()
+                .applicationId(applicationId).cvVersion(cvVersion).build();
+        Job job = Job.builder().id(jobId).title("Engineer").build();
+
+        when(matchResultRepository.findByApplicationId(applicationId)).thenReturn(Optional.empty());
+        when(applicationRepository.findById(applicationId)).thenReturn(Optional.of(application));
+        when(applicationCvSnapshotRepository.findWithCvVersionByApplicationId(applicationId))
+                .thenReturn(Optional.of(snapshot));
+        when(jobRepository.findByIdAndDeletedAtIsNull(jobId)).thenReturn(Optional.of(job));
+        when(persistence.claim(applicationId)).thenReturn(Optional.of(claimedJob));
+
+        when(aiWorkerClient.calculateMatchScore(any(MatchScoreRequest.class)))
+                .thenThrow(HttpServerErrorException.create(
+                        HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", HttpHeaders.EMPTY,
+                        new byte[0], StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> service.evaluateApplicationMatch(applicationId))
+                .isInstanceOfSatisfying(MatchingException.class, error -> {
+                    assertThat(error.getCode()).isEqualTo("MATCHING_WORKER_UNAVAILABLE");
+                    assertThat(error.isRetryable()).isTrue();
+                });
+
+        verify(persistence).fail(
+                eq(claimedJob),
+                eq("AI Worker returned HTTP 503."),
+                eq(true)
+        );
+        verify(matchResultRepository, never()).save(any(MatchResult.class));
     }
 }

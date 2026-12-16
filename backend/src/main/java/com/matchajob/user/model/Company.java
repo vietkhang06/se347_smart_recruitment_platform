@@ -33,8 +33,14 @@ public class Company {
     @Column(name = "logo_url", length = 500)
     private String logoUrl;
 
+    @Column(name = "logo_media_id")
+    private UUID logoMediaId;
+
     @Column(name = "cover_image_url", length = 500)
     private String coverImageUrl;
+
+    @Column(name = "cover_media_id")
+    private UUID coverMediaId;
 
     @Column(name = "industry", length = 100)
     private String industry;

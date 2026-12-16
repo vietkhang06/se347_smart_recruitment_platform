@@ -4,15 +4,20 @@ import com.matchajob.auth.dto.*;
 import com.matchajob.auth.exception.*;
 import com.matchajob.auth.model.PasswordResetToken;
 import com.matchajob.auth.repository.PasswordResetTokenRepository;
+import com.matchajob.mail.AuthMailSender;
+import com.matchajob.security.AuthRateLimiter;
 import com.matchajob.user.exception.UserNotFoundException;
 import com.matchajob.user.model.User;
 import com.matchajob.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +52,9 @@ public class PasswordManagementService {
     private final PasswordResetTokenRepository tokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final Environment environment;
+    private final AuthRateLimiter rateLimiter;
+    private final AuthMailSender mailSender;
+    private final String frontendBaseUrl;
     private final int tokenTtlMinutes;
     private final boolean exposeDevResetToken;
 
@@ -58,10 +66,29 @@ public class PasswordManagementService {
             @Value("${app.auth.reset-token-ttl-minutes:15}") int tokenTtlMinutes,
             @Value("${app.auth.expose-dev-reset-token:false}") boolean exposeDevResetToken
     ) {
+        this(userRepository, tokenRepository, passwordEncoder, environment, null, null,
+                "http://localhost:5173", tokenTtlMinutes, exposeDevResetToken);
+    }
+
+    @Autowired
+    public PasswordManagementService(
+            UserRepository userRepository,
+            PasswordResetTokenRepository tokenRepository,
+            PasswordEncoder passwordEncoder,
+            Environment environment,
+            @Autowired(required = false) AuthRateLimiter rateLimiter,
+            @Autowired(required = false) AuthMailSender mailSender,
+            @Value("${app.frontend.base-url:http://localhost:5173}") String frontendBaseUrl,
+            @Value("${app.auth.reset-token-ttl-minutes:15}") int tokenTtlMinutes,
+            @Value("${app.auth.expose-dev-reset-token:false}") boolean exposeDevResetToken
+    ) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.environment = environment;
+        this.rateLimiter = rateLimiter;
+        this.mailSender = mailSender;
+        this.frontendBaseUrl = frontendBaseUrl != null ? frontendBaseUrl.replaceAll("/+$", "") : "http://localhost:5173";
         this.tokenTtlMinutes = Math.max(5, tokenTtlMinutes);
         this.exposeDevResetToken = exposeDevResetToken;
     }
@@ -74,6 +101,9 @@ public class PasswordManagementService {
         String normalizedEmail = AuthService.normalizeEmail(request.getEmail());
         if (!EMAIL_PATTERN.matcher(normalizedEmail).matches() || normalizedEmail.length() > 255) {
             throw new AuthValidationException("Email must be a valid email address");
+        }
+        if (rateLimiter != null) {
+            rateLimiter.checkAndConsume("forgot-password:" + normalizedEmail, 5, Duration.ofMinutes(15));
         }
 
         User user = userRepository.findByEmail(normalizedEmail).orElse(null);
@@ -97,11 +127,18 @@ public class PasswordManagementService {
 
             log.info("Issued password reset token for user {} (expires in {} min)", user.getId(), tokenTtlMinutes);
 
+            String resetPath = "/reset-password?token="
+                    + URLEncoder.encode(rawToken, StandardCharsets.UTF_8)
+                    + "&email="
+                    + URLEncoder.encode(normalizedEmail, StandardCharsets.UTF_8);
+
+            if (mailSender != null) {
+                String fullResetLink = frontendBaseUrl + resetPath;
+                sendResetMailAfterCommit(user.getEmail(), user.getFullName(), fullResetLink);
+            }
+
             if (canExposeDevResetToken()) {
-                devResetPath = "/reset-password?token="
-                        + URLEncoder.encode(rawToken, StandardCharsets.UTF_8)
-                        + "&email="
-                        + URLEncoder.encode(normalizedEmail, StandardCharsets.UTF_8);
+                devResetPath = resetPath;
             }
         } else {
             log.debug("Password reset requested for non-active or unknown email");
@@ -116,25 +153,43 @@ public class PasswordManagementService {
 
     @Transactional
     public PasswordActionResponse resetPassword(ResetPasswordRequest request) {
+        return resetPassword(request, "unknown");
+    }
+
+    @Transactional
+    public PasswordActionResponse resetPassword(ResetPasswordRequest request, String clientIp) {
         if (request == null || request.getToken() == null || request.getToken().isBlank()) {
             throw new ResetTokenInvalidException("Reset token is missing or invalid");
         }
 
         validateStrongPassword(request.getNewPassword());
 
+        String normalizedIp = (clientIp != null && !clientIp.isBlank()) ? clientIp.trim() : "unknown";
+        if (rateLimiter != null) {
+            rateLimiter.checkAndConsume("reset-password:ip:" + normalizedIp, 10, Duration.ofMinutes(15));
+        }
+
         String tokenHash = sha256Hex(request.getToken().trim());
-        PasswordResetToken resetToken = tokenRepository.findByTokenHash(tokenHash)
+
+        PasswordResetToken candidate = tokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new ResetTokenInvalidException("Reset token is invalid"));
+        userRepository.acquireAdvisoryXactLock(candidate.getUserId().getMostSignificantBits());
 
         Instant now = Instant.now();
-        if (resetToken.getUsedAt() != null) {
-            throw new ResetTokenInvalidException("Reset token has already been used");
-        }
-        if (resetToken.getExpiresAt().isBefore(now)) {
-            throw new ResetTokenExpiredException("Reset token has expired");
+        int consumed = tokenRepository.consumeTokenAtomically(tokenHash, now);
+        if (consumed != 1) {
+            PasswordResetToken resetToken = tokenRepository.findByTokenHash(tokenHash)
+                    .orElseThrow(() -> new ResetTokenInvalidException("Reset token is invalid"));
+            if (resetToken.getUsedAt() != null) {
+                throw new ResetTokenInvalidException("Reset token has already been used");
+            }
+            if (!resetToken.getExpiresAt().isAfter(now)) {
+                throw new ResetTokenExpiredException("Reset token has expired");
+            }
+            throw new ResetTokenInvalidException("Reset token is invalid");
         }
 
-        User user = userRepository.findById(resetToken.getUserId())
+        User user = userRepository.findById(candidate.getUserId())
                 .orElseThrow(() -> new ResetTokenInvalidException("Associated account no longer exists"));
         if (user.getDeletedAt() != null) {
             throw new ResetTokenInvalidException("Associated account no longer exists");
@@ -143,15 +198,15 @@ public class PasswordManagementService {
             throw new AccountSuspendedException("Account has been suspended");
         }
 
-        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-        user.setUpdatedAt(now);
-        userRepository.save(user);
+        String encodedPassword = passwordEncoder.encode(request.getNewPassword());
+        int updated = userRepository.updatePasswordAndIncrementTokenVersionAtomically(user.getId(), encodedPassword, now);
+        if (updated != 1) {
+            throw new ResetTokenInvalidException("Associated account no longer exists");
+        }
 
-        resetToken.setUsedAt(now);
-        tokenRepository.save(resetToken);
         tokenRepository.invalidateActiveTokensForUser(user.getId(), now);
 
-        log.info("Password reset completed for user {}", user.getId());
+        log.info("Password reset completed and sessions revoked for user {}", user.getId());
 
         return PasswordActionResponse.builder()
                 .message("Mật khẩu đã được đặt lại thành công.")
@@ -168,7 +223,13 @@ public class PasswordManagementService {
             throw new AuthValidationException("Current password is required");
         }
 
+        if (rateLimiter != null) {
+            rateLimiter.checkAndConsume("change-password:" + userId, 10, Duration.ofMinutes(15));
+        }
+
         validateStrongPassword(request.getNewPassword());
+
+        userRepository.acquireAdvisoryXactLock(userId.getMostSignificantBits());
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("User not found with id: " + userId));
@@ -188,17 +249,42 @@ public class PasswordManagementService {
         }
 
         Instant now = Instant.now();
-        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-        user.setUpdatedAt(now);
-        userRepository.save(user);
+        int updated = userRepository.updatePasswordAndIncrementTokenVersionAtomically(
+                user.getId(),
+                passwordEncoder.encode(request.getNewPassword()),
+                now
+        );
+        if (updated != 1) {
+            throw new UserNotFoundException("User has been deleted");
+        }
         tokenRepository.invalidateActiveTokensForUser(user.getId(), now);
 
-        log.info("User {} changed password successfully", user.getId());
+        log.info("User {} changed password successfully and revoked prior sessions", user.getId());
 
         return PasswordActionResponse.builder()
                 .message("Đổi mật khẩu thành công.")
                 .updatedAt(now)
                 .build();
+    }
+
+    private void sendResetMailAfterCommit(String toEmail, String fullName, String resetLink) {
+        Runnable task = () -> {
+            try {
+                mailSender.sendPasswordReset(toEmail, fullName, resetLink, tokenTtlMinutes);
+            } catch (RuntimeException ex) {
+                log.error("Failed to send password reset email [cause={}]", ex.getClass().getSimpleName());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
+        }
     }
 
     private void validateStrongPassword(String password) {

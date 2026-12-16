@@ -1,0 +1,4 @@
+Worker access logs limited to extract/embeddings/score during this local run. Temporal correlation only (no application ID on worker log lines).
+2026-12-12T12:05:38.047934113Z INFO:     <internal> - "POST /api/v1/cv/extract HTTP/1.1" 200 OK
+2026-12-12T12:05:38.051442768Z INFO:     <internal> - "POST /api/v1/embeddings HTTP/1.1" 200 OK
+2026-12-12T12:05:41.258159890Z INFO:     <internal> - "POST /api/v1/match/score HTTP/1.1" 200 OK

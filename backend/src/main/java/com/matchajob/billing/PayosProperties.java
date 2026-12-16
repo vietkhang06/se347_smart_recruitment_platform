@@ -11,8 +11,8 @@ public class PayosProperties {
     private String clientId = "";
     private String apiKey = "";
     private String checksumKey = "";
-    private String returnUrl = "http://localhost:5173/employer#billing";
-    private String cancelUrl = "http://localhost:5173/employer#billing";
+    private String returnUrl = "http://localhost:5173/employer?tab=billing";
+    private String cancelUrl = "http://localhost:5173/employer?tab=billing&cancel=true";
 
     public boolean isEnabled() {
         return enabled;

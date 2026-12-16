@@ -19,11 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
 @Service("employerBillingService")
 public class BillingService {
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final int CHECKOUT_LOCK_STRIPES = 64;
     private final JdbcClient jdbcClient;
     private final ObjectMapper objectMapper;
@@ -55,13 +58,15 @@ public class BillingService {
         ownershipService.checkEmployerCompanyOwnership(userId, companyId);
         quotaService.ensureActiveSubscription(companyId);
 
+        LocalDate todayVn = LocalDate.now(VN_ZONE);
         CurrentUsage current = jdbcClient.sql("""
                 SELECT plan.id, plan.quota,
                        (SELECT COUNT(*)::INTEGER
                         FROM jobs
                         WHERE jobs.company_id = subscription.company_id
                           AND jobs.deleted_at IS NULL
-                          AND LOWER(jobs.status) = 'active') AS jobs_used
+                          AND LOWER(jobs.status) = 'active'
+                          AND (jobs.deadline IS NULL OR jobs.deadline >= ?)) AS jobs_used
                 FROM company_subscriptions subscription
                 JOIN billing_plans plan ON plan.id = subscription.plan_id
                 WHERE subscription.company_id = ?
@@ -70,7 +75,7 @@ public class BillingService {
                 ORDER BY subscription.started_at DESC, subscription.id DESC
                 LIMIT 1
                 """)
-                .param(companyId)
+                .params(todayVn, companyId)
                 .query((rs, rowNum) -> new CurrentUsage(
                         rs.getObject("id", UUID.class),
                         rs.getInt("quota"),

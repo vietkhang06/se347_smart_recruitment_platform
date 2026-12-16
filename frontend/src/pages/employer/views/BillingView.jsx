@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
 import Card from "react-bootstrap/Card";
@@ -65,6 +66,8 @@ export default function BillingView({
 }) {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const reconcilingOrderRef = useRef(null);
 
   const [overview, setOverview] = useState(null);
@@ -171,23 +174,32 @@ export default function BillingView({
 
     const cleanupPayosUrlParams = () => {
       try {
-        const url = new URL(window.location.href);
+        const nextSearch = new URLSearchParams(location.search || window.location.search);
         let changed = false;
         ["orderCode", "code", "id", "cancel", "status", "tab"].forEach((key) => {
-          if (url.searchParams.has(key)) {
-            url.searchParams.delete(key);
+          if (nextSearch.has(key)) {
+            nextSearch.delete(key);
             changed = true;
           }
         });
-        if (url.hash && url.hash.includes("?")) {
-          url.hash = url.hash.split("?")[0];
+        const rawHash = String(location.hash || window.location.hash || "");
+        const nextHash = rawHash.includes("?") ? rawHash.split("?")[0] : rawHash;
+        if (nextHash !== rawHash) {
           changed = true;
         }
         if (changed) {
-          window.history.replaceState(null, "", url.pathname + url.search + (url.hash || "#billing"));
+          const searchStr = nextSearch.toString();
+          navigate(
+            {
+              pathname: location.pathname || window.location.pathname,
+              search: searchStr ? `?${searchStr}` : "",
+              hash: nextHash || "#billing"
+            },
+            { replace: true }
+          );
         }
       } catch {
-        // Ignore history API errors
+        // Ignore navigation errors
       }
     };
 
@@ -234,7 +246,7 @@ export default function BillingView({
     return () => {
       active = false;
     };
-  }, [companyId, loadSubscription, showToast]);
+  }, [companyId, loadSubscription, location.hash, location.pathname, location.search, navigate, showToast]);
 
   const handleOpenPolicy = (tab = "billing") => {
     setPolicyModalTab(tab);
@@ -454,8 +466,10 @@ export default function BillingView({
               <p className="text-muted small mb-3">
                 Chu kỳ hiện tại có hiệu lực đến{" "}
                 <strong>{formatViDate(overview?.currentPeriodEnd)}</strong>{" "}
-                ({remainingDays} ngày còn lại) · Tự động gia hạn theo chu kỳ{" "}
-                {overview?.billingCycle === "yearly" ? "hàng năm" : "hàng tháng"}.
+                ({remainingDays} ngày còn lại) ·{" "}
+                {overview?.autoRenew
+                  ? `Tự động gia hạn theo chu kỳ ${overview?.billingCycle === "yearly" ? "hàng năm" : "hàng tháng"}.`
+                  : "Chưa bật gia hạn tự động."}
               </p>
             ) : (
               <div className="mj-billing-status-banner mj-billing-status-banner--warning mb-3" role="status">
@@ -860,7 +874,20 @@ export default function BillingView({
                 <div className="fw-bold text-success fs-5">MatchaJob</div>
                 <div className="text-muted">Biên lai điện tử dịch vụ tuyển dụng</div>
               </div>
-              <span className="status-badge status-badge-success">Đã thanh toán</span>
+              {(() => {
+                const invStatus = String(receiptInvoice.status || "paid").toLowerCase();
+                if (invStatus === "paid") {
+                  return <span className="status-badge status-badge-success">Đã thanh toán</span>;
+                }
+                if (invStatus === "pending") {
+                  return <span className="status-badge status-badge-warning">Chờ thanh toán</span>;
+                }
+                return (
+                  <span className="status-badge status-badge-secondary">
+                    {invStatus === "cancelled" ? "Đã hủy" : "Thất bại"}
+                  </span>
+                );
+              })()}
             </div>
 
             <div className="d-flex flex-column gap-2 mb-3">

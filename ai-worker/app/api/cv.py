@@ -13,11 +13,19 @@ from app.schemas.ai import (
     MatchScoreResponse,
     RankedCandidateResult,
 )
-from app.services.extractor import MAX_FILE_SIZE_BYTES, extract_cv_text
-from app.services.providers import get_ai_provider
+from app.services.extractor import CVExtractionError, MAX_FILE_SIZE_BYTES, extract_cv_text
+from app.services.providers import (
+    RULE_ALGORITHM_VERSION,
+    EmbeddingUnavailableError,
+    get_ai_provider,
+)
 
 
 router = APIRouter(prefix="/api/v1", tags=["AI & CV Processing"])
+
+
+def _configured_provider():
+    return get_ai_provider()
 
 
 @router.post(
@@ -42,6 +50,8 @@ async def extract_cv(file: UploadFile = File(...)):
             content=content,
             content_type=file.content_type or "",
         )
+    except CVExtractionError:
+        raise
     except ValueError as e:
         error_msg = str(e)
         if "exceeds" in error_msg.lower():
@@ -54,7 +64,7 @@ async def extract_cv(file: UploadFile = File(...)):
             detail=error_msg,
         )
 
-    provider = get_ai_provider()
+    provider = _configured_provider()
     parsed_data = await run_in_threadpool(provider.extract_entities, raw_text)
 
     return CVExtractResponse(
@@ -78,13 +88,13 @@ async def generate_embeddings(request: EmbeddingsRequest):
             detail="Texts array cannot be empty.",
         )
 
-    provider = get_ai_provider()
+    provider = _configured_provider()
     try:
         response = await run_in_threadpool(
             provider.generate_embeddings_with_provenance,
             request.texts,
         )
-    except RuntimeError as e:
+    except EmbeddingUnavailableError as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(e),
@@ -106,7 +116,7 @@ async def calculate_match_score(request: MatchScoreRequest):
             detail="CV text cannot be empty.",
         )
 
-    provider = get_ai_provider()
+    provider = _configured_provider()
     return await run_in_threadpool(provider.calculate_match, request)
 
 
@@ -152,7 +162,7 @@ def _score_and_rank_candidates(provider, request: MatchRankRequest) -> MatchRank
         provider=str(first_breakdown.get("provider", "deterministic")),
         scoring_source=str(first_breakdown.get("scoring_source", "deterministic_rule_engine")),
         fallback_used=bool(first_breakdown.get("fallback_used", False)),
-        algorithm_version=str(first_breakdown.get("algorithm_version", "baseline-rule-v1.0.0")),
+        algorithm_version=str(first_breakdown.get("algorithm_version", RULE_ALGORITHM_VERSION)),
         ranked_candidates=ranked_candidates,
     )
 
@@ -183,5 +193,5 @@ async def rank_candidates_for_job(request: MatchRankRequest):
                 detail=f"CV text cannot be empty for candidate '{candidate.candidate_id}'.",
             )
 
-    provider = get_ai_provider()
+    provider = _configured_provider()
     return await run_in_threadpool(_score_and_rank_candidates, provider, request)

@@ -61,13 +61,23 @@ public class SecurityConfig {
                             HttpMethod.POST,
                             "/v1/auth/register",
                             "/v1/auth/login",
+                            "/v1/auth/verify-email",
+                            "/v1/auth/resend-otp",
                             "/v1/auth/forgot-password",
-                            "/v1/auth/reset-password"
+                            "/v1/auth/reset-password",
+                            "/v1/auth/google"
                     ).permitAll();
 
                     // Public payment webhook & plan catalog
                     auth.requestMatchers(HttpMethod.POST, "/v1/billing/webhooks/payos").permitAll();
+
+                    // Public media asset read (avatar, company logo/cover)
+                    auth.requestMatchers(HttpMethod.GET, "/v1/media/{id:[0-9a-fA-F\\-]+}").permitAll();
+
+                    // Public plan catalog so guests and registering users can inspect plan details
                     auth.requestMatchers(HttpMethod.GET, "/v1/billing/plans").permitAll();
+                    // Only validated image bytes are public. CV endpoints remain authenticated.
+                    auth.requestMatchers(HttpMethod.GET, "/v1/media/*/content").permitAll();
 
                     // Public container health probes (liveness, readiness, health check)
                     auth.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll();

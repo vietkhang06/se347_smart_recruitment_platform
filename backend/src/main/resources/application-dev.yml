@@ -44,9 +44,18 @@ management:
       show-details: always
 
 app:
+  mail:
+    enabled: ${APP_MAIL_ENABLED:false}
+    from: ${APP_MAIL_FROM:no-reply@matchajob.local}
   auth:
     require-email-verification: ${REQUIRE_EMAIL_VERIFICATION:false}
     expose-dev-reset-token: ${EXPOSE_DEV_RESET_TOKEN:true}
+    google:
+      enabled: ${GOOGLE_OAUTH_ENABLED:false}
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:5173/auth/google/callback}
+      allow-verified-email-link: ${GOOGLE_ALLOW_VERIFIED_EMAIL_LINK:false}
   seed:
     demo-users:
       enabled: ${DEMO_SEED_ENABLED:false}

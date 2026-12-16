@@ -1,0 +1,4 @@
+﻿2026-12-12T11:41:52.298919887Z INFO:     <internal> - "POST /api/v1/cv/extract HTTP/1.1" 200 OK
+2026-12-12T11:41:52.310175643Z INFO:     <internal> - "POST /api/v1/embeddings HTTP/1.1" 200 OK
+2026-12-12T11:41:52.418951815Z INFO:     <internal> - "POST /api/v1/embeddings HTTP/1.1" 200 OK
+2026-12-12T11:41:55.338302081Z INFO:     <internal> - "POST /api/v1/match/score HTTP/1.1" 200 OK
