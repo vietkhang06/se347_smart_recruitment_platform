@@ -1,5 +1,5 @@
 {
-  "last_version": 13,
+  "last_version": 15,
   "migrations": [
     {
       "version": 1,
@@ -91,7 +91,19 @@
       "owner": "Phạm Ngọc Gia Khang",
       "sha256": "77b50905ceef317301ec1e219a5d10eef5006560d4aba203376bc951d1fb3b9d",
       "flyway_crc32": 303524044
+    },
+    {
+      "version": 14,
+      "file": "V14__p7_auth_otp_oidc_session_media.sql",
+      "owner": "Auth/OIDC PR #70",
+      "sha256": "3795d1991e0829d39aa0aea875533dd576d14d9f6e7fbe534dd6e3191e2c673b"
+    },
+    {
+      "version": 15,
+      "file": "V15__billing_checkout_invoices.sql",
+      "owner": "Billing/PayOS PR #71",
+      "sha256": "bebcd084817028d746f378a1e4fc1493e30119c6aa879219bba47ee2892f7771"
     }
   ],
-  "next_versions": "Unallocated. Other owners must register their migrations before merge; do not edit V1–V13 after application."
+  "next_versions": "Unallocated. Other owners must register their migrations before merge; do not edit V1–V15 after application."
 }

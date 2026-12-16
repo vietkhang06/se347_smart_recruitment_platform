@@ -11,6 +11,7 @@ import com.matchajob.api.recruitment.repository.CategoryRepository;
 import com.matchajob.api.recruitment.repository.JobRepository;
 import com.matchajob.api.recruitment.repository.JobSpecification;
 import com.matchajob.api.recruitment.repository.SkillRepository;
+import com.matchajob.billing.BillingQuotaService;
 import com.matchajob.common.time.VietnamDatePolicy;
 import com.matchajob.matching.service.JobEmbeddingService;
 import com.matchajob.security.ResourceOwnershipService;
@@ -46,21 +47,29 @@ public class JobService {
     private final SkillRepository skillRepository;
     private final ResourceOwnershipService resourceOwnershipService;
     private final JobEmbeddingService jobEmbeddingService;
+    private final BillingQuotaService billingQuotaService;
 
     public JobService(JobRepository jobRepository, CategoryRepository categoryRepository,
                       SkillRepository skillRepository, ResourceOwnershipService resourceOwnershipService) {
-        this(jobRepository, categoryRepository, skillRepository, resourceOwnershipService, null);
+        this(jobRepository, categoryRepository, skillRepository, resourceOwnershipService, null, null);
+    }
+
+    public JobService(JobRepository jobRepository, CategoryRepository categoryRepository,
+                      SkillRepository skillRepository, ResourceOwnershipService resourceOwnershipService,
+                      JobEmbeddingService jobEmbeddingService) {
+        this(jobRepository, categoryRepository, skillRepository, resourceOwnershipService, jobEmbeddingService, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public JobService(JobRepository jobRepository, CategoryRepository categoryRepository,
                       SkillRepository skillRepository, ResourceOwnershipService resourceOwnershipService,
-                      JobEmbeddingService jobEmbeddingService) {
+                      JobEmbeddingService jobEmbeddingService, BillingQuotaService billingQuotaService) {
         this.jobRepository = jobRepository;
         this.categoryRepository = categoryRepository;
         this.skillRepository = skillRepository;
         this.resourceOwnershipService = resourceOwnershipService;
         this.jobEmbeddingService = jobEmbeddingService;
+        this.billingQuotaService = billingQuotaService;
     }
 
     @Transactional(readOnly = true)
@@ -76,14 +85,14 @@ public class JobService {
         Specification<Job> spec = JobSpecification.build(criteria);
         Page<Job> jobPage = jobRepository.findAll(spec, pageable);
 
-        return PageResponse.from(jobPage.map(JobSummaryResponse::from));
+        return toSummaryPage(jobPage);
     }
 
     @Transactional(readOnly = true)
     public JobDetailResponse getJobDetail(UUID id) {
         Job job = jobRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new JobNotFoundException(id));
-        return JobDetailResponse.from(job);
+        return toDetailResponse(job);
     }
 
     @Transactional(readOnly = true)
@@ -97,7 +106,7 @@ public class JobService {
             jobPage = jobRepository.findByCompanyIdAndDeletedAtIsNull(companyId, pageable);
         }
 
-        return PageResponse.from(jobPage.map(JobSummaryResponse::from));
+        return toSummaryPage(jobPage);
     }
 
     @Transactional(readOnly = true)
@@ -129,7 +138,7 @@ public class JobService {
             jobPage = jobRepository.findByCompanyIdInAndDeletedAtIsNull(companyIds, pageable);
         }
 
-        return PageResponse.from(jobPage.map(JobSummaryResponse::from));
+        return toSummaryPage(jobPage);
     }
 
     public void validateDeadlineForActiveJob(LocalDate deadline) {
@@ -167,6 +176,9 @@ public class JobService {
         UUID companyUuid = request.getCompanyId();
         if (companyUuid == null) {
             throw new IllegalArgumentException("Company ID is required to create a job");
+        }
+        if (JobStatus.ACTIVE.getValue().equals(status)) {
+            reserveActiveJobQuota(companyUuid);
         }
 
         String salaryMode = request.getSalaryMode() != null ? request.getSalaryMode().toLowerCase() : "negotiable";
@@ -215,7 +227,7 @@ public class JobService {
 
         Job savedJob = jobRepository.saveAndFlush(job);
         triggerJobEmbedding(savedJob);
-        return JobDetailResponse.from(savedJob);
+        return toDetailResponse(savedJob);
     }
 
     @Transactional
@@ -296,7 +308,7 @@ public class JobService {
 
         Job savedJob = jobRepository.saveAndFlush(job);
         triggerJobEmbedding(savedJob);
-        return JobDetailResponse.from(savedJob);
+        return toDetailResponse(savedJob);
     }
 
     @Transactional
@@ -321,6 +333,12 @@ public class JobService {
                 job.setPostedAt(Instant.now());
             }
         }
+        boolean wasActive = JobStatus.ACTIVE.getValue().equalsIgnoreCase(job.getStatus());
+        if (statusEnum == JobStatus.ACTIVE && !wasActive) {
+            reserveActiveJobQuota(job.getCompanyId());
+        } else if (wasActive && statusEnum != JobStatus.ACTIVE && billingQuotaService != null) {
+            billingQuotaService.releaseActiveJob(job.getCompanyId());
+        }
 
         job.setStatus(statusEnum.getValue());
         job.setUpdatedAt(Instant.now());
@@ -329,7 +347,7 @@ public class JobService {
         if (statusEnum == JobStatus.ACTIVE) {
             triggerJobEmbedding(savedJob);
         }
-        return JobDetailResponse.from(savedJob);
+        return toDetailResponse(savedJob);
     }
 
     @Transactional
@@ -342,6 +360,9 @@ public class JobService {
     public void deleteJob(UUID id) {
         Job job = jobRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new JobNotFoundException(id));
+        if (JobStatus.ACTIVE.getValue().equalsIgnoreCase(job.getStatus()) && billingQuotaService != null) {
+            billingQuotaService.releaseActiveJob(job.getCompanyId());
+        }
         job.setDeletedAt(Instant.now());
         jobRepository.saveAndFlush(job);
         triggerJobEmbeddingDeletion(id);
@@ -361,6 +382,7 @@ public class JobService {
             if (item.getSkillId() != null) {
                 resolvedSkill = skillRepository.findById(item.getSkillId()).orElse(null);
             }
+
             if (resolvedSkill == null && item.getSkillName() != null && !item.getSkillName().isBlank()) {
                 resolvedSkill = skillRepository.findByNameIgnoreCase(item.getSkillName().trim()).orElse(null);
             }
@@ -371,16 +393,74 @@ public class JobService {
         }
     }
 
+    private void reserveActiveJobQuota(UUID companyId) {
+        if (billingQuotaService != null) {
+            billingQuotaService.reserveActiveJob(companyId);
+        }
+    }
+
     private Sort resolveSort(String sortBy) {
         if (sortBy == null) {
             return Sort.by(Sort.Direction.DESC, "postedAt").and(Sort.by(Sort.Direction.DESC, "id"));
         }
+
         return switch (sortBy.toLowerCase()) {
             case "salary_desc" -> Sort.by(Sort.Direction.DESC, "salaryMax").and(Sort.by(Sort.Direction.DESC, "id"));
             case "title_asc" -> Sort.by(Sort.Direction.ASC, "title").and(Sort.by(Sort.Direction.ASC, "id"));
             case "new", "postedat_desc" -> Sort.by(Sort.Direction.DESC, "postedAt").and(Sort.by(Sort.Direction.DESC, "id"));
             default -> Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
         };
+    }
+
+    private PageResponse<JobSummaryResponse> toSummaryPage(Page<Job> jobs) {
+        Map<UUID, String> companyNames = companyNamesFor(jobs.getContent());
+        Map<UUID, List<String>> skillNames = skillNamesFor(jobs.getContent());
+        return PageResponse.from(jobs.map(job ->
+                JobSummaryResponse.from(
+                        job,
+                        companyNames.get(job.getId()),
+                        skillNames.getOrDefault(job.getId(), List.of()))));
+    }
+
+    private JobDetailResponse toDetailResponse(Job job) {
+        String companyName = companyNamesFor(List.of(job)).get(job.getId());
+        return JobDetailResponse.from(job, companyName);
+    }
+
+    private Map<UUID, String> companyNamesFor(List<Job> jobs) {
+        List<UUID> jobIds = jobs.stream()
+                .map(Job::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (jobIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> names = new HashMap<>();
+        for (Object[] row : jobRepository.findCompanyNamesByJobIds(jobIds)) {
+            if (row[0] instanceof UUID jobId && row[1] instanceof String name) {
+                names.put(jobId, name);
+            }
+        }
+        return names;
+    }
+
+    private Map<UUID, List<String>> skillNamesFor(List<Job> jobs) {
+        List<UUID> jobIds = jobs.stream()
+                .map(Job::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (jobIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, List<String>> skillsByJob = new HashMap<>();
+        for (Object[] row : jobRepository.findSkillNamesByJobIds(jobIds)) {
+            if (row[0] instanceof UUID jobId && row[1] instanceof String skillName) {
+                skillsByJob.computeIfAbsent(jobId, ignored -> new ArrayList<>()).add(skillName);
+            }
+        }
+        return skillsByJob;
     }
 
     private String generateUniqueSlug(String title) {

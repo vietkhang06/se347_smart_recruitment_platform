@@ -68,6 +68,9 @@ public class SecurityConfig {
                             "/v1/auth/google"
                     ).permitAll();
 
+                    // Public payment webhook & plan catalog
+                    auth.requestMatchers(HttpMethod.POST, "/v1/billing/webhooks/payos").permitAll();
+
                     // Public media asset read (avatar, company logo/cover)
                     auth.requestMatchers(HttpMethod.GET, "/v1/media/{id:[0-9a-fA-F\\-]+}").permitAll();
 

@@ -554,18 +554,19 @@ function EmployerWorkspace({ companyId }) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const getTab = hash => {
-    const tab = String(hash || "").replace("#", "");
+  const getTab = (hash, search = "") => {
+    const cleanHash = String(hash || "").replace(/^#/, "").split("?")[0];
+    const queryTab = new URLSearchParams(String(search || "")).get("tab");
+    const tab = cleanHash || String(queryTab || "");
     return ["overview", "jobs", "candidates", "ranking", "pipeline", "interviews", "analytics", "company", "billing", "profile"].includes(tab) ? tab : "overview";
   };
-  const getInitialTab = () => getTab(location.hash);
+  const getInitialTab = () => getTab(location.hash, location.search);
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
 
   useEffect(() => {
-    const hash = location.hash.replace("#", "");
-    setActiveTab(getTab(hash));
-  }, [location.hash]);
+    setActiveTab(getTab(location.hash, location.search));
+  }, [location.hash, location.search]);
 
   const handleTabChange = tabKey => {
     const next = getTab(tabKey);
@@ -931,6 +932,7 @@ function EmployerWorkspace({ companyId }) {
         <BillingView
           company={company}
           activeJobsCount={activeJobsCount}
+          companyId={company?.id || companyId}
           monthlyApplicationsCount={candidates.length}
         />
       )}

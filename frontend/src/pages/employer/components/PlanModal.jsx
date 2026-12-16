@@ -83,7 +83,7 @@ export default function PlanModal({
 
     setSubmitting(true);
     try {
-      const updatedOverview = await billingService.upgradePlan({
+      const result = await billingService.upgradePlan({
         planCode: plan.code,
         billingCycle,
         paymentMethod: method,
@@ -93,7 +93,26 @@ export default function PlanModal({
         activeJobsCount,
         monthlyApplicationsCount
       });
-      onSubscriptionUpdated?.(updatedOverview);
+
+      if (result?.checkoutRedirect && result?.checkoutUrl) {
+        try {
+          sessionStorage.setItem(
+            "matchajob_pending_payos_order",
+            JSON.stringify({
+              companyId: result.companyId,
+              orderCode: result.orderCode
+            })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+        setAcceptedPolicy(false);
+        setError("");
+        window.location.assign(result.checkoutUrl);
+        return;
+      }
+
+      onSubscriptionUpdated?.(result);
       showToast(
         `Đã thanh toán và nâng cấp thành công lên gói ${plan.name}! Hạn mức tuyển dụng mới đã được kích hoạt.`
       );

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
 import Card from "react-bootstrap/Card";
@@ -14,6 +15,7 @@ import PolicyModal from "../../../components/common/PolicyModal";
 import MatchaSelect from "../../../components/common/MatchaSelect";
 import { useToast } from "../../../context/ToastContext";
 import { useAuth } from "../../../context/AuthContext";
+import { IS_API } from "../../../services/dataMode";
 import {
   billingService,
   formatVnd,
@@ -58,11 +60,15 @@ function exportInvoicesCsv(invoices) {
 
 export default function BillingView({
   company = null,
+  companyId: companyIdProp = null,
   activeJobsCount = 0,
   monthlyApplicationsCount = 0
 }) {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const reconcilingOrderRef = useRef(null);
 
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -84,7 +90,7 @@ export default function BillingView({
   const userId = user?.id || null;
   const userEmail = user?.email || "";
   const userCompanyId = user?.companyId || null;
-  const companyId = company?.id || userCompanyId || null;
+  const companyId = companyIdProp || company?.id || userCompanyId || null;
   const companyName = company?.name || "";
 
   const fetchSubscription = useCallback(async () => {
@@ -131,6 +137,116 @@ export default function BillingView({
       active = false;
     };
   }, [fetchSubscription]);
+
+  useEffect(() => {
+    if (!IS_API || !companyId) return;
+    let active = true;
+
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashRaw = String(window.location.hash || "");
+    const hashQueryIndex = hashRaw.indexOf("?");
+    const hashParams = hashQueryIndex >= 0
+      ? new URLSearchParams(hashRaw.slice(hashQueryIndex + 1))
+      : new URLSearchParams();
+
+    const rawUrlOrderCode = searchParams.get("orderCode") || hashParams.get("orderCode");
+    const isValidOrderCode = rawUrlOrderCode && /^\d+$/.test(rawUrlOrderCode) && Number(rawUrlOrderCode) > 0;
+    const isCancelParam =
+      searchParams.get("cancel") === "true" ||
+      hashParams.get("cancel") === "true" ||
+      String(searchParams.get("status") || hashParams.get("status") || "").toUpperCase() === "CANCELLED";
+
+    let pendingOrder = null;
+    try {
+      const raw = sessionStorage.getItem("matchajob_pending_payos_order");
+      pendingOrder = raw ? JSON.parse(raw) : null;
+    } catch {
+      pendingOrder = null;
+    }
+
+    const pendingCode = pendingOrder?.companyId === companyId ? String(pendingOrder.orderCode || "") : "";
+    const orderCode = isValidOrderCode
+      ? rawUrlOrderCode
+      : (/^\d+$/.test(pendingCode) && Number(pendingCode) > 0 ? pendingCode : null);
+
+    if (!orderCode || reconcilingOrderRef.current === orderCode) return;
+    reconcilingOrderRef.current = orderCode;
+
+    const cleanupPayosUrlParams = () => {
+      try {
+        const nextSearch = new URLSearchParams(location.search || window.location.search);
+        let changed = false;
+        ["orderCode", "code", "id", "cancel", "status", "tab"].forEach((key) => {
+          if (nextSearch.has(key)) {
+            nextSearch.delete(key);
+            changed = true;
+          }
+        });
+        const rawHash = String(location.hash || window.location.hash || "");
+        const nextHash = rawHash.includes("?") ? rawHash.split("?")[0] : rawHash;
+        if (nextHash !== rawHash) {
+          changed = true;
+        }
+        if (changed) {
+          const searchStr = nextSearch.toString();
+          navigate(
+            {
+              pathname: location.pathname || window.location.pathname,
+              search: searchStr ? `?${searchStr}` : "",
+              hash: nextHash || "#billing"
+            },
+            { replace: true }
+          );
+        }
+      } catch {
+        // Ignore navigation errors
+      }
+    };
+
+    billingService
+      .reconcilePayment(companyId, orderCode)
+      .then((paymentStatus) => {
+        if (!active) return;
+        const normalizedStatus = String(paymentStatus?.status || "").toLowerCase();
+        if (normalizedStatus === "paid") {
+          try {
+            sessionStorage.removeItem("matchajob_pending_payos_order");
+          } catch {
+            // ignore
+          }
+          cleanupPayosUrlParams();
+          showToast("Thanh toán đã được xác nhận! Gói dịch vụ của bạn đã được kích hoạt.");
+          loadSubscription();
+        } else if (normalizedStatus === "cancelled" || normalizedStatus === "failed" || isCancelParam) {
+          try {
+            sessionStorage.removeItem("matchajob_pending_payos_order");
+          } catch {
+            // ignore
+          }
+          cleanupPayosUrlParams();
+          showToast("Giao dịch thanh toán chưa hoàn tất hoặc đã bị hủy. Hạn mức hiện tại được giữ nguyên.", "warning");
+        } else {
+          cleanupPayosUrlParams();
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        cleanupPayosUrlParams();
+        showToast(
+          err?.message || "Không thể đối soát trạng thái thanh toán lúc này. Vui lòng thử tải lại trang.",
+          "warning"
+        );
+      })
+      .finally(() => {
+        if (reconcilingOrderRef.current === orderCode) {
+          reconcilingOrderRef.current = null;
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [companyId, loadSubscription, location.hash, location.pathname, location.search, navigate, showToast]);
 
   const handleOpenPolicy = (tab = "billing") => {
     setPolicyModalTab(tab);
@@ -309,10 +425,16 @@ export default function BillingView({
                   Mặc định miễn phí
                 </span>
               )}
-              {isPaidPlan && !isCancelledAtEnd && (
+              {isPaidPlan && !isCancelledAtEnd && overview?.autoRenew && (
                 <span className="badge bg-success text-white px-2 py-1">
                   <i className="bi bi-arrow-repeat me-1" aria-hidden="true" />
                   Đang tự động gia hạn
+                </span>
+              )}
+              {isPaidPlan && !isCancelledAtEnd && !overview?.autoRenew && (
+                <span className="badge bg-info bg-opacity-10 text-info-emphasis border border-info px-2 py-1">
+                  <i className="bi bi-check-circle me-1" aria-hidden="true" />
+                  Đang hoạt động (chưa bật tự gia hạn)
                 </span>
               )}
               {isCancelledAtEnd && (
@@ -344,8 +466,10 @@ export default function BillingView({
               <p className="text-muted small mb-3">
                 Chu kỳ hiện tại có hiệu lực đến{" "}
                 <strong>{formatViDate(overview?.currentPeriodEnd)}</strong>{" "}
-                ({remainingDays} ngày còn lại) · Tự động gia hạn theo chu kỳ{" "}
-                {overview?.billingCycle === "yearly" ? "hàng năm" : "hàng tháng"}.
+                ({remainingDays} ngày còn lại) ·{" "}
+                {overview?.autoRenew
+                  ? `Tự động gia hạn theo chu kỳ ${overview?.billingCycle === "yearly" ? "hàng năm" : "hàng tháng"}.`
+                  : "Chưa bật gia hạn tự động."}
               </p>
             ) : (
               <div className="mj-billing-status-banner mj-billing-status-banner--warning mb-3" role="status">
@@ -611,10 +735,31 @@ export default function BillingView({
                       {formatVnd(inv.amountVnd)}
                     </td>
                     <td className="text-center">
-                      <span className="status-badge status-badge-success">
-                        <i className="bi bi-check2-circle" style={{ fontSize: "11px" }} aria-hidden="true" />
-                        Đã thanh toán
-                      </span>
+                      {(() => {
+                        const invStatus = String(inv.status || "paid").toLowerCase();
+                        if (invStatus === "paid") {
+                          return (
+                            <span className="status-badge status-badge-success">
+                              <i className="bi bi-check2-circle" style={{ fontSize: "11px" }} aria-hidden="true" />
+                              Đã thanh toán
+                            </span>
+                          );
+                        }
+                        if (invStatus === "pending") {
+                          return (
+                            <span className="status-badge status-badge-warning">
+                              <i className="bi bi-hourglass-split" style={{ fontSize: "11px" }} aria-hidden="true" />
+                              Chờ thanh toán
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="status-badge status-badge-secondary">
+                            <i className="bi bi-x-circle" style={{ fontSize: "11px" }} aria-hidden="true" />
+                            {invStatus === "cancelled" ? "Đã hủy" : "Thất bại"}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="text-center">
                       <button
@@ -729,7 +874,20 @@ export default function BillingView({
                 <div className="fw-bold text-success fs-5">MatchaJob</div>
                 <div className="text-muted">Biên lai điện tử dịch vụ tuyển dụng</div>
               </div>
-              <span className="status-badge status-badge-success">Đã thanh toán</span>
+              {(() => {
+                const invStatus = String(receiptInvoice.status || "paid").toLowerCase();
+                if (invStatus === "paid") {
+                  return <span className="status-badge status-badge-success">Đã thanh toán</span>;
+                }
+                if (invStatus === "pending") {
+                  return <span className="status-badge status-badge-warning">Chờ thanh toán</span>;
+                }
+                return (
+                  <span className="status-badge status-badge-secondary">
+                    {invStatus === "cancelled" ? "Đã hủy" : "Thất bại"}
+                  </span>
+                );
+              })()}
             </div>
 
             <div className="d-flex flex-column gap-2 mb-3">

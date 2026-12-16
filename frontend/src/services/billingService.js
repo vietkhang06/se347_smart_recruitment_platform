@@ -9,6 +9,7 @@ const CACHED_PLAN_KEY = "matchajob_cached_plan_summary_v1";
 
 const PAYMENT_METHOD_LABELS = {
   qr: "VietQR Chuyển khoản 24/7",
+  payos: "Cổng thanh toán PayOS (VietQR)",
   card: "Thẻ Quốc tế (Visa / Mastercard)",
   invoice: "Hợp đồng & Hóa đơn VAT"
 };
@@ -332,15 +333,69 @@ export const billingService = {
     }
 
     if (IS_API) {
-      const raw = await httpClient.post("/v1/billing/upgrade", {
-        planCode: String(planCode || "").toLowerCase(),
-        billingCycle,
-        paymentMethod,
-        acceptedPolicy: true
+      const targetCode = String(planCode || "").trim().toLowerCase();
+      let resolvedCompanyId = company?.id || user?.companyId || null;
+      if (!resolvedCompanyId) {
+        const currentOverview = await httpClient.get("/v1/billing/subscription");
+        resolvedCompanyId = currentOverview?.companyId || null;
+      }
+      if (!resolvedCompanyId) {
+        throw makeMockError(
+          "Không xác định được doanh nghiệp để khởi tạo thanh toán.",
+          400,
+          "COMPANY_REQUIRED"
+        );
+      }
+
+      const targetCycle = String(billingCycle || "monthly").trim().toLowerCase() === "yearly"
+        ? "yearly"
+        : "monthly";
+      const normalizePeriod = (period) => {
+        const p = String(period || "").trim().toLowerCase();
+        return p === "year" || p === "yearly" || p === "annual" ? "yearly" : "monthly";
+      };
+
+      const summary = await billingService.getSummary(resolvedCompanyId);
+      const matchedPlan = Array.isArray(summary?.plans)
+        ? summary.plans.find(
+            (p) =>
+              String(p.name || "").trim().toLowerCase() === targetCode &&
+              normalizePeriod(p.period) === targetCycle
+          )
+        : null;
+      if (!matchedPlan?.id) {
+        throw makeMockError(
+          "Gói dịch vụ không khả dụng trên cổng thanh toán.",
+          400,
+          "INVALID_PLAN_CODE"
+        );
+      }
+
+      const idempotencyKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${resolvedCompanyId}-${targetCode}-${Date.now()}`;
+
+      const checkout = await billingService.createCheckout({
+        companyId: resolvedCompanyId,
+        planId: matchedPlan.id,
+        idempotencyKey
       });
-      const overview = normalizeApiOverview(raw);
-      writeCachedPlan(resolveScopeKey(user || overview.companyId), overview);
-      return overview;
+
+      if (!checkout?.checkoutUrl) {
+        throw makeMockError(
+          "Không nhận được đường dẫn thanh toán PayOS.",
+          502,
+          "CHECKOUT_URL_MISSING"
+        );
+      }
+
+      return {
+        checkoutRedirect: true,
+        checkoutUrl: checkout.checkoutUrl,
+        orderCode: checkout.orderCode,
+        companyId: resolvedCompanyId
+      };
     }
 
     const scopeKey = resolveScopeKey(company?.id || user);
@@ -480,5 +535,25 @@ export const billingService = {
     });
     writeCachedPlan(resolveScopeKey(user || scopeKey), overview);
     return overview;
+  },
+
+  getSummary(companyId) {
+    return httpClient.get("/v1/employer/billing/summary", { params: { companyId } });
+  },
+
+  createCheckout(request) {
+    return httpClient.post("/v1/employer/billing/checkout", request);
+  },
+
+  getPaymentStatus(companyId, orderCode) {
+    return httpClient.get(`/v1/employer/billing/payments/${encodeURIComponent(orderCode)}`, {
+      params: { companyId }
+    });
+  },
+
+  reconcilePayment(companyId, orderCode) {
+    return httpClient.post(`/v1/employer/billing/payments/${encodeURIComponent(orderCode)}/reconcile`, null, {
+      params: { companyId }
+    });
   }
 };
