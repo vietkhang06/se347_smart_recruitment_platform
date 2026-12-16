@@ -22,8 +22,11 @@ public record EmbeddingProvenance(String model, String source, String provider, 
 
     private boolean known() {
         return present(model) && present(source) && present(provider) && present(vectorSpace)
-                && (("external_model".equals(source) && "openai".equals(provider))
-                    || ("deterministic_sha256".equals(source) && "deterministic".equals(provider))
+                && (("external_model".equals(source) && "openai".equals(provider)
+                        && Boolean.FALSE.equals(fallbackUsed)
+                        && ("openai:" + model + ":" + dimension).equals(vectorSpace))
+                    || ("deterministic_sha256".equals(source) && "deterministic".equals(provider)
+                        && deterministicModel(model) && "deterministic-sha256-1536d-v1".equals(vectorSpace))
                     || ("java_stub".equals(source) && "java_stub".equals(provider)
                         && "java-stub-sha256-sine-1536d-v1".equals(model)
                         && "java-stub-sha256-sine-1536d-v1".equals(vectorSpace)

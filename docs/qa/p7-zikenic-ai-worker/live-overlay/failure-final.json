@@ -1,0 +1,21 @@
+{
+  "applicationId": "883af652-a75d-4164-a7dd-49ce8d8dd7ae",
+  "jobId": "7e9f2493-790d-4224-8ef1-03a1986d6a8c",
+  "cvVersionId": "7ee63398-8f71-4927-a75f-324bec294c7d",
+  "status": "FAILED",
+  "overallScore": null,
+  "skillsScore": null,
+  "experienceScore": null,
+  "criteriaScores": {},
+  "matchedSkills": [],
+  "missingSkills": [],
+  "breakdown": {},
+  "explanation": null,
+  "processingJobId": "2b931277-21ac-47f4-adb6-bb778291739c",
+  "evaluatedAt": null,
+  "message": "Matching failed after exhausting available attempts. No saved result is available.",
+  "retryable": false,
+  "retryAfter": null,
+  "attemptCount": 3,
+  "maxAttempts": 3
+}

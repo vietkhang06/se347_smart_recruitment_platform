@@ -286,7 +286,7 @@ def test_scenario_6_required_skills_known_exp_no_jd_exp_specified(provider):
     assert sorted(res.breakdown["required_skills_matched"]) == ["Java", "Spring Boot"]
     assert res.breakdown["candidate_experience_years"] == 3
     assert "required_experience_years" not in res.breakdown
-    assert "Candidate matches all 2 required skill(s) (with 3 year(s) of relevant experience)" in res.rationale
+    assert "Candidate matches all 2 required skill(s) (with 3 reported year(s) of experience)" in res.rationale
 
 
 def test_scenario_7_normal_case_both_criteria_evaluable_60_40(provider):
@@ -322,3 +322,62 @@ def test_deterministic_provider_exposes_scoring_provenance(provider):
     assert res.breakdown["provider"] == "deterministic"
     assert res.breakdown["scoring_source"] == "deterministic_rule_engine"
     assert res.breakdown["fallback_used"] is False
+
+
+@pytest.mark.parametrize("cv_text,snapshot_skills,skills,experience,years,credit,overall", [
+    ("8 years of experience in retail. Skills: Java, PostgreSQL.", [], 100, 0, 8, 0, 60),
+    ("8 years of experience in Python. No experience with Java.", ["Java"], 0, 0, 8, 0, 0),
+    ("8 years of experience. Skills: Java.", [], 50, 0, 8, 0, 30),
+    ("4+ năm kinh nghiệm với Java; chưa dùng PostgreSQL.", ["PostgreSQL"], 50, 100, 4, 4, 70),
+    ("8 years of experience in Python. 2 years of experience with Java.", [], 50, 50, 8, 2, 50),
+    ("Java, PostgreSQL. Experience: 0 years.", [], 100, 0, 0, 0, 60),
+    ("Java, PostgreSQL. Graduated in 2022.", [], 100, None, None, None, 60),
+])
+def test_experience_credit_requires_relevant_evidence(
+    provider, cv_text, snapshot_skills, skills, experience, years, credit, overall,
+):
+    result = provider.calculate_match(MatchScoreRequest(
+        job_title="Backend Developer", job_requirements="Java, PostgreSQL. 4 years of experience.",
+        cv_text=cv_text, candidate_skills=snapshot_skills,
+    ))
+    assert (result.skills_score, result.experience_score, result.overall_score) == (skills, experience, overall)
+    assert result.breakdown.get("candidate_experience_years") == years
+    assert result.breakdown["credited_experience_years"] == credit
+    assert result.breakdown["algorithm_version"] == "baseline-rule-v1.1.0"
+
+
+@pytest.mark.parametrize(
+    ("cv_text", "expected_overall", "expected_basis", "expected_credit", "expected_gated"),
+    [
+        ("Java developer, 5 years of experience.", 100, "skill_linked_duration", 5, False),
+        ("Lập trình viên Java, 3 năm kinh nghiệm", 100, "skill_linked_duration", 3, False),
+        ("Java developer, no Docker, 5 years of experience.", 100, "skill_linked_duration", 5, False),
+        ("Python developer, 5 years of experience.", 0, "unverified_scope", 0, True),
+        ("Java developer, 5 years of experience in retail.", 60, "unverified_scope", 0, True),
+        ("No experience with Java, 5 years of experience.", 0, "unverified_scope", 0, True),
+    ],
+)
+def test_comma_separated_duration_links_to_preceding_positive_skills(
+    provider, cv_text, expected_overall, expected_basis, expected_credit, expected_gated,
+):
+    result = provider.calculate_match(MatchScoreRequest(
+        job_title="Java Developer",
+        job_requirements="Requires Java and 3 years of experience.",
+        cv_text=cv_text,
+    ))
+    assert result.overall_score == expected_overall
+    assert result.breakdown["experience_basis"] == expected_basis
+    assert result.breakdown["credited_experience_years"] == expected_credit
+    assert result.breakdown["experience_gated"] is expected_gated
+
+
+def test_negation_about_downtime_does_not_drop_candidate_skills(provider):
+    result = provider.calculate_match(MatchScoreRequest(
+        job_title="Platform Engineer",
+        job_requirements="Docker and Kubernetes",
+        cv_text="Built REST APIs without downtime using Docker and Kubernetes.",
+        candidate_skills=["Docker", "Kubernetes"],
+    ))
+    assert result.skills_score == 100
+    assert result.overall_score == 100
+    assert sorted(result.breakdown["required_skills_matched"]) == ["Docker", "Kubernetes"]

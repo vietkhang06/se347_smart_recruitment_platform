@@ -2,14 +2,18 @@
 
 import pytest
 from app.services.normalizer import (
+    NORMALIZER_VERSION,
     canonicalize_skill,
     extract_contact_info,
     extract_education,
     extract_experience_years,
     extract_languages_from_text,
+    extract_negated_skills_from_text,
     extract_skills_from_text,
     normalize_cv,
+    normalize_jd,
     normalize_job_title,
+    split_skill_clauses,
 )
 
 
@@ -89,6 +93,149 @@ def test_unrelated_numbers_not_extracted_as_experience():
 def test_experience_years_does_not_invent_duration():
     assert extract_experience_years("") is None
     assert extract_experience_years("Lập trình viên nhiệt tình và đam mê học hỏi.") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "skills", "negated", "years"),
+    [
+        ("No experience with Java but 4+ years of experience with Python.", ["Python"], {"Java"}, 4),
+        ("Chưa có kinh nghiệm với Java nhưng 4+ năm kinh nghiệm với Python.", ["Python"], {"Java"}, 4),
+        ("No experience with Java, Docker or K8s, 4 years of experience with .NET Core.",
+         [".NET Core"], {"Docker", "Java", "Kubernetes"}, 4),
+        ("Chua tung dung Java hay Docker; da lam viec voi Vue.js va Node.js.",
+         ["Node.js", "Vue.js"], {"Docker", "Java"}, None),
+        ("Never used K8s; now use Kubernetes. No Docker.", ["Kubernetes"], {"Docker"}, None),
+        ("Python, not Java. AWS is not required; Docker required.", ["Docker", "Python"], {"AWS", "Java"}, None),
+        ("Not only Java but also PostgreSQL.", ["Java", "PostgreSQL"], set(), None),
+        ("Không chỉ Java mà còn PostgreSQL.", ["Java", "PostgreSQL"], set(), None),
+        ("0 years of experience with Java.", [], {"Java"}, 0),
+        ("Kinh nghiệm: 0 năm với Java.", [], {"Java"}, 0),
+        ("Chưa có kinh nghiệm làm việc.", [], set(), 0),
+        ("Java. Worked from 2020–2024. Experience: 2024 years.", ["Java"], set(), None),
+        ("Kinh nghiệm: 4+ năm với Java.", ["Java"], set(), 4),
+        ("4+ years of hands-on experience with Kubernetes.", ["Kubernetes"], set(), 4),
+        ("Có 3,5 năm kinh nghiệm làm việc với Java.", ["Java"], set(), 4),
+        ("0.25 years of experience with Java.", ["Java"], set(), 0),
+    ],
+)
+def test_bilingual_normalizer_snapshot(text, skills, negated, years):
+    cv = normalize_cv(text)
+    assert (NORMALIZER_VERSION, cv.skills, extract_negated_skills_from_text(text), cv.experience_years) == (
+        "normalizer-v1.1.0", skills, negated, years,
+    )
+
+
+def test_negation_scope_stops_at_unrelated_prepositional_phrase():
+    jd = normalize_jd(
+        "Platform Engineer",
+        "Operate clusters without downtime using Kubernetes and Terraform. 3 years of experience.",
+        "",
+    )
+    assert jd.required_skills == ["Kubernetes", "Terraform"]
+    assert jd.required_experience_years == 3
+
+    cv_text = "Built REST APIs without downtime using Docker and Kubernetes."
+    assert extract_skills_from_text(cv_text) == ["Docker", "Kubernetes", "REST API"]
+    assert extract_negated_skills_from_text(cv_text) == set()
+
+    vi_text = "Vận hành hệ thống không gián đoạn với Kubernetes và Docker."
+    assert extract_skills_from_text(vi_text) == ["Docker", "Kubernetes"]
+    assert extract_negated_skills_from_text(vi_text) == set()
+
+    for negated_text, expected_negated in [
+        ("No experience with Java.", {"Java"}),
+        ("Without using Docker.", {"Docker"}),
+        ("Chưa có kinh nghiệm với Java.", {"Java"}),
+        ("Chưa từng dùng Java hay Docker.", {"Docker", "Java"}),
+        ("Chưa có kinh nghiệm thực tế với Java.", {"Java"}),
+        ("Không có kinh nghiệm thực tế với Docker và Kubernetes.", {"Docker", "Kubernetes"}),
+        ("Không yêu cầu sử dụng Docker và Kubernetes.", {"Docker", "Kubernetes"}),
+        ("Không cần dùng Java.", {"Java"}),
+        ("Không bắt buộc sử dụng AWS.", {"AWS"}),
+        ("No experience in production with Java.", {"Java"}),
+        ("No requirement for Docker.", {"Docker"}),
+        ("Do not know how to use Java.", {"Java"}),
+        ("Not familiar enough with Kubernetes.", {"Kubernetes"}),
+        ("Không thể sử dụng Docker.", {"Docker"}),
+        ("Khong can dung Java.", {"Java"}),
+        ("Not able to use Java.", {"Java"}),
+    ]:
+        assert extract_skills_from_text(negated_text) == []
+        assert extract_negated_skills_from_text(negated_text) == expected_negated
+
+    for positive_text, expected_positive in [
+        ("Built REST APIs without any downtime using Docker.", ["Docker", "REST API"]),
+        ("Vận hành hệ thống không có gián đoạn với Kubernetes và Docker.", ["Docker", "Kubernetes"]),
+        ("Operate clusters without the downtime using Kubernetes.", ["Kubernetes"]),
+    ]:
+        assert extract_skills_from_text(positive_text) == expected_positive
+        assert extract_negated_skills_from_text(positive_text) == set()
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_years"),
+    [
+        ("3-5 years of experience", 3),
+        ("3–5 years of experience", 3),
+        ("2-3 năm kinh nghiệm", 2),
+        ("Experience: 3-5 years", 3),
+        ("2020-2024", None),
+        ("1 month experience", 0),
+        ("1 tháng kinh nghiệm", 0),
+        ("5 months of experience", 0),
+        ("9 months of experience", 1),
+        ("12 months of experience", 1),
+        ("1 month experience with Docker. 3 years of experience with Java.", 3),
+    ],
+)
+def test_experience_ranges_and_subyear_months(text, expected_years):
+    assert extract_experience_years(text) == expected_years
+
+
+def test_clause_boundaries_keep_aliases_lists_and_decimal_durations_intact():
+    clauses = split_skill_clauses("No Java, Spring Boot or K8s, 3.5 years of experience with Vue.js and .NET Core.")
+    assert clauses == ["No Java, Spring Boot or K8s", "3.5 years of experience with Vue.js and .NET Core"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_clauses", "expected_skills", "expected_negated", "expected_years"),
+    [
+        (
+            "No Java, 3-5 years of experience with Python.",
+            ["No Java", "3-5 years of experience with Python"],
+            ["Python"],
+            {"Java"},
+            3,
+        ),
+        (
+            "Không dùng Java, 2-3 năm kinh nghiệm với Python.",
+            ["Không dùng Java", "2-3 năm kinh nghiệm với Python"],
+            ["Python"],
+            {"Java"},
+            2,
+        ),
+        (
+            "No Java, 3–5 years of experience with Python.",
+            ["No Java", "3–5 years of experience with Python"],
+            ["Python"],
+            {"Java"},
+            3,
+        ),
+    ],
+)
+def test_comma_before_duration_range_splits_clause_and_preserves_positive_skills(
+    text, expected_clauses, expected_skills, expected_negated, expected_years,
+):
+    assert split_skill_clauses(text) == expected_clauses
+    assert extract_skills_from_text(text) == expected_skills
+    assert extract_negated_skills_from_text(text) == expected_negated
+    assert extract_experience_years(text) == expected_years
+
+
+@pytest.mark.parametrize("requirements", ["No experience required.", "Kinh nghiệm: 0 năm."])
+def test_jd_explicit_zero_is_not_replaced_by_a_description_duration(requirements):
+    parsed = normalize_jd("Software Engineer", "4 years of experience.", requirements)
+    assert parsed.required_experience_years == 0
 
 
 def test_education_vietnamese_and_english():

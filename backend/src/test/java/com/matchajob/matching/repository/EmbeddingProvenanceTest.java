@@ -33,6 +33,10 @@ class EmbeddingProvenanceTest {
     @Test void externalRequiresIdenticalKnownIdentityDimensionAndSpace() {
         var p = new EmbeddingProvenance("model", "external_model", "openai", false, 1536, "openai:model:1536");
         assertThat(p.isCompatibleWith(p)).isTrue();
+        var mislabeled = new EmbeddingProvenance("model", "external_model", "openai", false, 1536, "openai:other:1536");
+        assertThat(mislabeled.isCompatibleWith(mislabeled)).isFalse();
+        var falselyExternalFallback = new EmbeddingProvenance(p.model(), p.source(), p.provider(), true, 1536, p.vectorSpace());
+        assertThat(falselyExternalFallback.isCompatibleWith(falselyExternalFallback)).isFalse();
         var wrongDimension = new EmbeddingProvenance("model", "external_model", "openai", false, 512, "space");
         assertThat(wrongDimension.isCompatibleWith(wrongDimension)).isFalse();
         assertThat(p.isCompatibleWith(null)).isFalse();

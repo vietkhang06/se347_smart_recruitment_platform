@@ -1,0 +1,117 @@
+{
+  "dataset_version": "1.0.0-synthetic-holdout",
+  "label_source": "Authored synthetic test expectations, not independently human-reviewed or external data.",
+  "guidelines": "Grades 0=unrelated, 1=weak, 2=partial, 3=strong, 4=excellent. Shortlist eligibility is a fixture expectation for adequate evidence of the stated must-haves; it is not a hiring decision.",
+  "jobs": [
+    {
+      "jd_id": "holdout-en-platform",
+      "job_title": "Platform Reliability Engineer",
+      "job_description": "Operate and improve reliability for an internal deployment platform.",
+      "job_requirements": "Required: 4+ years of hands-on experience with Kubernetes, Terraform, and AWS. Preferred: Prometheus."
+    },
+    {
+      "jd_id": "holdout-vi-qa",
+      "job_title": "Kỹ sư kiểm thử tự động",
+      "job_description": "Xây dựng bộ kiểm thử hồi quy cho cổng khách hàng.",
+      "job_requirements": "Bắt buộc: 3 năm kinh nghiệm làm việc với Selenium, Python và Git. Ưu tiên: Jenkins."
+    },
+    {
+      "jd_id": "holdout-mixed-frontend",
+      "job_title": "Frontend Engineer / Kỹ sư giao diện",
+      "job_description": "Build accessible product interfaces; tài liệu nội bộ bằng tiếng Việt.",
+      "job_requirements": "Required skills: Vue.js, TypeScript, HTML, and CSS. Nice to have: Figma."
+    }
+  ],
+  "pairs": [
+    {
+      "pair_id": "holdout-01", "jd_id": "holdout-en-platform", "cv_id": "holdout-cv-01",
+      "cv_text": "Operated customer-facing clusters with 5 years of experience with Kubernetes, Terraform, and AWS. Set up alerts with Prometheus.",
+      "relevance_grade": 4, "shortlist_eligible": true,
+      "annotation_rationale": "All required skills and the duration are explicit; includes the preferred tool."
+    },
+    {
+      "pair_id": "holdout-02", "jd_id": "holdout-en-platform", "cv_id": "holdout-cv-02",
+      "cv_text": "Four release teams supported. 4 years of experience with Kubernetes, Terraform, and AWS.",
+      "relevance_grade": 3, "shortlist_eligible": true,
+      "annotation_rationale": "Evidence of all requirements at the duration floor, no preferred tool."
+    },
+    {
+      "pair_id": "holdout-03", "jd_id": "holdout-en-platform", "cv_id": "holdout-cv-03",
+      "cv_text": "Platform technician with 5 years of experience with Terraform. No experience with Kubernetes or AWS.",
+      "relevance_grade": 2, "shortlist_eligible": false,
+      "annotation_rationale": "Duration is scoped to a required skill, but other required skills are explicitly negated."
+    },
+    {
+      "pair_id": "holdout-04", "jd_id": "holdout-en-platform", "cv_id": "holdout-cv-04",
+      "cv_text": "Database administrator with 9 years of experience with Oracle. Familiar with Terraform.",
+      "relevance_grade": 1, "shortlist_eligible": false,
+      "annotation_rationale": "One relevant skill without duration; the stated duration is for an unrelated domain."
+    },
+    {
+      "pair_id": "holdout-05", "jd_id": "holdout-en-platform", "cv_id": "holdout-cv-05",
+      "cv_text": "Field photographer with 8 years of experience producing documentary photo essays.",
+      "relevance_grade": 0, "shortlist_eligible": false,
+      "annotation_rationale": "No stated required skills or relevant work."
+    },
+    {
+      "pair_id": "holdout-06", "jd_id": "holdout-vi-qa", "cv_id": "holdout-cv-06",
+      "cv_text": "Kỹ sư QA có 4 năm kinh nghiệm làm việc với Selenium, Python và Git. Tích hợp kiểm thử vào Jenkins.",
+      "relevance_grade": 4, "shortlist_eligible": true,
+      "annotation_rationale": "All required skills, sufficient scoped duration and preferred tool."
+    },
+    {
+      "pair_id": "holdout-07", "jd_id": "holdout-vi-qa", "cv_id": "holdout-cv-07",
+      "cv_text": "Có 3 năm kinh nghiệm với Selenium, Python và Git, viết bộ kiểm thử tự động cho ứng dụng ngân hàng.",
+      "relevance_grade": 3, "shortlist_eligible": true,
+      "annotation_rationale": "Meets must-haves without the preferred tool."
+    },
+    {
+      "pair_id": "holdout-08", "jd_id": "holdout-vi-qa", "cv_id": "holdout-cv-08",
+      "cv_text": "Có 1 năm kinh nghiệm với Python, Git và Selenium. Đã bổ sung smoke test cho một cổng thông tin nhỏ.",
+      "relevance_grade": 2, "shortlist_eligible": false,
+      "annotation_rationale": "Matching stack, insufficient stated duration."
+    },
+    {
+      "pair_id": "holdout-09", "jd_id": "holdout-vi-qa", "cv_id": "holdout-cv-09",
+      "cv_text": "Có 7 năm kinh nghiệm. Sử dụng Git. Chưa có kinh nghiệm với Selenium hoặc Python.",
+      "relevance_grade": 1, "shortlist_eligible": false,
+      "annotation_rationale": "One verified skill and unscoped duration; explicitly lacks both remaining skills."
+    },
+    {
+      "pair_id": "holdout-10", "jd_id": "holdout-vi-qa", "cv_id": "holdout-cv-10",
+      "cv_text": "Quản lý sự kiện, xây dựng lịch trình và làm việc với các địa điểm tổ chức.",
+      "relevance_grade": 0, "shortlist_eligible": false,
+      "annotation_rationale": "No relevant skill or duration is given."
+    },
+    {
+      "pair_id": "holdout-11", "jd_id": "holdout-mixed-frontend", "cv_id": "holdout-cv-11",
+      "cv_text": "Built a VueJS portal with TypeScript, HTML5 and CSS3. Dùng Figma để phối hợp với nhóm thiết kế.",
+      "relevance_grade": 4, "shortlist_eligible": true,
+      "annotation_rationale": "Alias and mixed-language case with all required skills and preferred tool."
+    },
+    {
+      "pair_id": "holdout-12", "jd_id": "holdout-mixed-frontend", "cv_id": "holdout-cv-12",
+      "cv_text": "Xây dựng cổng nội bộ với Vue.js, TypeScript, HTML và CSS.",
+      "relevance_grade": 3, "shortlist_eligible": true,
+      "annotation_rationale": "All stated must-haves; the fixture JD has no duration requirement."
+    },
+    {
+      "pair_id": "holdout-13", "jd_id": "holdout-mixed-frontend", "cv_id": "holdout-cv-13",
+      "cv_text": "Maintained static sites with HTML and CSS. Chưa từng làm việc với Vue.js hoặc TypeScript.",
+      "relevance_grade": 2, "shortlist_eligible": false,
+      "annotation_rationale": "Basic web skills but no required framework or language."
+    },
+    {
+      "pair_id": "holdout-14", "jd_id": "holdout-mixed-frontend", "cv_id": "holdout-cv-14",
+      "cv_text": "Designer; uses Figma for wireframes and hands static mockups to engineering.",
+      "relevance_grade": 1, "shortlist_eligible": false,
+      "annotation_rationale": "Only the optional tool matches."
+    },
+    {
+      "pair_id": "holdout-15", "jd_id": "holdout-mixed-frontend", "cv_id": "holdout-cv-15",
+      "cv_text": "Chuyên viên mua hàng phụ trách theo dõi hợp đồng với nhà cung cấp.",
+      "relevance_grade": 0, "shortlist_eligible": false,
+      "annotation_rationale": "No evidence of relevant skills."
+    }
+  ]
+}
