@@ -1,3 +1,4 @@
+import AccountScene from "./AccountScene";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Container from "react-bootstrap/Container";
@@ -14,7 +15,6 @@ import {
   getRoleProfilePath
 } from "../../services/authPolicy";
 import {
-  AuthLayout,
   AuthInput,
   AuthButton,
   AuthTransition,
@@ -50,28 +50,6 @@ function resolveForgotErrorMessage(error) {
     return "Không thể xử lý yêu cầu lúc này. Vui lòng thử lại sau.";
   }
   return raw || "Không thể gửi yêu cầu khôi phục mật khẩu lúc này. Vui lòng thử lại.";
-}
-
-function ForgotPasswordIllustration() {
-  return (
-    <svg
-      viewBox="0 0 240 132"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="44" y="50" width="96" height="64" rx="12" strokeOpacity="0.82" />
-      <path d="M68 50V36a24 24 0 0 1 48 0v14" strokeOpacity="0.82" />
-      <circle cx="92" cy="79" r="7" strokeOpacity="0.95" />
-      <path d="M92 86v10" strokeOpacity="0.95" />
-      <circle cx="176" cy="48" r="18" strokeOpacity="0.9" />
-      <path d="M168 48h16M176 40v16" strokeOpacity="0.55" />
-      <path d="M148 92h54" strokeDasharray="4 4" strokeOpacity="0.55" />
-    </svg>
-  );
 }
 
 export default function ForgotPasswordPage() {
@@ -384,7 +362,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <AuthLayout
+    <AccountScene
       eyebrow="Khôi phục mật khẩu"
       title={submittedSuccess ? "Kiểm tra hộp thư của bạn" : "Quên mật khẩu?"}
       subtitle={
@@ -392,9 +370,9 @@ export default function ForgotPasswordPage() {
           ? "Yêu cầu khôi phục mật khẩu đã được hệ thống tiếp nhận."
           : "Nhập địa chỉ email liên kết với tài khoản để nhận hướng dẫn khôi phục."
       }
-      brandTitle="Khôi phục quyền truy cập an toàn."
-      brandDescription="Chúng tôi luôn bảo vệ dữ liệu tài khoản và chỉ cấp quyền đặt lại mật khẩu thông qua liên kết/mã xác thực có thời hạn."
-      illustration={<ForgotPasswordIllustration />}
+      brandTag="MatchaJob / Bảo mật"
+      brandTitle={<>Khôi phục quyền<br /><em>truy cập an toàn.</em></>}
+      brandDescription="Liên kết đặt lại mật khẩu chỉ có hiệu lực trong thời gian giới hạn. Hãy mở email và làm theo hướng dẫn."
       transitionMode="screen"
       transitionKey="forgot-password-screen"
     >
@@ -475,6 +453,6 @@ export default function ForgotPasswordPage() {
           />
         </form>
       )}
-    </AuthLayout>
+    </AccountScene>
   );
 }
