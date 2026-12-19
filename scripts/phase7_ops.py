@@ -150,7 +150,7 @@ class Ops:
                 SELECT 1 FROM media_assets a LEFT JOIN companies c ON c.id=a.company_id
                 WHERE a.deleted_at IS NULL AND (
                     a.public_url IS DISTINCT FROM '/api/v1/media/' || a.id::text
-                    OR a.storage_key NOT LIKE a.media_type || '/' || a.id::text || '.%'
+                    OR NOT starts_with(a.storage_key, a.media_type || '/' || a.id::text || '.')
                     OR (a.media_type='user_avatar' AND a.company_id IS NOT NULL)
                     OR (a.media_type IN ('company_logo','company_cover')
                         AND (c.id IS NULL OR c.owner_id IS DISTINCT FROM a.owner_user_id))
@@ -209,7 +209,9 @@ class Ops:
             if running:
                 self.cc('start', '--wait', '--wait-timeout', '180', 'backend')
         # A completed manifest also promises that the previously running writer recovered.
-        (directory/'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+        pending_manifest = directory / 'manifest.json.tmp'
+        pending_manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+        pending_manifest.replace(directory / 'manifest.json')
         return {'status': 'PASS', 'backup': str(directory), 'tables': len(fingerprint['tables']),
                 'cv_objects': len(objects['cv']), 'media_objects': len(objects['media'])}
 
