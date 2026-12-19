@@ -66,8 +66,10 @@ def main():
         content,headers=call('Public '+ext+' bytes','GET',result['url'].removeprefix('/api'))
         record(ext+' size/hash/type readback',content==data and result['sha256']==hashlib.sha256(data).hexdigest() and result['ownerId']==owner and headers.get('Content-Type')==mime and headers.get('X-Content-Type-Options')=='nosniff',media_id=result['id'],sha256=result['sha256'])
     image=uploaded[0]
-    call('Anonymous metadata blocked','GET','/v1/media/'+image['id'],401)
-    call('Foreign metadata blocked','GET','/v1/media/'+image['id'],403,foreign)
+    metadata,_=call('Owner reads own metadata','GET','/v1/media/'+image['id']+'/metadata',200,candidate)
+    record('Owner metadata matches upload',metadata['id']==image['id'] and metadata['ownerId']==owner)
+    call('Anonymous metadata blocked','GET','/v1/media/'+image['id']+'/metadata',401)
+    call('Foreign metadata blocked','GET','/v1/media/'+image['id']+'/metadata',403,foreign)
     call('Foreign delete blocked','DELETE','/v1/media/'+image['id'],403,foreign)
     call('Candidate company logo blocked','POST','/v1/media?purpose=company_logo',403,candidate,file=('gk.png',images['png'],'image/png'))
     logo,_=call('Employer uploads company logo','POST','/v1/media?purpose=company_logo',201,employer,file=('gk.webp',images['webp'],'image/webp'))
@@ -78,9 +80,12 @@ def main():
     for label,name,data,mime,expected in invalid:call('Reject image '+label,'POST','/v1/media?purpose=avatar',expected,candidate,file=(name,data,mime))
     record('Rejected media creates no metadata',ops.sql('SELECT count(*) FROM media_objects')==before)
     # This is a DB fixture for the storage reference guard, not Profile API integration.
-    ops.sql(f"UPDATE users SET avatar_url='{image['url']}' WHERE id='{owner}'")
-    call('Referenced image delete blocked (DB fixture)','DELETE','/v1/media/'+image['id'],409,candidate)
-    ops.sql(f"UPDATE users SET avatar_url=NULL WHERE id='{owner}'")
+    previous=ops.sql(f"SELECT quote_nullable(avatar_url) FROM users WHERE id='{owner}'")
+    try:
+        ops.sql(f"UPDATE users SET avatar_url='{image['url']}' WHERE id='{owner}'")
+        call('Referenced image delete blocked (DB fixture)','DELETE','/v1/media/'+image['id'],409,candidate)
+    finally:
+        ops.sql(f"UPDATE users SET avatar_url={previous} WHERE id='{owner}' AND avatar_url='{image['url']}'")
     call('Unbound image tombstone','DELETE','/v1/media/'+image['id'],204,candidate)
     call('Tombstoned image is unavailable','GET',image['url'].removeprefix('/api'),404)
     profile,_=call('Candidate CV profile','GET','/v1/candidates/profile',token=candidate)

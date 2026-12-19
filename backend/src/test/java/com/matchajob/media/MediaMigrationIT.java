@@ -38,6 +38,21 @@ class MediaMigrationIT {
                 assertThat(checksums).contains("V12__embedding_provenance.sql");
                 assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("13");
                 try(var rows=copyStatement.executeQuery("SELECT count(*) FROM media_objects")) {rows.next();assertThat(rows.getInt(1)).isZero();}
+                var current = Flyway.configure().dataSource(copyUrl,user,password).load();
+                current.migrate();
+                current.validate();
+                try (var rows = copyStatement.executeQuery(
+                        "SELECT to_regclass('public.media_assets'), to_regclass('public.billing_payments')")) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("media_assets");
+                    assertThat(rows.getString(2)).isEqualTo("billing_payments");
+                }
+                for (String table : tables) {
+                    try (var rows = copyStatement.executeQuery("SELECT count(*) FROM \"" + table + "\"")) {
+                        rows.next();
+                        assertThat(rows.getLong(1)).as(table).isGreaterThanOrEqualTo(before.get(table).lines().count());
+                    }
+                }
             } finally { statement.execute("DROP DATABASE "+database+" WITH (FORCE)"); }
         }
     }

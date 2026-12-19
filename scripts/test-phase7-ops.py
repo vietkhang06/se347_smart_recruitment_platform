@@ -11,6 +11,37 @@ from urllib.error import HTTPError
 from phase7_ops import Ops,inspect_archive,verify_references,canonical_schema_definition,read_env
 
 class OpsTests(unittest.TestCase):
+    def test_wrong_owner_binding_is_rejected_during_reference_inventory(self):
+        ops = Ops.__new__(Ops)
+        ops.sql = Mock(side_effect=['[]', '[]', 't', '1'])
+        with self.assertRaisesRegex(ValueError, 'Invalid media asset ownership'):
+            ops.references()
+
+    def test_wrong_owner_media_binding_aborts_backup_without_pass_manifest(self):
+        ops, directory, calls = self.backup_fixture()
+        ops.references.side_effect = ValueError('Invalid media asset ownership')
+        with self.assertRaisesRegex(ValueError, 'ownership'):
+            ops.backup(directory)
+        self.assertFalse((directory/'manifest.json').exists())
+        self.assertIn(('start','--wait','--wait-timeout','180','backend'), calls)
+
+    def test_v14_missing_asset_table_blocks_backup_before_volume_access(self):
+        ops = Ops.__new__(Ops)
+        ops.sql = Mock(side_effect=[json.dumps({'history': True, 'media': True}),
+                                    json.dumps({'version': '15', 'failed': False}), 'f'])
+        ops.volume = Mock()
+        with self.assertRaisesRegex(ValueError, 'missing media_assets'):
+            ops.require_format2()
+        ops.volume.assert_not_called()
+
+    def test_v14_asset_must_exist_with_recorded_size(self):
+        ref = {'source':'media_assets','path':'user_avatar/a.png','size':3}
+        objects = {ref['path']:{'size':3,'sha256':hashlib.sha256(b'abc').hexdigest()}}
+        verify_references([ref], objects, '/data/media/')
+        for inventory in ({}, {ref['path']:{'size':2}}):
+            with self.assertRaises(ValueError):
+                verify_references([ref], inventory, '/data/media/')
+
     def test_env_reader_preserves_quoted_values_and_rejects_malformed_assignments(self):
         with tempfile.TemporaryDirectory() as directory:
             env=Path(directory)/'qa.env'
@@ -111,6 +142,16 @@ class OpsTests(unittest.TestCase):
             return b''
         ops.cc=cc;ops.run=run
         return ops,directory,calls
+
+    def test_missing_v14_asset_aborts_backup_and_recovers_writer(self):
+        ops, directory, calls = self.backup_fixture()
+        ops.require_format2.return_value['schema_version'] = '14'
+        ops.references.return_value['media'] = [
+            {'source':'media_assets', 'path':'user_avatar/missing.png', 'size':3}]
+        with self.assertRaisesRegex(ValueError, 'Missing/corrupt media asset'):
+            ops.backup(directory)
+        self.assertFalse((directory/'manifest.json').exists())
+        self.assertIn(('start','--wait','--wait-timeout','180','backend'), calls)
 
     def test_backup_restart_failure_never_publishes_completed_manifest(self):
         ops,directory,calls=self.backup_fixture(restart_error=True)
