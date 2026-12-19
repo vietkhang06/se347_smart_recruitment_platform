@@ -240,9 +240,9 @@ public class SavedJobService {
                 SELECT sj.job_id
                 FROM saved_jobs sj
                 JOIN jobs j ON sj.job_id = j.id
-                WHERE sj.user_id = ? AND """ + VISIBLE_JOB_CONDITION + """
-                ORDER BY sj.saved_at DESC, sj.job_id ASC
-                """)
+                WHERE sj.user_id = ?
+                """ + " AND " + VISIBLE_JOB_CONDITION
+                + " ORDER BY sj.saved_at DESC, sj.job_id ASC")
                 .param(userId)
                 .query(UUID.class)
                 .list();
@@ -258,7 +258,8 @@ public class SavedJobService {
                 SELECT COUNT(*)
                 FROM saved_jobs sj
                 JOIN jobs j ON sj.job_id = j.id
-                WHERE sj.user_id = ? AND """ + VISIBLE_JOB_CONDITION)
+                WHERE sj.user_id = ?
+                """ + " AND " + VISIBLE_JOB_CONDITION)
                 .param(userId)
                 .query(Long.class)
                 .single();
