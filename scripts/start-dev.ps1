@@ -26,8 +26,8 @@ try {
     # The frontend source is bind-mounted for Vite HMR. Backend and AI source are
     # baked into images, so rebuild only when their build inputs have changed.
     $buildInputs = @(
-        'backend/Dockerfile', 'backend/pom.xml', 'backend/src',
-        'ai-worker/Dockerfile', 'ai-worker/requirements.txt', 'ai-worker/app',
+        'backend/Dockerfile', 'backend/.dockerignore', 'backend/pom.xml', 'backend/src',
+        'ai-worker/Dockerfile', 'ai-worker/.dockerignore', 'ai-worker/requirements.txt', 'ai-worker/app',
         'frontend/Dockerfile.dev', 'frontend/package.json', 'frontend/package-lock.json'
     )
     $inputLines = foreach ($relative in $buildInputs) {
