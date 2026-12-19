@@ -1,8 +1,8 @@
+import AccountScene from "./AccountScene";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import {
-  AuthLayout,
   AuthInput,
   PasswordInput,
   AuthButton,
@@ -77,37 +77,6 @@ function resolveLoginErrorMessage(error) {
   }
 
   return formatAuthHttpError(error, { context: "login" });
-}
-
-function LoginCareerIllustration() {
-  return (
-    <svg
-      viewBox="0 0 240 132"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {/* Briefcase / Career */}
-      <rect x="24" y="42" width="76" height="58" rx="10" strokeOpacity="0.82" />
-      <path d="M48 42v-8a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v8" strokeOpacity="0.82" />
-      <path d="M24 66h76" strokeOpacity="0.45" />
-      <circle cx="62" cy="66" r="4" strokeOpacity="0.9" />
-      {/* Connection path */}
-      <path d="M108 70h24" strokeDasharray="4 4" strokeOpacity="0.7" />
-      <circle cx="120" cy="70" r="10" strokeOpacity="0.92" />
-      <path d="M116 70l2.8 2.8 5.4-5.6" strokeWidth="1.8" />
-      {/* Opportunity / Company card */}
-      <rect x="140" y="30" width="76" height="72" rx="10" strokeOpacity="0.65" />
-      <circle cx="164" cy="52" r="9" strokeOpacity="0.85" />
-      <line x1="180" y1="48" x2="204" y2="48" strokeOpacity="0.85" />
-      <line x1="180" y1="57" x2="198" y2="57" strokeOpacity="0.5" />
-      <line x1="154" y1="76" x2="202" y2="76" strokeOpacity="0.55" />
-      <line x1="154" y1="88" x2="188" y2="88" strokeOpacity="0.38" />
-    </svg>
-  );
 }
 
 export default function LoginPage() {
@@ -275,16 +244,7 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthLayout
-      eyebrow="MatchaJob"
-      title="Chào mừng trở lại!"
-      subtitle="Đăng nhập để tiếp tục hành trình cùng MatchaJob."
-      brandTitle="Kết nối cơ hội, mở lối thành công."
-      brandDescription="Khám phá công việc phù hợp và kết nối với những doanh nghiệp đang tìm kiếm nhân tài."
-      illustration={<LoginCareerIllustration />}
-      transitionMode="screen"
-      transitionKey="login-screen"
-    >
+    <AccountScene>
       <form onSubmit={handleSubmit} noValidate>
         {expiredNotice && !formError && (
           <div
@@ -403,6 +363,6 @@ export default function LoginPage() {
           switchLinkTo="/role"
         />
       </form>
-    </AuthLayout>
+    </AccountScene>
   );
 }
