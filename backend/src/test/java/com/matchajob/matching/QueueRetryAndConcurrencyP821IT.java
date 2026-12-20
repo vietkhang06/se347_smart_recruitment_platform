@@ -21,6 +21,7 @@ import com.matchajob.matching.service.MatchingService;
 import com.matchajob.processing.model.ProcessingJob;
 import com.matchajob.processing.repository.ProcessingJobRepository;
 import com.matchajob.processing.service.ProcessingJobService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -112,11 +113,23 @@ class QueueRetryAndConcurrencyP821IT {
 
     private MatchingScheduler matchingScheduler;
 
+    private final List<UUID> createdAdminIds = new ArrayList<>();
+
     @BeforeEach
     void setUp() {
         jdbcClient.sql("DELETE FROM processing_jobs WHERE job_type = 'APPLICATION_MATCHING'").update();
         matchingScheduler = new MatchingScheduler(processingJobService, matchingService);
         reset(aiWorkerClient);
+    }
+
+    @AfterEach
+    void tearDownAdmins() {
+        for (UUID adminId : createdAdminIds) {
+            jdbcClient.sql("UPDATE users SET status = 'suspended', deleted_at = NOW() WHERE id = ?")
+                    .param(adminId)
+                    .update();
+        }
+        createdAdminIds.clear();
     }
 
     private record CandidateFixture(UUID userId, UUID candidateId, Authentication auth) {}
@@ -184,6 +197,7 @@ class QueueRetryAndConcurrencyP821IT {
                 """)
                 .params(adminId, "p821_admin_" + adminId + "@example.com")
                 .update();
+        createdAdminIds.add(adminId);
         return new UsernamePasswordAuthenticationToken(
                 adminId, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
     }
