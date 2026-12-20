@@ -150,7 +150,7 @@ public class ApplicationService {
         }
 
         // 4. Create the application record
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         ApplicationEntity application = ApplicationEntity.builder()
                 .candidateId(candidateId)
                 .jobId(jobId)
