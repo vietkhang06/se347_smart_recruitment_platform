@@ -44,10 +44,16 @@ it("blocks another POST until status is reloaded after an uncertain POST", async
 });
 it("does not apply a late response to the next application", async () => {
   let resolveOld;
-  api.getMatchingResult.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; })).mockResolvedValueOnce(pending);
+  let oldSignal;
+  api.getMatchingResult.mockImplementationOnce((_applicationId, { signal } = {}) => {
+    oldSignal = signal;
+    return new Promise(resolve => { resolveOld = resolve; });
+  }).mockResolvedValueOnce(pending);
   const view = render(<MatchingResultPanel applicationId="old-id" />);
+  await waitFor(() => expect(oldSignal).toBeInstanceOf(AbortSignal));
   view.rerender(<MatchingResultPanel applicationId={id} />);
   await screen.findByRole("button", { name: "Chạy đối sánh" });
+  expect(oldSignal.aborted).toBe(true);
   resolveOld(completed);
   await waitFor(() => expect(screen.queryByText(`${completed.overallScore}/100`)).toBeNull());
 });
@@ -84,6 +90,31 @@ it("follows the background queue from PENDING through PROCESSING to COMPLETED wi
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
   expect(api.getMatchingResult).toHaveBeenCalledTimes(3);
   expect(api.triggerMatchingEvaluation).not.toHaveBeenCalled();
+});
+
+it("polls at 3-second intervals and aborts the active request when the modal closes", async () => {
+  vi.useFakeTimers();
+  let pollSignal;
+  api.getMatchingResult
+    .mockResolvedValueOnce({ ...pending, status: "PROCESSING", retryable: false })
+    .mockImplementationOnce((_applicationId, { signal } = {}) => {
+      pollSignal = signal;
+      return new Promise(() => {});
+    });
+
+  const view = render(<MatchingResultPanel applicationId={id} />);
+  await act(async () => {});
+  expect(api.getMatchingResult).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(2999); });
+  expect(api.getMatchingResult).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(api.getMatchingResult).toHaveBeenCalledTimes(2);
+  expect(pollSignal.aborted).toBe(false);
+
+  view.rerender(<MatchingResultPanel applicationId={id} active={false} />);
+  expect(pollSignal.aborted).toBe(true);
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(api.getMatchingResult).toHaveBeenCalledTimes(2);
 });
 
 it("hides old matching details when a reload denies access", async () => {
