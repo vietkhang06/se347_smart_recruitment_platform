@@ -11,6 +11,36 @@ from urllib.error import HTTPError
 from phase7_ops import Ops,inspect_archive,verify_references,canonical_schema_definition,read_env
 
 class OpsTests(unittest.TestCase):
+    def test_restore_legacy_format2_with_media_assets(self):
+        ops, directory, _ = self.backup_fixture(running=False)
+        ops.backup(directory)
+        manifest = json.loads((directory / 'manifest.json').read_text())
+        manifest.pop('reference_inventory_version')
+        png = b'legacy-image'
+        with tarfile.open(directory / 'media.tar.gz', 'w:gz') as archive:
+            member = tarfile.TarInfo('user_avatar/qa.png')
+            member.size = len(png)
+            archive.addfile(member, io.BytesIO(png))
+        manifest['objects']['media'] = inspect_archive(directory / 'media.tar.gz')
+        manifest['files']['media.tar.gz'] = hashlib.sha256((directory / 'media.tar.gz').read_bytes()).hexdigest()
+        (directory / 'manifest.json').write_text(json.dumps(manifest))
+        ops.references.return_value = {'cv': [], 'media': [
+            {'source': 'media_assets', 'path': 'user_avatar/qa.png', 'size': len(png)}]}
+        ops.cc = Mock(return_value=b'')
+        def run(command):
+            if command[:3] == ['docker', 'volume', 'ls']:
+                return b''
+            if 'tar' in command and '-' in command:
+                kind = 'media' if 'qa-project_media_storage:/source:ro' in command else 'cv'
+                return (directory / (kind + '.tar.gz')).read_bytes()
+            return b''
+        ops.project = 'qa-project'
+        ops.run = run
+        self.assertTrue(ops.restore(directory)['before_boot_equality'])
+        ops.references.return_value['media'][0]['size'] += 1
+        with self.assertRaisesRegex(ValueError, 'size mismatch'):
+            ops.restore(directory)
+
     def test_wrong_owner_binding_is_rejected_during_reference_inventory(self):
         ops = Ops.__new__(Ops)
         ops.sql = Mock(side_effect=['[]', '[]', 't', '1'])

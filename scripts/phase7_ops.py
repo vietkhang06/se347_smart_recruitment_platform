@@ -153,7 +153,13 @@ class Ops:
                     OR NOT starts_with(a.storage_key, a.media_type || '/' || a.id::text || '.')
                     OR (a.media_type='user_avatar' AND a.company_id IS NOT NULL)
                     OR (a.media_type IN ('company_logo','company_cover')
-                        AND (c.id IS NULL OR c.owner_id IS DISTINCT FROM a.owner_user_id))
+                        AND (c.id IS NULL OR (
+                            c.owner_id IS DISTINCT FROM a.owner_user_id
+                            AND NOT EXISTS (
+                                SELECT 1 FROM company_members cm
+                                WHERE cm.company_id=c.id AND cm.user_id=a.owner_user_id
+                            )
+                        )))
                 )
             ) invalid""")
             if invalid_bindings != '0':
@@ -202,7 +208,7 @@ class Ops:
                 verify_references(refs[kind], objects[kind], f'/data/{kind}/')
             if self.fingerprint() != fingerprint:
                 raise ValueError('Database changed during backup; stop all external writers')
-            manifest = {'format': 2, 'schema_version':preflight['schema_version'], 'project': self.project, 'database': fingerprint,
+            manifest = {'format': 2, 'reference_inventory_version': 2, 'schema_version':preflight['schema_version'], 'project': self.project, 'database': fingerprint,
                         'references': refs, 'objects': objects,
                         'files': {name: sha(directory/name) for name in ('postgres.dump', 'cv.tar.gz', 'media.tar.gz')}}
         finally:
@@ -250,10 +256,18 @@ class Ops:
                              for m in archive if m.isfile()}
             if recovered != manifest['objects'][kind]:
                 raise ValueError('Restored object content mismatch')
-        if self.fingerprint() != manifest['database'] or self.references() != manifest['references']:
-            # Reference ordering is normalized below when comparing query results.
-            if self.fingerprint() != manifest['database'] or any(sorted(self.references()[k],key=lambda r:r['path']) != sorted(manifest['references'][k],key=lambda r:r['path']) for k in ('cv','media')):
-                raise ValueError('Restored whole-table/schema/reference equality failed before boot')
+        restored_refs = {kind: list(refs) for kind, refs in self.references().items()}
+        # Legacy format-2 inventories omitted media_assets, but still pin every
+        # archived byte and the whole database fingerprint.
+        has_asset_inventory = manifest.get('reference_inventory_version') == 2 or any(
+            ref.get('source') == 'media_assets' for ref in manifest['references']['media'])
+        if not has_asset_inventory:
+            verify_references(restored_refs['media'], manifest['objects']['media'], '/data/media/')
+            restored_refs['media'] = [ref for ref in restored_refs['media'] if ref.get('source') != 'media_assets']
+        if self.fingerprint() != manifest['database'] or any(
+                sorted(restored_refs[k], key=lambda r: r['path']) != sorted(manifest['references'][k], key=lambda r: r['path'])
+                for k in ('cv', 'media')):
+            raise ValueError('Restored whole-table/schema/reference equality failed before boot')
         return {'status': 'PASS', 'project': self.project, 'tables': len(manifest['database']['tables']),
                 'before_boot_equality': True, 'boot_login_download': 'NOT_RUN; start stack and verify via API'}
 

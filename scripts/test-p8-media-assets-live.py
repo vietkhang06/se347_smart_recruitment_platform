@@ -20,7 +20,7 @@ def main():
     owner = ops.sql('SELECT id FROM users ORDER BY id LIMIT 1')
     if not owner:
         raise ValueError('QA fixture requires one user')
-    wrong_company_pair = ops.sql("SELECT c.id::text || ',' || u.id::text FROM companies c CROSS JOIN users u WHERE u.id<>c.owner_id ORDER BY c.id,u.id LIMIT 1")
+    wrong_company_pair = ops.sql("SELECT c.id::text || ',' || u.id::text FROM companies c CROSS JOIN users u WHERE u.id<>c.owner_id AND NOT EXISTS (SELECT 1 FROM company_members cm WHERE cm.company_id=c.id AND cm.user_id=u.id) ORDER BY c.id,u.id LIMIT 1")
     if not wrong_company_pair:
         raise ValueError('QA fixture requires one company and two users')
     company, foreign_owner = wrong_company_pair.split(',')
