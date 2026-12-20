@@ -83,11 +83,16 @@ public class JobSpecification {
                 predicates.add(maxMatch);
             }
 
-            // 9. Skill filter (Job có chứa ít nhất 1 trong các skillIds truyền vào)
+            // 9. Skill filter (Job có chứa ít nhất 1 trong các skillIds truyền vào; dùng EXISTS để tránh DISTINCT nhân dòng)
             if (criteria.getSkillIds() != null && !criteria.getSkillIds().isEmpty()) {
-                query.distinct(true);
-                Join<Job, JobSkill> jobSkillJoin = root.join("jobSkills", JoinType.INNER);
-                predicates.add(jobSkillJoin.get("skill").get("id").in(criteria.getSkillIds()));
+                Subquery<Integer> skillExists = query.subquery(Integer.class);
+                Root<JobSkill> jobSkillRoot = skillExists.from(JobSkill.class);
+                skillExists.select(cb.literal(1))
+                        .where(
+                                cb.equal(jobSkillRoot.get("job"), root),
+                                jobSkillRoot.get("skill").get("id").in(criteria.getSkillIds())
+                        );
+                predicates.add(cb.exists(skillExists));
             }
 
             return cb.and(predicates.toArray(Predicate[]::new));

@@ -11,6 +11,7 @@ import com.matchajob.api.recruitment.repository.CategoryRepository;
 import com.matchajob.api.recruitment.repository.JobRepository;
 import com.matchajob.api.recruitment.repository.JobSpecification;
 import com.matchajob.api.recruitment.repository.SkillRepository;
+import com.matchajob.api.recruitment.util.ExperienceLabelNormalizer;
 import com.matchajob.billing.BillingQuotaService;
 import com.matchajob.common.time.VietnamDatePolicy;
 import com.matchajob.matching.service.JobEmbeddingService;
@@ -210,7 +211,7 @@ public class JobService {
                 .salaryMin(salaryMin)
                 .salaryMax(salaryMax)
                 .salaryCurrency(request.getSalaryCurrency() != null ? request.getSalaryCurrency() : "VND")
-                .experience(request.getExperience())
+                .experience(ExperienceLabelNormalizer.normalize(request.getExperience()))
                 .description(request.getDescription())
                 .requirements(request.getRequirements())
                 .benefits(request.getBenefits())
@@ -284,7 +285,7 @@ public class JobService {
             job.setSalaryMode("negotiable");
         }
         if (request.getSalaryCurrency() != null) job.setSalaryCurrency(request.getSalaryCurrency());
-        if (request.getExperience() != null) job.setExperience(request.getExperience());
+        if (request.getExperience() != null) job.setExperience(ExperienceLabelNormalizer.normalize(request.getExperience()));
         if (request.getDescription() != null) job.setDescription(request.getDescription());
         if (request.getRequirements() != null) job.setRequirements(request.getRequirements());
         if (request.getBenefits() != null) job.setBenefits(request.getBenefits());
@@ -405,7 +406,7 @@ public class JobService {
         }
 
         return switch (sortBy.toLowerCase()) {
-            case "salary_desc" -> Sort.by(Sort.Direction.DESC, "salaryMax").and(Sort.by(Sort.Direction.DESC, "id"));
+            case "salary_desc" -> Sort.by(Sort.Order.desc("salaryMax").nullsLast(), Sort.Order.desc("id"));
             case "title_asc" -> Sort.by(Sort.Direction.ASC, "title").and(Sort.by(Sort.Direction.ASC, "id"));
             case "new", "postedat_desc" -> Sort.by(Sort.Direction.DESC, "postedAt").and(Sort.by(Sort.Direction.DESC, "id"));
             default -> Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));

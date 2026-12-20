@@ -1,6 +1,7 @@
 package com.matchajob.api.recruitment.dto;
 
 import com.matchajob.api.recruitment.model.Job;
+import com.matchajob.api.recruitment.util.ExperienceLabelNormalizer;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -95,7 +96,7 @@ public class JobDetailResponse {
                 .salaryMin(job.getSalaryMin())
                 .salaryMax(job.getSalaryMax())
                 .salaryCurrency(job.getSalaryCurrency())
-                .experience(job.getExperience())
+                .experience(ExperienceLabelNormalizer.normalize(job.getExperience()))
                 .description(job.getDescription())
                 .requirements(job.getRequirements())
                 .benefits(job.getBenefits())

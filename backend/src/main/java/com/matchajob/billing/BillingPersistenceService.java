@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +22,7 @@ import java.util.UUID;
 
 @Service
 public class BillingPersistenceService {
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private final JdbcClient jdbcClient;
 
     public BillingPersistenceService(JdbcClient jdbcClient) {
@@ -283,6 +286,7 @@ public class BillingPersistenceService {
                 """)
                 .param(payment.companyId())
                 .update();
+        LocalDate todayVn = LocalDate.now(VN_ZONE);
         jdbcClient.sql("""
                 INSERT INTO company_subscriptions
                     (company_id, plan_id, status, started_at, expires_at, jobs_used)
@@ -293,11 +297,12 @@ public class BillingPersistenceService {
                         FROM jobs
                         WHERE jobs.company_id = ?
                           AND jobs.deleted_at IS NULL
-                          AND LOWER(jobs.status) = 'active')
+                          AND LOWER(jobs.status) = 'active'
+                          AND (jobs.deadline IS NULL OR jobs.deadline >= ?))
                 FROM billing_plans plan
                 WHERE plan.id = ?
                 """)
-                .params(payment.companyId(), payment.companyId(), payment.planId())
+                .params(payment.companyId(), payment.companyId(), todayVn, payment.planId())
                 .update();
     }
 
