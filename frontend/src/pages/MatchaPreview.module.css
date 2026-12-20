@@ -270,7 +270,7 @@
   display: grid;
   grid-template-rows: repeat(3, auto);
   align-content: center;
-  touch-action: pan-x pinch-zoom;
+  touch-action: pan-y pinch-zoom;
   user-select: none;
   min-width: 0;
 }
@@ -942,8 +942,20 @@
   z-index: -1;
   pointer-events: none;
 }
-.panel > :global(.auth-transition) {
-  animation: none;
+.home .hint {
+  font-size: 14px;
+  margin: 12px 0 0;
+}
+.more {
+  color: var(--green);
+  background: transparent;
+  border: none;
+  text-decoration: underline;
+  padding: 12px;
+}
+.reel:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: -4px;
 }
 @keyframes float {
   50% {
@@ -973,11 +985,7 @@
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(25px) rotate(1.2deg);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) rotate(1.2deg);
+    translate: 0 25px;
   }
 }
 @keyframes stampFloat {
@@ -992,7 +1000,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .home,
-  .scene {
+  .story {
     animation: enter 0.38s cubic-bezier(0.2, 0.75, 0.23, 1);
   }
   .art:before {
@@ -1027,6 +1035,9 @@
     animation: orbit 30s linear infinite;
   }
   .panel {
+    transform: rotate(1.2deg);
+  }
+  .panel::before {
     animation: rise 0.8s ease-out both;
   }
   .stamp {

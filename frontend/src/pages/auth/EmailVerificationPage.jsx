@@ -227,7 +227,7 @@ export default function EmailVerificationPage({ initialCooldown = DEFAULT_COOLDO
       brandTitle={<>Bảo vệ tài khoản<br /><em>của bạn.</em></>}
       brandDescription={
         isEmployer
-          ? "Xác thực email để bắt đầu đăng tin và kết nối với ứng viên."
+          ? "Xác thực email để bảo vệ tài khoản và tiếp tục hoàn thiện hồ sơ doanh nghiệp."
           : "Xác thực địa chỉ email giúp bảo vệ tài khoản và đảm bảo bạn không bỏ lỡ thông báo quan trọng từ MatchaJob."
       }
       transitionMode={fromRegister ? "form" : "screen"}
@@ -247,7 +247,7 @@ export default function EmailVerificationPage({ initialCooldown = DEFAULT_COOLDO
               </p>
               {isEmployer && (
                 <p className="auth-field-hint">
-                  Bạn đã có thể truy cập khu vực Nhà tuyển dụng để đăng tin và quản lý ứng viên.
+                  Xác thực email không thay thế xác minh doanh nghiệp. Quyền đăng tin và quản lý ứng viên phụ thuộc vào trạng thái xác minh và phân quyền của tài khoản.
                 </p>
               )}
             </div>
@@ -274,7 +274,7 @@ export default function EmailVerificationPage({ initialCooldown = DEFAULT_COOLDO
 
           {isEmployer && (
             <div className="auth-verify-note mb-3">
-              <strong>Lưu ý dành cho Nhà tuyển dụng:</strong> Tài khoản chưa xác thực email sẽ chưa thể đăng tin hay sử dụng tính năng tuyển dụng. Xác thực email là bước độc lập với xác minh pháp lý doanh nghiệp.
+              <strong>Lưu ý dành cho Nhà tuyển dụng:</strong> Tài khoản chưa xác thực email chưa thể đăng tin. Xác thực email chỉ xác nhận quyền sở hữu địa chỉ này. Quyền tuyển dụng còn phụ thuộc vào xác minh pháp lý doanh nghiệp và phân quyền tài khoản.
             </div>
           )}
 

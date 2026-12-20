@@ -240,6 +240,17 @@ const industryLabels = new Map([
   ["Data / Analytics", "Dữ liệu / Phân tích"],
 ]);
 
+function mergeTitles(previous, jobs) {
+  const unique = new Map(previous.map((item) => [item.id, item]));
+  for (const job of jobs) {
+    const name = job.title?.trim();
+    if (!name) continue;
+    const id = name.toLocaleLowerCase("vi");
+    if (!unique.has(id)) unique.set(id, { id, name });
+  }
+  return [...unique.values()];
+}
+
 function CareerPicker() {
   const [categories, setCategories] = useState([]);
   const [index, setIndex] = useState(0);
@@ -249,22 +260,27 @@ function CareerPicker() {
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
+  const [hasNext, setHasNext] = useState(false);
+  const keyword = byJob ? query.trim() : "";
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-
     async function load() {
-      if (byJob) {
-        const result = await jobService.search({ size: 50 }, { signal });
-        if (!signal.aborted)
-          setPositions(
-            [...new Set(result.content.map((job) => job.title))].map(
-              (name) => ({ id: name, name }),
-            ),
+      try {
+        if (byJob) {
+          const result = await jobService.search(
+            { keyword, page, size: 50 },
+            { signal },
           );
-      } else {
-        const data = await jobService.categories({ signal });
-        if (!signal.aborted)
+          if (signal.aborted) return;
+          setPositions((previous) =>
+            mergeTitles(page ? previous : [], result.content),
+          );
+          setHasNext(result.content.length > 0 && page + 1 < result.totalPages);
+        } else {
+          const data = await jobService.categories({ signal });
+          if (signal.aborted) return;
           setCategories(
             data.map((item) => ({
               ...item,
@@ -272,31 +288,44 @@ function CareerPicker() {
               name: industryLabels.get(item.name) ?? item.name,
             })),
           );
+        }
+      } catch {
+        if (!signal.aborted)
+          setError(
+            byJob
+              ? "Không tải được vị trí nghề nghiệp."
+              : "Không tải được nhóm ngành.",
+          );
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
     }
-    load()
-      .catch((err) => {
-        if (!signal.aborted) setError(err.message);
-      })
-      .finally(() => {
-        if (!signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [byJob, retry]);
+    const timer = keyword && !page ? setTimeout(load, 300) : undefined;
+    if (timer === undefined) void load();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [byJob, keyword, page, retry]);
+
   const term = query.trim().toLocaleLowerCase("vi");
   const choices = (byJob ? positions : categories).filter(
     (item) =>
       item.name.toLocaleLowerCase("vi").includes(term) ||
       item.originalName?.toLocaleLowerCase("vi").includes(term),
   );
-  const active = !loading && !error ? choices[index] : null;
+  const current = Math.min(index, Math.max(choices.length - 1, 0));
+  const active = !loading && !error ? choices[current] : null;
   const params = new URLSearchParams();
   if (active)
     params.set(byJob ? "q" : "categoryId", byJob ? active.name : active.id);
   const url = "/jobs?" + params;
   function switchMode(next) {
     setIndex(0);
-    if (next !== byJob) {
+    if (next !== byJob || (byJob && keyword)) {
+      setPage(0);
+      setHasNext(false);
+      setPositions([]);
       setLoading(true);
       setError("");
     }
@@ -327,35 +356,67 @@ function CareerPicker() {
           value={query}
           onChange={(e) => {
             setIndex(0);
+            if (byJob && e.target.value.trim() !== keyword) {
+              setPage(0);
+              setHasNext(false);
+              setPositions([]);
+              setLoading(true);
+              setError("");
+            }
             setQuery(e.target.value);
           }}
         />
         <Link className={styles.cta} to={url}>
           Xem việc {active?.name || "tất cả ngành"} ↗
         </Link>
+        {byJob && hasNext && !error && !loading && (
+          <button
+            className={styles.more}
+            onClick={() => {
+              setLoading(true);
+              setIndex(choices.length);
+              setPage((n) => n + 1);
+            }}
+          >
+            Tải thêm vị trí
+          </button>
+        )}
+        {choices.length > 1 && !loading && !error && (
+          <p className={styles.hint}>
+            Bấm vào vùng chọn rồi cuộn, dùng phím ↑ ↓ hoặc vuốt ngang.
+          </p>
+        )}
       </div>
       <div data-reveal className={styles.wheel}>
         {loading ? (
           <span role="status">Đang tải…</span>
         ) : error ? (
-          <button
-            onClick={() => {
-              setLoading(true);
-              setError("");
-              setRetry((n) => n + 1);
-            }}
-          >
-            Thử lại
-          </button>
+          <div role="alert">
+            {error}{" "}
+            <button
+              className={styles.more}
+              onClick={() => {
+                setLoading(true);
+                setError("");
+                setRetry((n) => n + 1);
+              }}
+            >
+              Thử lại
+            </button>
+          </div>
         ) : choices.length ? (
           <CareerWheel
             items={choices}
-            index={index}
+            index={current}
             setIndex={setIndex}
             url={url}
           />
         ) : (
-          "Không tìm thấy kết quả"
+          <span role="status">
+            {hasNext
+              ? "Chưa có vị trí phù hợp trong các trang đã tải."
+              : "Không tìm thấy kết quả"}
+          </span>
         )}
       </div>
     </section>
@@ -368,22 +429,30 @@ function CareerWheel({ items, index, setIndex, url }) {
   const count = items.length;
   const navigate = useNavigate();
   function turn(step) {
-    setIndex((i) => (i + step + count) % count);
+    setIndex((index + step + count) % count);
   }
   useEffect(() => {
     if (count < 2) return;
     const node = root.current;
 
+    let last = -Infinity;
     function scroll(event) {
       if (
+        !node.contains(document.activeElement) ||
         event.ctrlKey ||
+        event.metaKey ||
+        !event.cancelable ||
         !event.deltaY ||
         Math.abs(event.deltaX) > Math.abs(event.deltaY)
       )
         return;
+      const step = Math.sign(event.deltaY);
+      const position = Number(node.dataset.index);
+      if (position + step < 0 || position + step >= count) return;
       event.preventDefault();
-
-      setIndex((i) => (i + Math.sign(event.deltaY) + count) % count);
+      if (event.timeStamp - last < 180) return;
+      last = event.timeStamp;
+      setIndex(position + step);
     }
     node.addEventListener("wheel", scroll, { passive: false });
     return () => node.removeEventListener("wheel", scroll);
@@ -391,11 +460,16 @@ function CareerWheel({ items, index, setIndex, url }) {
   return (
     <div
       ref={root}
+      data-index={index}
       className={styles.reel}
       role="group"
-      aria-label="Chọn bằng cuộn, vuốt hoặc phím mũi tên"
+      aria-label="Chọn bằng cuộn, vuốt ngang hoặc phím mũi tên"
       tabIndex={0}
       onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.target.blur();
+          return;
+        }
         if (e.key === "ArrowUp" || e.key === "ArrowDown") {
           e.preventDefault();
           turn(e.key === "ArrowUp" ? -1 : 1);
@@ -403,16 +477,18 @@ function CareerWheel({ items, index, setIndex, url }) {
           navigate(url);
       }}
       onTouchStart={(e) => {
-        start.current = e.touches.length === 1 ? e.touches[0].clientY : null;
+        start.current = e.touches.length === 1 ? e.touches[0] : null;
       }}
       onTouchCancel={() => {
         start.current = null;
       }}
       onTouchEnd={(e) => {
         if (start.current === null) return;
-        const distance = start.current - e.changedTouches[0].clientY;
+        const distance = start.current.clientX - e.changedTouches[0].clientX;
+        const vertical = start.current.clientY - e.changedTouches[0].clientY;
         start.current = null;
-        if (Math.abs(distance) > 25) turn(Math.sign(distance));
+        if (Math.abs(distance) > Math.max(25, Math.abs(vertical)))
+          turn(Math.sign(distance));
       }}
     >
       {[-1, 0, 1].map((offset) => {

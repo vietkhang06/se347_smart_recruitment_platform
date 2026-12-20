@@ -180,6 +180,7 @@ describe("Prompt 05 — Email Verification, OTP, Forgot Password & Reset Passwor
 
     const successPanel = await screen.findByTestId("email-verify-success");
     expect(successPanel.textContent).toContain("hr@matchajob.vn");
+    expect(successPanel.textContent).toContain("không thay thế xác minh doanh nghiệp");
     expect(screen.getByRole("button", { name: /Tiếp tục tới khu vực Nhà tuyển dụng/i })).toBeTruthy();
   });
 

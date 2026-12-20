@@ -54,6 +54,19 @@ describe("Prompt 03 — Chọn vai trò, PasswordChecklist & Đăng ký Ứng vi
     sessionStorage.clear();
   });
 
+  it("phím mũi tên đổi vai trò, focus và đích đăng ký", () => {
+    renderAuthFlow(["/role"]);
+    const candidate = screen.getByRole("radio", { name: "Ứng viên" });
+    const employer = screen.getByRole("radio", { name: "Nhà tuyển dụng" });
+    candidate.focus();
+    fireEvent.keyDown(candidate, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(employer);
+    expect(employer.getAttribute("aria-checked")).toBe("true");
+    expect(candidate.tabIndex).toBe(-1);
+    fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    expect(screen.getByRole("heading", { name: "Thông tin người đăng ký" })).toBeTruthy();
+  });
+
   it("luồng hoàn chỉnh Login → Chọn vai trò (click card không chuyển ngay) → Tiếp tục → Đăng ký ứng viên", () => {
     const { container } = renderAuthFlow(["/login"]);
 
