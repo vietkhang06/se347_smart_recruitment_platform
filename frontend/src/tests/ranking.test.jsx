@@ -199,6 +199,20 @@ describe("RankingView Component", () => {
     expect(screen.getByText("100%")).toBeTruthy();
   });
 
+  it("uses existing small typography for source and fallback provenance badges", async () => {
+    vi.spyOn(applicationService, "getJobRanking").mockResolvedValue([
+      { ...mockRankingItems[0], scoringMode: "rule_based_fallback", fallbackUsed: true, semanticSource: "deterministic_sha256_synthetic" }
+    ]);
+    render(<RankingView jobs={mockJobs} />);
+
+    const badges = await screen.findAllByText(/Chấm điểm: Rule-based dự phòng|Dự phòng: Hybrid/);
+    expect(badges.length).toBeGreaterThan(0);
+    badges.forEach(badge => {
+      expect(badge.classList.contains("small")).toBe(true);
+      expect(badge.style.fontSize).toBe("");
+    });
+  });
+
   it("lọc ứng viên theo điểm số tối thiểu", async () => {
     vi.spyOn(applicationService, "getJobRanking").mockResolvedValue(mockRankingItems);
     render(<RankingView jobs={mockJobs} />);
