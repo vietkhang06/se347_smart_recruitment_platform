@@ -13,10 +13,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -71,7 +69,7 @@ class SavedJobServiceTest {
         var jobSpec = mock(JdbcClient.StatementSpec.class);
         var jobQuery = mock(JdbcClient.MappedQuerySpec.class);
         when(jdbcClient.sql(contains("SELECT status FROM jobs"))).thenReturn(jobSpec);
-        when(jobSpec.param(jobId)).thenReturn(jobSpec);
+        when(jobSpec.param(any())).thenReturn(jobSpec);
         when(jobSpec.query(String.class)).thenReturn(jobQuery);
         when(jobQuery.optional()).thenReturn(Optional.of("active"));
 
@@ -82,8 +80,12 @@ class SavedJobServiceTest {
         when(countSpec.query(Long.class)).thenReturn(countQuery);
         when(countQuery.single()).thenReturn(1L);
 
-        when(savedJobRepository.findByIdUserIdAndIdJobId(userId, jobId)).thenReturn(Optional.empty());
-        when(savedJobRepository.saveAndFlush(any(SavedJob.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(jdbcClient.sql(contains("INSERT INTO saved_jobs"))).thenReturn(jobSpec);
+        when(jdbcClient.sql(contains("SELECT saved_at"))).thenReturn(jobSpec);
+        when(jobSpec.param(any())).thenReturn(jobSpec);
+        when(jobSpec.update()).thenReturn(1);
+        when(jobSpec.query(Timestamp.class)).thenReturn(jobQuery);
+        when(jobQuery.single()).thenReturn(Timestamp.from(Instant.parse("2026-12-08T16:59:59Z")));
 
         SavedJobStatusResponse response = savedJobService.saveJob(userId, jobId);
 
@@ -92,9 +94,8 @@ class SavedJobServiceTest {
         assertThat(response.getSavedAt()).isEqualTo(Instant.parse("2026-12-08T16:59:59Z"));
         assertThat(response.getTotalSaved()).isEqualTo(1L);
 
-        ArgumentCaptor<SavedJob> captor = ArgumentCaptor.forClass(SavedJob.class);
-        verify(savedJobRepository).saveAndFlush(captor.capture());
-        assertThat(captor.getValue().getId()).isEqualTo(new SavedJobId(userId, jobId));
+        verify(jdbcClient).sql(org.mockito.ArgumentMatchers.argThat(sql ->
+                sql.contains("ON CONFLICT (user_id, job_id) DO NOTHING")));
     }
 
     @Test
@@ -108,7 +109,7 @@ class SavedJobServiceTest {
         var jobSpec = mock(JdbcClient.StatementSpec.class);
         var jobQuery = mock(JdbcClient.MappedQuerySpec.class);
         when(jdbcClient.sql(contains("SELECT status FROM jobs"))).thenReturn(jobSpec);
-        when(jobSpec.param(jobId)).thenReturn(jobSpec);
+        when(jobSpec.param(any())).thenReturn(jobSpec);
         when(jobSpec.query(String.class)).thenReturn(jobQuery);
         when(jobQuery.optional()).thenReturn(Optional.of("active"));
 
@@ -119,15 +120,12 @@ class SavedJobServiceTest {
         when(countSpec.query(Long.class)).thenReturn(countQuery);
         when(countQuery.single()).thenReturn(3L);
 
-        SavedJob existing = SavedJob.builder()
-                .id(new SavedJobId(userId, jobId))
-                .savedAt(earlier)
-                .build();
-        when(savedJobRepository.findByIdUserIdAndIdJobId(userId, jobId))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(existing));
-        when(savedJobRepository.saveAndFlush(any(SavedJob.class)))
-                .thenThrow(new DataIntegrityViolationException("duplicate key"));
+        when(jdbcClient.sql(contains("INSERT INTO saved_jobs"))).thenReturn(jobSpec);
+        when(jdbcClient.sql(contains("SELECT saved_at"))).thenReturn(jobSpec);
+        when(jobSpec.param(any())).thenReturn(jobSpec);
+        when(jobSpec.update()).thenReturn(0);
+        when(jobSpec.query(Timestamp.class)).thenReturn(jobQuery);
+        when(jobQuery.single()).thenReturn(Timestamp.from(earlier));
 
         SavedJobStatusResponse response = savedJobService.saveJob(userId, jobId);
 
@@ -155,12 +153,11 @@ class SavedJobServiceTest {
                 .isInstanceOf(JobNotFoundException.class);
 
         when(jobQuery.optional()).thenReturn(Optional.of("closed"));
-        when(savedJobRepository.findByIdUserIdAndIdJobId(userId, closedJobId)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> savedJobService.saveJob(userId, closedJobId))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not active");
 
-        verify(savedJobRepository, never()).saveAndFlush(any());
+        verify(jdbcClient, never()).sql(contains("INSERT INTO saved_jobs"));
     }
 
     @Test
@@ -169,6 +166,11 @@ class SavedJobServiceTest {
     void removeSavedJob_idempotent() {
         UUID userId = UUID.randomUUID();
         UUID jobId = UUID.randomUUID();
+
+        var deleteSpec = mock(JdbcClient.StatementSpec.class);
+        when(jdbcClient.sql(contains("DELETE FROM saved_jobs"))).thenReturn(deleteSpec);
+        when(deleteSpec.param(any())).thenReturn(deleteSpec);
+        when(deleteSpec.update()).thenReturn(1);
 
         var countSpec = mock(JdbcClient.StatementSpec.class);
         var countQuery = mock(JdbcClient.MappedQuerySpec.class);
@@ -183,7 +185,7 @@ class SavedJobServiceTest {
         assertThat(response.isSaved()).isFalse();
         assertThat(response.getSavedAt()).isNull();
         assertThat(response.getTotalSaved()).isZero();
-        verify(savedJobRepository).deleteByIdUserIdAndIdJobId(userId, jobId);
+        verify(jdbcClient).sql(contains("DELETE FROM saved_jobs"));
     }
 
     @Test
@@ -270,5 +272,9 @@ class SavedJobServiceTest {
         assertThat(countRes.getCount()).isEqualTo(1L);
         assertThat(idsRes.getJobIds()).containsExactly(job1);
         assertThat(idsRes.getCount()).isEqualTo(1L);
+
+        verify(jdbcClient).sql(org.mockito.ArgumentMatchers.argThat(sql ->
+                sql.contains("SELECT sj.job_id")
+                        && sql.matches("(?s).*\\)\\s+ORDER BY\\s+sj\\.saved_at DESC,\\s+sj\\.job_id ASC.*")));
     }
 }
