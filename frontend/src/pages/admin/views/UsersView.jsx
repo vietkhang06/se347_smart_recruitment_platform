@@ -369,12 +369,13 @@ export default function UsersView({ users = [], setUsers, onRefresh }) {
                     <td className="text-start fw-semibold">
                       <div className="d-flex align-items-center gap-2">
                         <div
-                          className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow-sm flex-shrink-0"
+                          className="rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm flex-shrink-0"
                           style={{
                             width: "32px",
                             height: "32px",
                             fontSize: "12px",
-                            backgroundColor: isRoleEmployer ? "var(--primary)" : isRoleAdmin ? "#0f172a" : "var(--purple)"
+                            backgroundColor: isRoleEmployer ? "var(--primary)" : isRoleAdmin ? "#0f172a" : "var(--purple)",
+                            color: isRoleEmployer ? "var(--on-primary)" : "#ffffff"
                           }}
                         >
                           {typeof u.avatar === "string" && /^(https?:|data:image\/|blob:|\/)/i.test(u.avatar) ? <img src={u.avatar} alt={u.name || "Ảnh người dùng"} className="rounded-circle w-100 h-100" style={{objectFit: "cover"}} /> : String(u.avatar || u.name || u.fullName || "US").slice(0, 2).toUpperCase()}

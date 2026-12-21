@@ -374,9 +374,9 @@ export default function JobsView({
     >
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
         <div>
-          <h5 className="fw-bold mb-0">
+          <h3 className="h5 fw-bold mb-0">
             Quản lý tin tuyển dụng
-          </h5>
+          </h3>
           <p className="text-muted small mb-0">
             Theo dõi toàn bộ các vị trí đã đăng, hiệu suất
             tiếp cận và trạng thái

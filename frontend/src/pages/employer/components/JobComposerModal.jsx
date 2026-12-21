@@ -859,7 +859,8 @@ export default function JobComposerModal({
       <Modal
         show={show}
         onHide={handleRequestClose}
-        dialogClassName={`composer-custom-dialog ${activeTab === "preview" ? "preview-mode" : ""}`}
+        dialogClassName={`composer-custom-dialog emp-modal-scope ${activeTab === "preview" ? "preview-mode" : ""}`}
+        contentClassName="emp-modal-scope"
         centered
         scrollable
       >
@@ -870,9 +871,9 @@ export default function JobComposerModal({
                 <span className={`badge ${mode === "edit" ? "bg-primary" : "bg-success"} bg-opacity-10 text-${mode === "edit" ? "primary" : "success"} fw-bold`}>
                   {mode === "edit" ? "Chỉnh sửa tin" : "Tuyển dụng"}
                 </span>
-                <h5 className="modal-title fw-bold mb-0">
+                <h3 className="modal-title h5 fw-bold mb-0">
                   {mode === "edit" ? `Cập nhật tin tuyển dụng (${jobToEdit?.id || ""})` : "Tạo tin tuyển dụng chuyên nghiệp"}
-                </h5>
+                </h3>
               </div>
               <div className="d-flex align-items-center gap-2 mt-1">
                 {mode === "create" && hasDraft ? (
@@ -922,7 +923,7 @@ export default function JobComposerModal({
                       title="Chưa có bản nháp nào được lưu"
                     >
                       <span
-                        className="badge bg-light text-muted border px-2.5 py-1 d-inline-flex align-items-center gap-1"
+                        className="badge bg-surface-2 text-muted border px-2.5 py-1 d-inline-flex align-items-center gap-1"
                         style={{ cursor: "pointer" }}
                       >
                         <i className="bi bi-clock-history"></i>
@@ -971,10 +972,11 @@ export default function JobComposerModal({
       <Modal.Body className="p-3 p-md-4 bg-surface">
         {activeTab === "edit" ? (
           <Form id="job-composer-form">
+            <h4 className="visually-hidden">Nội dung tin tuyển dụng</h4>
             <div className="composer-form-inner w-100" style={{ margin: "0 auto" }}>
               {/* 1. THÔNG TIN CHUNG */}
               <div className="mb-4 pb-3 border-bottom">
-                <h6 className="fw-bold text-success mb-3 d-flex align-items-center gap-2">
+                <h5 className="h6 fw-bold text-success mb-3 d-flex align-items-center gap-2">
                   <span
                     className="bg-success text-white rounded-circle d-inline-flex"
                     style={{ width: 20, height: 20, fontSize: 11, alignItems: "center", justifyContent: "center" }}
@@ -982,7 +984,7 @@ export default function JobComposerModal({
                     1
                   </span>
                   Thông tin chung vị trí
-                </h6>
+                </h5>
                 <Row className="g-3">
                   <Col md={7}>
                     <Form.Label className="small fw-semibold">
@@ -1128,7 +1130,7 @@ export default function JobComposerModal({
 
               {/* 2. MỨC LƯƠNG & THỜI HẠN */}
               <div className="mb-4 pb-3 border-bottom">
-                <h6 className="fw-bold text-success mb-3 d-flex align-items-center gap-2">
+                <h5 className="h6 fw-bold text-success mb-3 d-flex align-items-center gap-2">
                   <span
                     className="bg-success text-white rounded-circle d-inline-flex"
                     style={{ width: 20, height: 20, fontSize: 11, alignItems: "center", justifyContent: "center" }}
@@ -1136,7 +1138,7 @@ export default function JobComposerModal({
                     2
                   </span>
                   Mức lương, Thời hạn & Kinh nghiệm
-                </h6>
+                </h5>
                 <Row className="g-3">
                   <Col md={5}>
                     <MatchaSelect
@@ -1370,7 +1372,7 @@ export default function JobComposerModal({
 
               {/* 3. HASHTAGS & PHÂN LOẠI (ANIMATED INTERACTION) */}
               <div className="mb-4 pb-3 border-bottom">
-                <h6 className="fw-bold text-success mb-3 d-flex align-items-center gap-2">
+                <h5 className="h6 fw-bold text-success mb-3 d-flex align-items-center gap-2">
                   <span
                     className="bg-success text-white rounded-circle d-inline-flex"
                     style={{ width: 20, height: 20, fontSize: 11, alignItems: "center", justifyContent: "center" }}
@@ -1378,7 +1380,7 @@ export default function JobComposerModal({
                     3
                   </span>
                   Tổng quan thẻ Tags (Yêu cầu & Chuyên môn)
-                </h6>
+                </h5>
 
                 {/* Nhóm Tag 1: Yêu cầu */}
                 <div className="mb-4">
@@ -1535,7 +1537,7 @@ export default function JobComposerModal({
 
               {/* 4. MÔ TẢ & YÊU CẦU WYSIWYG */}
               <div className="mb-4 pb-3 border-bottom">
-                <h6 className="fw-bold text-success mb-3 d-flex align-items-center gap-2">
+                <h5 className="h6 fw-bold text-success mb-3 d-flex align-items-center gap-2">
                   <span
                     className="bg-success text-white rounded-circle d-inline-flex"
                     style={{ width: 20, height: 20, fontSize: 11, alignItems: "center", justifyContent: "center" }}
@@ -1543,7 +1545,7 @@ export default function JobComposerModal({
                     4
                   </span>
                   Mô tả công việc & Yêu cầu ứng viên (WYSIWYG Word-like)
-                </h6>
+                </h5>
 
                 {/* Mô tả công việc */}
                 <div className="mb-4">
@@ -1610,7 +1612,7 @@ export default function JobComposerModal({
 
               {/* 5. 3 DÒNG TÓM TẮT ICON */}
               <div className="mb-4 pb-3 border-bottom">
-                <h6 className="fw-bold text-success mb-3 d-flex align-items-center gap-2">
+                <h5 className="h6 fw-bold text-success mb-3 d-flex align-items-center gap-2">
                   <span
                     className="bg-success text-white rounded-circle d-inline-flex"
                     style={{ width: 20, height: 20, fontSize: 11, alignItems: "center", justifyContent: "center" }}
@@ -1618,7 +1620,7 @@ export default function JobComposerModal({
                     5
                   </span>
                   Yêu cầu tóm tắt (3 dòng thẻ Icon)
-                </h6>
+                </h5>
                 <div className="d-flex flex-column gap-2">
                   <div className="summary-icon-row">
                     <span className="summary-icon">💡</span>
@@ -1666,7 +1668,7 @@ export default function JobComposerModal({
 
               {/* 6. THU NHẬP, QUYỀN LỢI & ĐỊA ĐIỂM (XẾP DỌC TỪ TRÊN XUỐNG) */}
               <div className="mb-4">
-                <h6 className="fw-bold text-success mb-3 d-flex align-items-center gap-2">
+                <h5 className="h6 fw-bold text-success mb-3 d-flex align-items-center gap-2">
                   <span
                     className="bg-success text-white rounded-circle d-inline-flex"
                     style={{ width: 20, height: 20, fontSize: 11, alignItems: "center", justifyContent: "center" }}
@@ -1674,7 +1676,7 @@ export default function JobComposerModal({
                     6
                   </span>
                   Thu nhập, Quyền lợi & Địa điểm làm việc
-                </h6>
+                </h5>
 
                 {/* 6.1 Quyền lợi & Đãi ngộ (Xếp dọc) */}
                 <div className="mb-4">
@@ -1765,7 +1767,7 @@ export default function JobComposerModal({
               {/* 7. THÔNG TIN LIÊN HỆ HR */}
               <div className="mb-2 mt-4 pt-3 border-top">
                 <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                  <h6 className="fw-bold text-success mb-0 d-flex align-items-center gap-2">
+                  <h5 className="h6 fw-bold text-success mb-0 d-flex align-items-center gap-2">
                     <span
                       className="bg-success text-white rounded-circle d-inline-flex"
                       style={{ width: 20, height: 20, fontSize: 11, alignItems: "center", justifyContent: "center" }}
@@ -1773,7 +1775,7 @@ export default function JobComposerModal({
                       7
                     </span>
                     Thông tin liên hệ HR phụ trách
-                  </h6>
+                  </h5>
                   <Button
                     variant="outline-success"
                     size="sm"
@@ -1798,13 +1800,13 @@ export default function JobComposerModal({
               {/* Header: Company & Title */}
               <div className="d-flex align-items-center gap-3 mb-3">
                 <div
-                  className="rounded-3 d-flex align-items-center justify-content-center fw-bold text-white fs-3 shadow-sm flex-shrink-0"
-                  style={{ width: "64px", height: "64px", backgroundColor: "var(--primary)" }}
+                  className="rounded-3 d-flex align-items-center justify-content-center fw-bold fs-3 shadow-sm flex-shrink-0"
+                  style={{ width: "64px", height: "64px", backgroundColor: "var(--primary)", color: "var(--on-primary)" }}
                 >
                   {company?.shortName || (company?.name || "MJ").slice(0, 2).toUpperCase()}
                 </div>
                 <div>
-                  <h1 className="h3 fw-bold mb-1 text-body">{title || "Chưa nhập tiêu đề việc làm"}</h1>
+                  <h4 className="h3 fw-bold mb-1 text-body">{title || "Chưa nhập tiêu đề việc làm"}</h4>
                   <div className="text-muted fs-6">
                     <span className="fw-semibold text-muted">{company?.name || jobToEdit?.companyName || "Doanh nghiệp"}</span> · <span>{city || "Toàn quốc"}</span>
                   </div>
@@ -1986,6 +1988,7 @@ export default function JobComposerModal({
       centered
       backdrop="static"
       size="md"
+      contentClassName="emp-modal-scope"
     >
       <Modal.Header closeButton className="border-bottom">
         <div className="d-flex align-items-center gap-2">
@@ -1995,14 +1998,14 @@ export default function JobComposerModal({
           >
             <i className="bi bi-x-circle-fill fs-5"></i>
           </div>
-          <Modal.Title className="fw-bold fs-6 mb-0 text-danger">Xác nhận hủy tạo tin</Modal.Title>
+          <Modal.Title as="h3" className="fw-bold fs-6 mb-0 text-danger">Xác nhận hủy tạo tin</Modal.Title>
         </div>
       </Modal.Header>
 
       <Modal.Body className="py-3 px-4">
-        <h6 className="fw-bold text-body mb-2">
+        <h4 className="h6 fw-bold text-body mb-2">
           Bạn có chắc chắn muốn hủy quá trình tạo tin tuyển dụng này?
-        </h6>
+        </h4>
         <p className="text-muted small mb-3">
           Toàn bộ nội dung vừa nhập trên form sẽ bị hủy bỏ và <strong>sẽ không lưu lại bản mẫu/bản nháp</strong>.
         </p>
@@ -2038,6 +2041,7 @@ export default function JobComposerModal({
       centered
       backdrop="static"
       size="md"
+      contentClassName="emp-modal-scope"
     >
       <Modal.Header closeButton className="border-bottom">
         <div className="d-flex align-items-center gap-2">
@@ -2047,14 +2051,14 @@ export default function JobComposerModal({
           >
             <i className="bi bi-exclamation-triangle-fill fs-5"></i>
           </div>
-          <Modal.Title className="fw-bold fs-6 mb-0">Xác nhận rời khỏi trình tạo tin</Modal.Title>
+          <Modal.Title as="h3" className="fw-bold fs-6 mb-0">Xác nhận rời khỏi trình tạo tin</Modal.Title>
         </div>
       </Modal.Header>
 
       <Modal.Body className="py-3 px-4">
-        <h6 className="fw-bold text-body mb-2">
+        <h4 className="h6 fw-bold text-body mb-2">
           Tin đăng của bạn chưa được hoàn thành, bạn có muốn rời đi không?
-        </h6>
+        </h4>
         <p className="text-muted small mb-3">
           {exitTarget === "profile"
             ? "Hệ thống sẽ lưu lại bản nháp các thông tin vừa nhập để bạn có thể tiếp tục sau khi cập nhật thông tin HR."
@@ -2083,6 +2087,7 @@ export default function JobComposerModal({
       centered
       backdrop="static"
       size="md"
+      contentClassName="emp-modal-scope"
     >
       <Modal.Header closeButton className="border-bottom">
         <div className="d-flex align-items-center gap-2">
@@ -2092,7 +2097,7 @@ export default function JobComposerModal({
           >
             <i className="bi bi-arrow-counterclockwise fs-5"></i>
           </div>
-          <Modal.Title className="fw-bold fs-6 mb-0">Xác nhận khôi phục bản nháp</Modal.Title>
+          <Modal.Title as="h3" className="fw-bold fs-6 mb-0">Xác nhận khôi phục bản nháp</Modal.Title>
         </div>
       </Modal.Header>
 

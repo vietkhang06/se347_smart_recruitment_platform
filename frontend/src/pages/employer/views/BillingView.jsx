@@ -18,12 +18,61 @@ import { useAuth } from "../../../context/AuthContext";
 import { IS_API } from "../../../services/dataMode";
 import {
   billingService,
+  formatBillingError,
   formatVnd,
   formatViDate,
   getPaymentMethodLabel,
-  getRemainingDays
+  getRemainingDays,
+  PAYOS_RETRY_DELAYS_MS,
+  PENDING_PAYOS_STORAGE_KEY
 } from "../../../services/billingService";
 import "../../../styles/billing.css";
+
+const PAYOS_QUERY_KEYS = ["orderCode", "code", "id", "cancel", "status", "tab"];
+
+function readPendingPayosOrder() {
+  try {
+    const raw = sessionStorage.getItem(PENDING_PAYOS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePendingPayosOrder(companyId, orderCode) {
+  try {
+    sessionStorage.setItem(
+      PENDING_PAYOS_STORAGE_KEY,
+      JSON.stringify({ companyId, orderCode: String(orderCode) })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearPendingPayosOrder(companyId, orderCode) {
+  try {
+    const current = readPendingPayosOrder();
+    if (!current) return;
+    if (
+      companyId &&
+      current.companyId != null &&
+      String(current.companyId) !== String(companyId)
+    ) {
+      return;
+    }
+    if (
+      orderCode &&
+      current.orderCode != null &&
+      String(current.orderCode) !== String(orderCode)
+    ) {
+      return;
+    }
+    sessionStorage.removeItem(PENDING_PAYOS_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const CANCEL_REASON_OPTIONS = [
   { value: "Tạm dừng kế hoạch tuyển dụng", label: "Tạm dừng kế hoạch tuyển dụng" },
@@ -68,12 +117,15 @@ export default function BillingView({
   const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const reconcilingOrderRef = useRef(null);
+  const activePollRef = useRef({ key: null, timerId: null, runId: 0 });
+  const settledOrdersRef = useRef(new Set());
+  const handledCancelCompanyRef = useRef(null);
 
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [billingCycle, setBillingCycle] = useState("monthly");
+  const [paymentNotice, setPaymentNotice] = useState(null);
 
   const [upgradeTarget, setUpgradeTarget] = useState(null);
   const [detailFocusCode, setDetailFocusCode] = useState(null);
@@ -103,6 +155,14 @@ export default function BillingView({
     return data;
   }, [userId, userEmail, userCompanyId, companyId, companyName, activeJobsCount, monthlyApplicationsCount]);
 
+  const fetchSubscriptionRef = useRef(fetchSubscription);
+  const locationRef = useRef(location);
+
+  useEffect(() => {
+    fetchSubscriptionRef.current = fetchSubscription;
+    locationRef.current = location;
+  });
+
   const loadSubscription = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -110,7 +170,7 @@ export default function BillingView({
       const data = await fetchSubscription();
       setOverview(data);
     } catch (err) {
-      setError(err?.message || "Không thể tải thông tin gói dịch vụ. Vui lòng thử lại.");
+      setError(formatBillingError(err, "Không thể tải thông tin gói dịch vụ. Vui lòng thử lại."));
     } finally {
       setLoading(false);
     }
@@ -127,7 +187,7 @@ export default function BillingView({
       })
       .catch((err) => {
         if (active) {
-          setError(err?.message || "Không thể tải thông tin gói dịch vụ. Vui lòng thử lại.");
+          setError(formatBillingError(err, "Không thể tải thông tin gói dịch vụ. Vui lòng thử lại."));
         }
       })
       .finally(() => {
@@ -138,115 +198,327 @@ export default function BillingView({
     };
   }, [fetchSubscription]);
 
+  const cleanupPayosUrlParams = useCallback(() => {
+    try {
+      const currentLoc = locationRef.current;
+      const nextSearch = new URLSearchParams(currentLoc.search || "");
+      let changed = false;
+      PAYOS_QUERY_KEYS.forEach((key) => {
+        if (nextSearch.has(key)) {
+          nextSearch.delete(key);
+          changed = true;
+        }
+      });
+      const rawHash = String(currentLoc.hash || "");
+      const nextHash = rawHash.includes("?") ? rawHash.split("?")[0] : rawHash;
+      if (nextHash !== rawHash) {
+        changed = true;
+      }
+      if (changed) {
+        const searchStr = nextSearch.toString();
+        navigate(
+          {
+            pathname: currentLoc.pathname || "/employer",
+            search: searchStr ? `?${searchStr}` : "",
+            hash: nextHash || "#billing"
+          },
+          { replace: true }
+        );
+      }
+    } catch {
+      // Ignore navigation errors
+    }
+  }, [navigate]);
+
+  const stopPayosPolling = useCallback(() => {
+    if (activePollRef.current.timerId != null) {
+      clearTimeout(activePollRef.current.timerId);
+    }
+    activePollRef.current = {
+      key: null,
+      timerId: null,
+      runId: activePollRef.current.runId + 1
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopPayosPolling();
+    };
+  }, [companyId, stopPayosPolling]);
+
+  const startPayosReconcile = useCallback(
+    (targetCompanyId, orderCode, { isManual = false } = {}) => {
+      const normalizedOrderCode = String(orderCode);
+      const pollKey = `${targetCompanyId}:${normalizedOrderCode}`;
+      stopPayosPolling();
+
+      if (isManual) {
+        settledOrdersRef.current.delete(pollKey);
+      }
+
+      const currentRunId = activePollRef.current.runId;
+      activePollRef.current.key = pollKey;
+
+      let notifiedPendingOnce = false;
+      let cleanedUrlOnce = false;
+
+      const safeCleanupUrl = () => {
+        if (cleanedUrlOnce) return;
+        cleanedUrlOnce = true;
+        cleanupPayosUrlParams();
+      };
+
+      const executeAttempt = async (attemptIndex) => {
+        if (activePollRef.current.runId !== currentRunId) return;
+        activePollRef.current.timerId = null;
+
+        const isInitial = attemptIndex === 0;
+        const isFinalRetry = attemptIndex === PAYOS_RETRY_DELAYS_MS.length;
+        const useReconcile = isInitial || isFinalRetry;
+
+        try {
+          const paymentStatus = useReconcile
+            ? await billingService.reconcilePayment(targetCompanyId, normalizedOrderCode)
+            : await billingService.getPaymentStatus(targetCompanyId, normalizedOrderCode);
+
+          if (activePollRef.current.runId !== currentRunId) return;
+
+          const normalizedStatus = String(paymentStatus?.status || "").trim().toLowerCase();
+
+          if (normalizedStatus === "paid") {
+            clearPendingPayosOrder(targetCompanyId, normalizedOrderCode);
+            settledOrdersRef.current.add(pollKey);
+            activePollRef.current.key = null;
+            safeCleanupUrl();
+
+            setPaymentNotice({
+              companyId: targetCompanyId,
+              tone: "info",
+              title: "Đang cập nhật quyền lợi gói dịch vụ…",
+              message:
+                "Thanh toán đã được xác nhận. Đang tải lại thông tin gói và hạn mức mới từ hệ thống.",
+              orderCode: normalizedOrderCode,
+              polling: true,
+              canRetryCheck: false
+            });
+
+            try {
+              if (typeof billingService.getSummary === "function") {
+                await Promise.allSettled([billingService.getSummary(targetCompanyId)]);
+              }
+              const freshOverview = await fetchSubscriptionRef.current();
+              if (activePollRef.current.runId !== currentRunId) return;
+
+              setOverview(freshOverview);
+              setError("");
+              setPaymentNotice({
+                companyId: targetCompanyId,
+                tone: "success",
+                title: "Thanh toán đã được xác nhận",
+                message: `Gói ${freshOverview?.planName || "dịch vụ mới"} và hạn mức tuyển dụng của bạn đã được kích hoạt.`,
+                orderCode: normalizedOrderCode,
+                polling: false,
+                canRetryCheck: false
+              });
+              showToast("Thanh toán đã được xác nhận! Gói dịch vụ của bạn đã được kích hoạt.");
+            } catch (refreshErr) {
+              if (activePollRef.current.runId !== currentRunId) return;
+              const refreshMsg = formatBillingError(
+                refreshErr,
+                "Thanh toán đã được ghi nhận nhưng chưa tải lại được thông tin gói. Vui lòng tải lại trang."
+              );
+              setPaymentNotice({
+                companyId: targetCompanyId,
+                tone: "warning",
+                title: "Cần tải lại thông tin gói",
+                message: refreshMsg,
+                orderCode: normalizedOrderCode,
+                polling: false,
+                canRetryCheck: false
+              });
+              showToast(refreshMsg, "warning");
+            }
+            return;
+          }
+
+          if (normalizedStatus === "cancelled") {
+            clearPendingPayosOrder(targetCompanyId, normalizedOrderCode);
+            settledOrdersRef.current.add(pollKey);
+            activePollRef.current.key = null;
+            safeCleanupUrl();
+
+            const msg =
+              "Giao dịch thanh toán đã bị hủy. Gói dịch vụ hiện tại được giữ nguyên và bạn có thể thực hiện giao dịch mới bất kỳ lúc nào.";
+            setPaymentNotice({
+              companyId: targetCompanyId,
+              tone: "warning",
+              title: "Giao dịch đã bị hủy",
+              message: msg,
+              orderCode: normalizedOrderCode,
+              polling: false,
+              canRetryCheck: false
+            });
+            showToast(msg, "warning");
+            return;
+          }
+
+          if (normalizedStatus === "failed" || normalizedStatus === "expired") {
+            clearPendingPayosOrder(targetCompanyId, normalizedOrderCode);
+            settledOrdersRef.current.add(pollKey);
+            activePollRef.current.key = null;
+            safeCleanupUrl();
+
+            const msg =
+              "Giao dịch thanh toán thất bại hoặc đã hết hạn. Gói dịch vụ hiện tại được giữ nguyên, bạn có thể thử thanh toán lại.";
+            setPaymentNotice({
+              companyId: targetCompanyId,
+              tone: "danger",
+              title: "Giao dịch thanh toán thất bại",
+              message: msg,
+              orderCode: normalizedOrderCode,
+              polling: false,
+              canRetryCheck: false
+            });
+            showToast(msg, "warning");
+            return;
+          }
+
+          // Status is pending (or non-terminal): keep pending order in sessionStorage and never alter current plan
+          writePendingPayosOrder(targetCompanyId, normalizedOrderCode);
+          safeCleanupUrl();
+
+          if (attemptIndex < PAYOS_RETRY_DELAYS_MS.length) {
+            const nextDelay = PAYOS_RETRY_DELAYS_MS[attemptIndex];
+            const pendingMsg =
+              "Đơn hàng đang chờ xác nhận thanh toán từ PayOS. Gói dịch vụ hiện tại được giữ nguyên trong lúc hệ thống tự động kiểm tra lại.";
+            setPaymentNotice({
+              companyId: targetCompanyId,
+              tone: "info",
+              title: "Đang chờ xác nhận thanh toán",
+              message: `${pendingMsg} (Lần kiểm tra ${attemptIndex + 1}/${PAYOS_RETRY_DELAYS_MS.length + 1})`,
+              orderCode: normalizedOrderCode,
+              polling: true,
+              canRetryCheck: false
+            });
+            if (!notifiedPendingOnce) {
+              notifiedPendingOnce = true;
+              showToast(pendingMsg, "info");
+            }
+            activePollRef.current.timerId = setTimeout(() => {
+              executeAttempt(attemptIndex + 1);
+            }, nextDelay);
+            return;
+          }
+
+          // Retries exhausted while still pending: keep sessionStorage entry so reload can re-check
+          settledOrdersRef.current.add(pollKey);
+          activePollRef.current.key = null;
+          const exhaustedMsg =
+            "Giao dịch vẫn đang chờ xác nhận thanh toán. Gói dịch vụ hiện tại được giữ nguyên, bạn có thể tải lại trang sau ít phút để cập nhật.";
+          setPaymentNotice({
+            companyId: targetCompanyId,
+            tone: "warning",
+            title: "Vẫn đang chờ xác nhận thanh toán",
+            message: exhaustedMsg,
+            orderCode: normalizedOrderCode,
+            polling: false,
+            canRetryCheck: true
+          });
+          showToast(exhaustedMsg, "warning");
+        } catch (err) {
+          if (activePollRef.current.runId !== currentRunId) return;
+
+          const status = Number(err?.status ?? err?.response?.status ?? NaN);
+          if (status === 404) {
+            clearPendingPayosOrder(targetCompanyId, normalizedOrderCode);
+          }
+          settledOrdersRef.current.add(pollKey);
+          activePollRef.current.key = null;
+          safeCleanupUrl();
+
+          const msg = formatBillingError(
+            err,
+            "Không thể đối soát trạng thái thanh toán lúc này. Vui lòng thử tải lại trang."
+          );
+          const isHardError = status === 403 || status === 404;
+          setPaymentNotice({
+            companyId: targetCompanyId,
+            tone: isHardError ? "danger" : "warning",
+            title: "Không thể xác minh trạng thái thanh toán",
+            message: msg,
+            orderCode: normalizedOrderCode,
+            polling: false,
+            canRetryCheck: status === 502 || status === 503 || status === 0
+          });
+          showToast(msg, isHardError ? "danger" : "warning");
+        }
+      };
+
+      executeAttempt(0);
+    },
+    [cleanupPayosUrlParams, showToast, stopPayosPolling]
+  );
+
   useEffect(() => {
     if (!IS_API || !companyId) return;
-    let active = true;
 
-    const searchParams = new URLSearchParams(window.location.search);
-    const hashRaw = String(window.location.hash || "");
+    const searchParams = new URLSearchParams(location.search || "");
+    const hashRaw = String(location.hash || "");
     const hashQueryIndex = hashRaw.indexOf("?");
-    const hashParams = hashQueryIndex >= 0
-      ? new URLSearchParams(hashRaw.slice(hashQueryIndex + 1))
-      : new URLSearchParams();
+    const hashParams =
+      hashQueryIndex >= 0
+        ? new URLSearchParams(hashRaw.slice(hashQueryIndex + 1))
+        : new URLSearchParams();
 
     const rawUrlOrderCode = searchParams.get("orderCode") || hashParams.get("orderCode");
-    const isValidOrderCode = rawUrlOrderCode && /^\d+$/.test(rawUrlOrderCode) && Number(rawUrlOrderCode) > 0;
-    const isCancelParam =
+    const isValidOrderCode =
+      Boolean(rawUrlOrderCode) && /^\d+$/.test(rawUrlOrderCode) && Number(rawUrlOrderCode) > 0;
+    const isCancelQuery =
       searchParams.get("cancel") === "true" ||
       hashParams.get("cancel") === "true" ||
       String(searchParams.get("status") || hashParams.get("status") || "").toUpperCase() === "CANCELLED";
 
-    let pendingOrder = null;
-    try {
-      const raw = sessionStorage.getItem("matchajob_pending_payos_order");
-      pendingOrder = raw ? JSON.parse(raw) : null;
-    } catch {
-      pendingOrder = null;
-    }
+    const pendingOrder = readPendingPayosOrder();
+    const pendingCode =
+      pendingOrder?.companyId != null && String(pendingOrder.companyId) === String(companyId)
+        ? String(pendingOrder.orderCode || "")
+        : "";
 
-    const pendingCode = pendingOrder?.companyId === companyId ? String(pendingOrder.orderCode || "") : "";
     const orderCode = isValidOrderCode
       ? rawUrlOrderCode
-      : (/^\d+$/.test(pendingCode) && Number(pendingCode) > 0 ? pendingCode : null);
+      : /^\d+$/.test(pendingCode) && Number(pendingCode) > 0
+        ? pendingCode
+        : null;
 
-    if (!orderCode || reconcilingOrderRef.current === orderCode) return;
-    reconcilingOrderRef.current = orderCode;
-
-    const cleanupPayosUrlParams = () => {
-      try {
-        const nextSearch = new URLSearchParams(location.search || window.location.search);
-        let changed = false;
-        ["orderCode", "code", "id", "cancel", "status", "tab"].forEach((key) => {
-          if (nextSearch.has(key)) {
-            nextSearch.delete(key);
-            changed = true;
-          }
-        });
-        const rawHash = String(location.hash || window.location.hash || "");
-        const nextHash = rawHash.includes("?") ? rawHash.split("?")[0] : rawHash;
-        if (nextHash !== rawHash) {
-          changed = true;
-        }
-        if (changed) {
-          const searchStr = nextSearch.toString();
-          navigate(
-            {
-              pathname: location.pathname || window.location.pathname,
-              search: searchStr ? `?${searchStr}` : "",
-              hash: nextHash || "#billing"
-            },
-            { replace: true }
-          );
-        }
-      } catch {
-        // Ignore navigation errors
-      }
-    };
-
-    billingService
-      .reconcilePayment(companyId, orderCode)
-      .then((paymentStatus) => {
-        if (!active) return;
-        const normalizedStatus = String(paymentStatus?.status || "").toLowerCase();
-        if (normalizedStatus === "paid") {
-          try {
-            sessionStorage.removeItem("matchajob_pending_payos_order");
-          } catch {
-            // ignore
-          }
-          cleanupPayosUrlParams();
-          showToast("Thanh toán đã được xác nhận! Gói dịch vụ của bạn đã được kích hoạt.");
-          loadSubscription();
-        } else if (normalizedStatus === "cancelled" || normalizedStatus === "failed" || isCancelParam) {
-          try {
-            sessionStorage.removeItem("matchajob_pending_payos_order");
-          } catch {
-            // ignore
-          }
-          cleanupPayosUrlParams();
-          showToast("Giao dịch thanh toán chưa hoàn tất hoặc đã bị hủy. Hạn mức hiện tại được giữ nguyên.", "warning");
-        } else {
-          cleanupPayosUrlParams();
-        }
-      })
-      .catch((err) => {
-        if (!active) return;
+    if (!orderCode) {
+      if (isCancelQuery && handledCancelCompanyRef.current !== String(companyId)) {
+        handledCancelCompanyRef.current = String(companyId);
         cleanupPayosUrlParams();
-        showToast(
-          err?.message || "Không thể đối soát trạng thái thanh toán lúc này. Vui lòng thử tải lại trang.",
-          "warning"
-        );
-      })
-      .finally(() => {
-        if (reconcilingOrderRef.current === orderCode) {
-          reconcilingOrderRef.current = null;
-        }
-      });
+        const msg =
+          "Giao dịch thanh toán chưa hoàn tất hoặc đã bị hủy. Gói dịch vụ hiện tại được giữ nguyên.";
+        showToast(msg, "warning");
+      }
+      return;
+    }
 
-    return () => {
-      active = false;
-    };
-  }, [companyId, loadSubscription, location.hash, location.pathname, location.search, navigate, showToast]);
+    const pollKey = `${companyId}:${orderCode}`;
+    if (activePollRef.current.key === pollKey || settledOrdersRef.current.has(pollKey)) {
+      if (isValidOrderCode || isCancelQuery) {
+        cleanupPayosUrlParams();
+      }
+      return;
+    }
+
+    startPayosReconcile(companyId, orderCode);
+  }, [
+    cleanupPayosUrlParams,
+    companyId,
+    location.hash,
+    location.search,
+    showToast,
+    startPayosReconcile
+  ]);
 
   const handleOpenPolicy = (tab = "billing") => {
     setPolicyModalTab(tab);
@@ -276,7 +548,7 @@ export default function BillingView({
         `Đã hủy gia hạn tự động. Bạn vẫn giữ trọn quyền lợi gói ${updated.planName} đến hết ngày ${formatViDate(updated.currentPeriodEnd)}.`
       );
     } catch (err) {
-      showToast(err?.message || "Không thể hủy gia hạn lúc này.", "danger");
+      showToast(formatBillingError(err, "Không thể hủy gia hạn lúc này."), "danger");
     } finally {
       setActionBusy(false);
     }
@@ -295,7 +567,7 @@ export default function BillingView({
       setOverview(updated);
       showToast(`Đã bật lại gia hạn tự động cho gói ${updated.planName}.`);
     } catch (err) {
-      showToast(err?.message || "Không thể bật lại gia hạn lúc này.", "danger");
+      showToast(formatBillingError(err, "Không thể bật lại gia hạn lúc này."), "danger");
     } finally {
       setActionBusy(false);
     }
@@ -349,7 +621,8 @@ export default function BillingView({
 
   const activePlan = overview?.plans?.find((p) => p.current) || overview?.plans?.[0];
   const isPaidPlan = (overview?.tierRank ?? 0) > 0;
-  const isCancelledAtEnd = isPaidPlan && overview?.status === "cancelled_at_period_end";
+  const isCancelledAtEnd =
+    isPaidPlan && String(overview?.status || "").toLowerCase() === "cancelled_at_period_end";
   const remainingDays = getRemainingDays(overview?.currentPeriodEnd);
 
   const jobsUsed = overview?.activeJobsUsed ?? activeJobsCount;
@@ -367,13 +640,15 @@ export default function BillingView({
   const membersPercent = Math.min(100, Math.round((membersUsed / Math.max(1, membersQuota)) * 100));
 
   const invoices = overview?.invoices || [];
+  const visiblePaymentNotice =
+    paymentNotice && String(paymentNotice.companyId) === String(companyId) ? paymentNotice : null;
 
   return (
     <div className="mj-billing-view">
       {/* Header Toolbar */}
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
-          <h5 className="fw-bold mb-0">Dịch vụ & Gói cước tuyển dụng</h5>
+          <h3 className="h5 fw-bold mb-0">Dịch vụ & Gói cước tuyển dụng</h3>
           <p className="text-muted small mb-0">
             Quản lý gói hiện tại, hạn mức tin đăng, trạng thái gia hạn và lịch sử hóa đơn thanh toán
           </p>
@@ -412,6 +687,59 @@ export default function BillingView({
         </div>
       </div>
 
+      {/* PayOS Reconciliation & Payment Status Banner */}
+      {visiblePaymentNotice && (
+        <div
+          className={`mj-billing-status-banner mj-billing-status-banner--${visiblePaymentNotice.tone} mb-4 justify-content-between flex-wrap`}
+          role={visiblePaymentNotice.tone === "danger" ? "alert" : "status"}
+          data-testid="payos-status-banner"
+        >
+          <div className="d-flex align-items-start gap-2 flex-grow-1">
+            {visiblePaymentNotice.polling ? (
+              <Spinner animation="border" size="sm" variant="success" className="mt-1 flex-shrink-0" />
+            ) : (
+              <i
+                className={`bi ${
+                  visiblePaymentNotice.tone === "success"
+                    ? "bi-check-circle-fill"
+                    : visiblePaymentNotice.tone === "danger"
+                      ? "bi-exclamation-octagon-fill"
+                      : visiblePaymentNotice.tone === "warning"
+                        ? "bi-exclamation-triangle-fill"
+                        : "bi-info-circle-fill"
+                }`}
+                aria-hidden="true"
+              />
+            )}
+            <div>
+              {visiblePaymentNotice.title && <strong className="d-block">{visiblePaymentNotice.title}</strong>}
+              <span>{visiblePaymentNotice.message}</span>
+            </div>
+          </div>
+
+          <div className="d-flex align-items-center gap-2 flex-shrink-0">
+            {visiblePaymentNotice.canRetryCheck && visiblePaymentNotice.orderCode && companyId && (
+              <button
+                type="button"
+                className="mj-billing-toolbar-btn py-1 px-2"
+                onClick={() => startPayosReconcile(companyId, visiblePaymentNotice.orderCode, { isManual: true })}
+              >
+                <i className="bi bi-arrow-clockwise" aria-hidden="true" />
+                <span>Kiểm tra lại</span>
+              </button>
+            )}
+            {!visiblePaymentNotice.polling && (
+              <button
+                type="button"
+                className="btn-close"
+                aria-label="Đóng thông báo thanh toán"
+                onClick={() => setPaymentNotice(null)}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Current Plan Overview Card */}
       <Card className="matcha-card p-4 border-0 shadow-sm mb-4">
         <Row className="align-items-start g-4">
@@ -446,9 +774,9 @@ export default function BillingView({
             </div>
 
             <div className="d-flex align-items-baseline gap-2 mb-1">
-              <h3 className="fw-bold text-success mb-0" data-testid="current-plan-name">
+              <h4 className="h3 fw-bold text-success mb-0" data-testid="current-plan-name">
                 {overview?.planName || "Starter"}
-              </h3>
+              </h4>
               <span className="text-muted small">
                 {isPaidPlan
                   ? overview?.billingCycle === "yearly"
@@ -526,11 +854,11 @@ export default function BillingView({
                       {jobsUsed} / {jobsUnlimited ? "Không giới hạn" : `${jobsQuota} tin`}
                     </strong>
                   </span>
-                  <span className="text-success fw-bold">
+                  <span className="mj-quota-pct--jobs fw-bold">
                     {jobsUnlimited ? "Không giới hạn" : `${jobsPercent}%`}
                   </span>
                 </div>
-                <ProgressBar variant="success" now={jobsPercent} style={{ height: "8px" }} />
+                <ProgressBar variant="success" className="mj-quota-bar--jobs" now={jobsPercent} style={{ height: "8px" }} />
               </div>
 
               <div>
@@ -541,11 +869,11 @@ export default function BillingView({
                       {appsUsed} / {appsUnlimited ? "Không giới hạn" : `${appsQuota} hồ sơ`}
                     </strong>
                   </span>
-                  <span className="text-primary fw-bold">
+                  <span className="mj-quota-pct--applications fw-bold">
                     {appsUnlimited ? "Không giới hạn" : `${appsPercent}%`}
                   </span>
                 </div>
-                <ProgressBar variant="primary" now={appsPercent} style={{ height: "8px" }} />
+                <ProgressBar variant="primary" className="mj-quota-bar--applications" now={appsPercent} style={{ height: "8px" }} />
               </div>
 
               <div>
@@ -556,9 +884,9 @@ export default function BillingView({
                       {membersUsed} / {membersQuota} thành viên
                     </strong>
                   </span>
-                  <span className="text-secondary fw-bold">{membersPercent}%</span>
+                  <span className="mj-quota-pct--members fw-bold">{membersPercent}%</span>
                 </div>
-                <ProgressBar variant="info" now={membersPercent} style={{ height: "8px" }} />
+                <ProgressBar variant="info" className="mj-quota-bar--members" now={membersPercent} style={{ height: "8px" }} />
               </div>
             </div>
           </Col>
@@ -568,7 +896,7 @@ export default function BillingView({
       {/* Pricing Section Header + Cycle Switch */}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
-          <h5 className="fw-bold mb-0">Các gói dịch vụ tiêu chuẩn</h5>
+          <h3 className="h5 fw-bold mb-0">Các gói dịch vụ tiêu chuẩn</h3>
           <p className="text-muted small mb-0">
             Chỉ hỗ trợ nâng cấp lên gói cao hơn. Để quay lại gói thấp hơn, hãy hủy gia hạn và chờ hết chu kỳ hiện tại.
           </p>
@@ -613,7 +941,7 @@ export default function BillingView({
                   </span>
                 )}
 
-                <h4 className="fw-bold mt-2 mb-1">{plan.name}</h4>
+                <h4 className="h4 fw-bold mt-2 mb-1">{plan.name}</h4>
                 <p className="text-muted small mb-2">{plan.tagline}</p>
 
                 <div className="fs-3 fw-bold text-success my-2">
@@ -676,7 +1004,7 @@ export default function BillingView({
       <Card className="matcha-card p-4 border-0 shadow-sm">
         <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
           <div>
-            <h5 className="fw-bold mb-0">Lịch sử hóa đơn thanh toán</h5>
+            <h3 className="h5 fw-bold mb-0">Lịch sử hóa đơn thanh toán</h3>
             <p className="text-muted small mb-0">
               Lưu trữ minh bạch các giao dịch nâng cấp gói thực tế của doanh nghiệp
             </p>
@@ -801,7 +1129,7 @@ export default function BillingView({
         aria-labelledby="cancel-renewal-modal-title"
       >
         <Modal.Header closeButton className="border-bottom px-4 py-3">
-          <Modal.Title id="cancel-renewal-modal-title" className="fw-bold fs-5 d-flex align-items-center gap-2">
+          <Modal.Title as="h3" id="cancel-renewal-modal-title" className="fw-bold fs-5 d-flex align-items-center gap-2">
             <i className="bi bi-calendar-x text-warning" aria-hidden="true" />
             <span>Xác nhận hủy gia hạn tự động</span>
           </Modal.Title>
@@ -862,7 +1190,7 @@ export default function BillingView({
         aria-labelledby="receipt-modal-title"
       >
         <Modal.Header closeButton className="border-bottom px-4 py-3">
-          <Modal.Title id="receipt-modal-title" className="fw-bold fs-5 d-flex align-items-center gap-2">
+          <Modal.Title as="h3" id="receipt-modal-title" className="fw-bold fs-5 d-flex align-items-center gap-2">
             <i className="bi bi-receipt text-success" aria-hidden="true" />
             <span>Biên lai thanh toán {receiptInvoice?.invoiceCode}</span>
           </Modal.Title>

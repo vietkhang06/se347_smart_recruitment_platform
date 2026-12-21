@@ -204,17 +204,18 @@
 
 .mj-cycle-switch__btn.is-active {
   background: var(--surface, #ffffff);
-  color: #128052;
+  color: var(--primary-text, #246e43);
   box-shadow: 0 2px 8px rgba(16, 40, 28, 0.08);
 }
 
 .mj-cycle-save-pill {
   font-size: 11px;
   font-weight: 700;
+  line-height: 1.3;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(18, 128, 82, 0.12);
-  color: #128052;
+  background: var(--primary-text, #246e43);
+  color: var(--on-primary, #ffffff);
 }
 
 /* Status Banners */
@@ -234,7 +235,8 @@
   color: var(--text, #26352e);
 }
 
-.mj-billing-status-banner--warning > i {
+.mj-billing-status-banner--warning > i,
+.mj-billing-status-banner--warning > div > i {
   color: #d97706;
   font-size: 16px;
   margin-top: 1px;
@@ -247,8 +249,37 @@
   color: var(--text, #26352e);
 }
 
-.mj-billing-status-banner--info > i {
-  color: #128052;
+.mj-billing-status-banner--info > i,
+.mj-billing-status-banner--info > div > i {
+  color: var(--primary-text, #246e43);
+  font-size: 16px;
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.mj-billing-status-banner--success {
+  background: rgba(18, 128, 82, 0.1);
+  border: 1px solid rgba(18, 128, 82, 0.32);
+  color: var(--text, #26352e);
+}
+
+.mj-billing-status-banner--success > i,
+.mj-billing-status-banner--success > div > i {
+  color: var(--primary-text, #246e43);
+  font-size: 16px;
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.mj-billing-status-banner--danger {
+  background: rgba(220, 69, 69, 0.09);
+  border: 1px solid rgba(220, 69, 69, 0.34);
+  color: var(--text, #26352e);
+}
+
+.mj-billing-status-banner--danger > i,
+.mj-billing-status-banner--danger > div > i {
+  color: #dc4545;
   font-size: 16px;
   margin-top: 1px;
   flex-shrink: 0;
@@ -457,6 +488,59 @@
   overflow: hidden;
 }
 
+/* Quota usage percentage labels & synced progress bars (WCAG AA >= 4.5:1 on Light #ffffff/#f1f5f9 & Dark #151b23/#1e2631) */
+.mj-billing-usage-box {
+  --mj-quota-jobs-color: var(--primary-text, #246e43);
+  --mj-quota-applications-color: #1d4ed8;
+  --mj-quota-members-color: #0e7490;
+}
+
+.mj-quota-pct--jobs {
+  color: var(--mj-quota-jobs-color, var(--primary-text, #246e43));
+}
+
+.mj-quota-pct--applications {
+  color: var(--mj-quota-applications-color, #1d4ed8);
+}
+
+.mj-quota-pct--members {
+  color: var(--mj-quota-members-color, #0e7490);
+}
+
+.mj-quota-bar--jobs .progress-bar {
+  background-color: var(--mj-quota-jobs-color, var(--primary-text, #246e43)) !important;
+}
+
+.mj-quota-bar--applications .progress-bar {
+  background-color: var(--mj-quota-applications-color, #1d4ed8) !important;
+}
+
+.mj-quota-bar--members .progress-bar {
+  background-color: var(--mj-quota-members-color, #0e7490) !important;
+}
+
+[data-bs-theme="dark"] .mj-billing-usage-box,
+body.dark .mj-billing-usage-box {
+  --mj-quota-jobs-color: var(--primary-text, #3fb978);
+  --mj-quota-applications-color: #60a5fa;
+  --mj-quota-members-color: #22d3ee;
+}
+
+[data-bs-theme="dark"] .mj-quota-pct--jobs,
+body.dark .mj-quota-pct--jobs {
+  color: var(--mj-quota-jobs-color, #3fb978);
+}
+
+[data-bs-theme="dark"] .mj-quota-pct--applications,
+body.dark .mj-quota-pct--applications {
+  color: var(--mj-quota-applications-color, #60a5fa);
+}
+
+[data-bs-theme="dark"] .mj-quota-pct--members,
+body.dark .mj-quota-pct--members {
+  color: var(--mj-quota-members-color, #22d3ee);
+}
+
 /* Local Dev Reset Password Helper Box */
 .mj-dev-reset-box {
   width: 100%;
@@ -567,9 +651,41 @@
   background: rgba(74, 222, 128, 0.14);
 }
 
-[data-bs-theme="dark"] .mj-cycle-switch__btn.is-active {
+[data-bs-theme="dark"] .mj-cycle-switch__btn.is-active,
+body.dark .mj-cycle-switch__btn.is-active {
   background: rgba(18, 128, 82, 0.25);
   color: #6ee7b7;
+}
+
+[data-bs-theme="dark"] .mj-cycle-save-pill,
+body.dark .mj-cycle-save-pill {
+  background: var(--primary-text, #3fb978);
+  color: var(--on-primary, #0b0f14);
+}
+
+[data-bs-theme="dark"] .mj-billing-status-banner--warning > i,
+[data-bs-theme="dark"] .mj-billing-status-banner--warning > div > i,
+body.dark .mj-billing-status-banner--warning > i,
+body.dark .mj-billing-status-banner--warning > div > i {
+  color: #fbbf24;
+}
+
+[data-bs-theme="dark"] .mj-billing-status-banner--info > i,
+[data-bs-theme="dark"] .mj-billing-status-banner--info > div > i,
+[data-bs-theme="dark"] .mj-billing-status-banner--success > i,
+[data-bs-theme="dark"] .mj-billing-status-banner--success > div > i,
+body.dark .mj-billing-status-banner--info > i,
+body.dark .mj-billing-status-banner--info > div > i,
+body.dark .mj-billing-status-banner--success > i,
+body.dark .mj-billing-status-banner--success > div > i {
+  color: var(--primary-text, #3fb978);
+}
+
+[data-bs-theme="dark"] .mj-billing-status-banner--danger > i,
+[data-bs-theme="dark"] .mj-billing-status-banner--danger > div > i,
+body.dark .mj-billing-status-banner--danger > i,
+body.dark .mj-billing-status-banner--danger > div > i {
+  color: #f87171;
 }
 
 [data-bs-theme="dark"] .mj-plan-card--lower {

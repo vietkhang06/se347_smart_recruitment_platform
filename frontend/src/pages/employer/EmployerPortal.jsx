@@ -784,7 +784,7 @@ function EmployerWorkspace({ companyId }) {
   </Container>;
 
   return (
-    <Container fluid className="py-4 px-lg-5">
+    <Container fluid className="employer-portal py-4 px-lg-5">
       {loadError && <div className="alert alert-warning" role="alert">{loadError} <Button size="sm" variant="outline-dark" onClick={refreshStoreData}>Thử lại</Button></div>}
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-3 border-bottom gap-3">
         <div>

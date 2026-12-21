@@ -59,12 +59,12 @@ export default function NotificationsView({ notifications, setNotifications, onN
                 className={`p-3 rounded border transition-all ${
                   n.unread
                     ? "bg-surface border-success shadow-sm"
-                    : "bg-surface-2 opacity-75"
+                    : "bg-surface-2 border-secondary-subtle"
                 } d-flex align-items-start gap-3`}
               >
                 <div
-                  className={`rounded-circle d-flex align-items-center justify-content-center text-white flex-shrink-0 ${
-                    isRed ? "bg-danger" : isOrange ? "bg-warning" : "bg-success"
+                  className={`rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 ${
+                    isRed ? "bg-danger text-white" : isOrange ? "bg-warning text-dark" : "bg-success text-white"
                   }`}
                   style={{ width: "40px", height: "40px" }}
                 >

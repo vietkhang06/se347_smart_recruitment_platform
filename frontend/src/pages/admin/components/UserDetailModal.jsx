@@ -80,11 +80,12 @@ export default function UserDetailModal({
       <Modal.Body className="p-4">
         <div className="d-flex align-items-center gap-3 p-3 rounded mb-3 bg-surface-2 border">
           <div
-            className="rounded-circle d-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0"
+            className="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
             style={{
               width: 48,
               height: 48,
-              backgroundColor: "var(--primary)"
+              backgroundColor: "var(--primary)",
+              color: "var(--on-primary)"
             }}
           >
             {typeof user.avatar === "string" && /^(https?:|data:image\/|blob:|\/)/i.test(user.avatar) ? (

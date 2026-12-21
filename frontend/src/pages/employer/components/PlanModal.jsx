@@ -7,8 +7,10 @@ import Spinner from "react-bootstrap/Spinner";
 import { useToast } from "../../../context/ToastContext";
 import {
   billingService,
+  formatBillingError,
   formatVnd,
-  formatViDate
+  formatViDate,
+  PENDING_PAYOS_STORAGE_KEY
 } from "../../../services/billingService";
 import "../../../styles/billing.css";
 
@@ -97,7 +99,7 @@ export default function PlanModal({
       if (result?.checkoutRedirect && result?.checkoutUrl) {
         try {
           sessionStorage.setItem(
-            "matchajob_pending_payos_order",
+            PENDING_PAYOS_STORAGE_KEY,
             JSON.stringify({
               companyId: result.companyId,
               orderCode: result.orderCode
@@ -121,7 +123,7 @@ export default function PlanModal({
       onHide?.();
     } catch (err) {
       setError(
-        err?.message || "Không thể hoàn tất thanh toán nâng cấp gói. Vui lòng thử lại."
+        formatBillingError(err, "Không thể hoàn tất thanh toán nâng cấp gói. Vui lòng thử lại.")
       );
     } finally {
       setSubmitting(false);
@@ -131,7 +133,7 @@ export default function PlanModal({
   return (
     <Modal show={show} onHide={handleClose} centered size="lg" aria-labelledby="upgrade-plan-modal-title">
       <Modal.Header closeButton className="border-bottom px-4 py-3">
-        <Modal.Title id="upgrade-plan-modal-title" className="fw-bold fs-5 d-flex align-items-center gap-2">
+        <Modal.Title as="h3" id="upgrade-plan-modal-title" className="fw-bold fs-5 d-flex align-items-center gap-2">
           <i className="bi bi-gem text-success" aria-hidden="true" />
           <span>Thanh toán nâng cấp gói {plan.name}</span>
         </Modal.Title>

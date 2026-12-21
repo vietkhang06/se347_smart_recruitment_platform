@@ -196,7 +196,7 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
     <div data-aos="fade-up">
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
         <div>
-          <h5 className="fw-bold mb-0">Hồ sơ Doanh nghiệp (Employer Branding)</h5>
+          <h3 className="h5 fw-bold mb-0">Hồ sơ Doanh nghiệp (Employer Branding)</h3>
           <p className="text-muted small mb-0">Xây dựng hình ảnh tuyển dụng uy tín và thu hút nhân tài hàng đầu</p>
         </div>
         <Button
@@ -434,7 +434,7 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
         <Col lg={5}>
           {/* Perks Management */}
           <Card className="matcha-card p-4 border-0 shadow-sm mb-4">
-            <h6 className="fw-bold mb-3">Chế độ đãi ngộ & Phúc lợi nổi bật ({perks.length})</h6>
+            <h4 className="h6 fw-bold mb-3">Chế độ đãi ngộ & Phúc lợi nổi bật ({perks.length})</h4>
             <div className="d-flex flex-column gap-2 mb-3">
               {perks.map((p, idx) => (
                 <div
@@ -473,11 +473,11 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
 
           {/* Mini Live Preview Badge */}
           <Card className="matcha-card p-3 border-0 shadow-sm">
-            <h6 className="fw-bold mb-2 small text-muted">Hiển thị trực tiếp trên trang Việc làm</h6>
+            <h4 className="h6 fw-bold mb-2 small text-muted">Hiển thị trực tiếp trên trang Việc làm</h4>
             <div className="d-flex align-items-center gap-3 p-3 rounded bg-surface border">
               <div
-                className="rounded-3 d-flex align-items-center justify-content-center text-white fw-bold shadow-sm overflow-hidden flex-shrink-0"
-                style={{ width: "48px", height: "48px", backgroundColor: "var(--primary)" }}
+                className="rounded-3 d-flex align-items-center justify-content-center fw-bold shadow-sm overflow-hidden flex-shrink-0"
+                style={{ width: "48px", height: "48px", backgroundColor: "var(--primary)", color: "var(--on-primary)" }}
               >
                 {hasCustomLogo ? (
                   <img src={logoUrl} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -506,9 +506,9 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
       </Row>
 
       {/* Modal chỉnh sửa Ảnh bìa & Logo */}
-      <Modal show={showMediaModal} onHide={() => setShowMediaModal(false)} centered size="lg">
+      <Modal show={showMediaModal} onHide={() => setShowMediaModal(false)} centered size="lg" contentClassName="emp-modal-scope">
         <Modal.Header closeButton>
-          <Modal.Title className="h6 fw-bold mb-0">
+          <Modal.Title as="h3" className="h6 fw-bold mb-0">
             <i className="bi bi-palette me-2 text-success"></i>Tùy chỉnh Ảnh bìa & Logo Doanh nghiệp
           </Modal.Title>
         </Modal.Header>
