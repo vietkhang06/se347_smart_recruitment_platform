@@ -1,9 +1,9 @@
+import AccountScene from "./AccountScene";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { IS_API } from "../../services/dataMode";
 import { authService } from "../../services/authService";
 import {
-  AuthLayout,
   AuthInput,
   PasswordInput,
   PasswordChecklist,
@@ -31,29 +31,6 @@ import {
 
 export { PENDING_EMPLOYER_ONBOARDING_KEY };
 export const PENDING_CANDIDATE_NAME_KEY = "matchajob_pending_candidate_name";
-
-function CandidateIllustration() {
-  return (
-    <svg
-      viewBox="0 0 240 132"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="20" y="18" width="122" height="96" rx="12" strokeOpacity="0.7" />
-      <circle cx="52" cy="48" r="13" strokeOpacity="0.9" />
-      <line x1="74" y1="42" x2="124" y2="42" strokeOpacity="0.9" />
-      <line x1="74" y1="54" x2="112" y2="54" strokeOpacity="0.55" />
-      <line x1="36" y1="78" x2="124" y2="78" strokeOpacity="0.55" />
-      <line x1="36" y1="92" x2="104" y2="92" strokeOpacity="0.4" />
-      <rect x="156" y="34" width="64" height="64" rx="12" strokeOpacity="0.95" />
-      <path d="M174 66l9 9 20-20" strokeWidth="2" />
-    </svg>
-  );
-}
 
 export default function RegisterPage() {
   const [searchParams] = useSearchParams();
@@ -142,6 +119,7 @@ export default function RegisterPage() {
   if (isEmployer) {
     return (
       <EmployerRegisterFlow
+        Layout={AccountScene}
         name={name}
         setName={setName}
         email={email}
@@ -408,22 +386,13 @@ export default function RegisterPage() {
   };
 
   return (
-    <AuthLayout
+    <AccountScene
       role="candidate"
-      eyebrow="Tài khoản Ứng viên"
       title="Tạo tài khoản ứng viên"
-      subtitle="Chỉ mất vài phút để bắt đầu tìm kiếm công việc phù hợp."
-      backAction={{
-        label: "Quay lại",
-        onClick: handleSwitchRole,
-        disabled: busy || Boolean(success)
-      }}
-      brandTitle="Bắt đầu hành trình nghề nghiệp của bạn."
-      brandDescription="Khám phá cơ hội mới, kết nối với doanh nghiệp và tìm kiếm công việc phù hợp với năng lực của bạn."
-      illustration={<CandidateIllustration />}
+      eyebrow="Ứng viên"
+      backAction={{ onClick: handleSwitchRole, disabled: busy || Boolean(success) }}
       transitionMode={fromRoleSelect ? "form" : "screen"}
-      transitionDirection="forward"
-      transitionKey="register-candidate"
+      transitionKey="candidate"
     >
       <form onSubmit={handleCandidateSubmit} noValidate>
         {error && (
@@ -682,6 +651,6 @@ export default function RegisterPage() {
         onHide={() => setShowPolicyModal(false)}
         initialTab={policyModalTab}
       />
-    </AuthLayout>
+    </AccountScene>
   );
 }

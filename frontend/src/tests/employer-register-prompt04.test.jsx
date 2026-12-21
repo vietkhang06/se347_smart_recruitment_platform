@@ -199,6 +199,7 @@ describe("Prompt 04 — Luồng Đăng ký Nhà tuyển dụng 2 bước", () =>
     ).toBeTruthy();
     expect(screen.getByText("hr@matchajob.vn")).toBeTruthy();
     expect(screen.getByText(/chưa xác thực email/i)).toBeTruthy();
+    expect(screen.getByText(/xác minh pháp lý doanh nghiệp và phân quyền tài khoản/i)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Quay lại đăng nhập" }).getAttribute("href")).toBe("/login");
 
     const draft = JSON.parse(sessionStorage.getItem(PENDING_EMPLOYER_ONBOARDING_KEY));

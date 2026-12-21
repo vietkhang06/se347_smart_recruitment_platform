@@ -1,9 +1,9 @@
+import AccountScene from "./AccountScene";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authService } from "../../services/authService";
 import { useAuth } from "../../context/AuthContext";
 import {
-  AuthLayout,
   AuthButton,
   OtpInput,
   AuthTransition,
@@ -63,25 +63,6 @@ function resolveOtpErrorMessage(error) {
     return "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.";
   }
   return raw || "Không thể xác thực mã OTP lúc này. Vui lòng thử lại.";
-}
-
-function VerifyEmailIllustration() {
-  return (
-    <svg
-      viewBox="0 0 240 132"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="24" y="26" width="136" height="84" rx="12" strokeOpacity="0.72" />
-      <path d="M28 34l64 44 64-44" strokeOpacity="0.88" />
-      <circle cx="178" cy="72" r="28" strokeOpacity="0.95" />
-      <path d="M167 72l7.5 7.5L190 64" strokeWidth="2.1" />
-    </svg>
-  );
 }
 
 export default function EmailVerificationPage({ initialCooldown = DEFAULT_COOLDOWN_SECONDS }) {
@@ -224,14 +205,14 @@ export default function EmailVerificationPage({ initialCooldown = DEFAULT_COOLDO
   };
 
   return (
-    <AuthLayout
+    <AccountScene
       role={isEmployer ? "employer" : "candidate"}
       eyebrow="Xác thực Email"
       title={verified ? "Xác thực thành công" : "Xác thực địa chỉ Email"}
       subtitle={
         verified
           ? "Địa chỉ email của bạn đã được kích hoạt an toàn trên MatchaJob."
-          : "Mã xác thực đã được gửi đến email của bạn. Vui lòng kiểm tra hộp thư và nhập mã để tiếp tục."
+          : "Nhập mã gồm 6 chữ số trong email để tiếp tục."
       }
       backAction={
         !verified
@@ -242,13 +223,13 @@ export default function EmailVerificationPage({ initialCooldown = DEFAULT_COOLDO
             }
           : undefined
       }
-      brandTitle="Bảo vệ danh tính tài khoản của bạn."
+      brandTag="MatchaJob / Bảo mật"
+      brandTitle={<>Bảo vệ tài khoản<br /><em>của bạn.</em></>}
       brandDescription={
         isEmployer
-          ? "Xác thực email là điều kiện bắt buộc để mở khóa các chức năng tuyển dụng của Nhà tuyển dụng (độc lập với xác minh pháp lý doanh nghiệp)."
+          ? "Xác thực email để bảo vệ tài khoản và tiếp tục hoàn thiện hồ sơ doanh nghiệp."
           : "Xác thực địa chỉ email giúp bảo vệ tài khoản và đảm bảo bạn không bỏ lỡ thông báo quan trọng từ MatchaJob."
       }
-      illustration={<VerifyEmailIllustration />}
       transitionMode={fromRegister ? "form" : "screen"}
       transitionDirection="forward"
       transitionKey="verify-email-screen"
@@ -266,7 +247,7 @@ export default function EmailVerificationPage({ initialCooldown = DEFAULT_COOLDO
               </p>
               {isEmployer && (
                 <p className="auth-field-hint">
-                  Bạn đã có thể truy cập khu vực Nhà tuyển dụng để đăng tin và quản lý ứng viên.
+                  Xác thực email không thay thế xác minh doanh nghiệp. Quyền đăng tin và quản lý ứng viên phụ thuộc vào trạng thái xác minh và phân quyền của tài khoản.
                 </p>
               )}
             </div>
@@ -293,7 +274,7 @@ export default function EmailVerificationPage({ initialCooldown = DEFAULT_COOLDO
 
           {isEmployer && (
             <div className="auth-verify-note mb-3">
-              <strong>Lưu ý dành cho Nhà tuyển dụng:</strong> Tài khoản chưa xác thực email sẽ chưa thể đăng tin hay sử dụng tính năng tuyển dụng. Xác thực email là bước độc lập với xác minh pháp lý doanh nghiệp.
+              <strong>Lưu ý dành cho Nhà tuyển dụng:</strong> Tài khoản chưa xác thực email chưa thể đăng tin. Xác thực email chỉ xác nhận quyền sở hữu địa chỉ này. Quyền tuyển dụng còn phụ thuộc vào xác minh pháp lý doanh nghiệp và phân quyền tài khoản.
             </div>
           )}
 
@@ -380,6 +361,6 @@ export default function EmailVerificationPage({ initialCooldown = DEFAULT_COOLDO
           </form>
         </div>
       )}
-    </AuthLayout>
+    </AccountScene>
   );
 }
