@@ -45,11 +45,42 @@ Only a verified `PAID` event with the expected amount can change the invoice to 
 
 An active subscription's `jobs_used` tracks active job slots. Publishing an active job reserves a slot under a row lock; pausing, closing, or deleting an active job releases one. A plan change initializes usage from the company's existing active jobs. Companies without an active subscription receive the seeded Starter plan.
 
-## Status values
+## Status values & FE state contract
 
-Payment and invoice status: `pending`, `paid`, `failed`, `cancelled`.
+### Payment & invoice status (`billing_payments.status`, `billing_payment_invoices.status`)
 
-Subscription status remains `active`, `cancelled`, or `expired`, matching the baseline schema.
+| Status | Meaning | Terminal? | FE handling guidance |
+|---|---|---|---|
+| `pending` | Payment link created; awaiting verified PayOS webhook or reconcile confirmation. | No | Keep current plan unchanged; poll `GET /v1/employer/billing/payments/{orderCode}` or trigger `POST /v1/employer/billing/payments/{orderCode}/reconcile` after browser return. |
+| `paid` | Verified PayOS `PAID` (code `00`) with exact invoice amount; entitlement atomically activated. | Yes | Refresh `GET /v1/employer/billing/summary` and `GET /v1/billing/subscription` to reflect new plan & quota. |
+| `cancelled` | User cancelled on PayOS hosted checkout or PayOS reported `CANCELLED`. | Yes | Display cancelled notice; no entitlement granted; allow user to start a new checkout with a new `idempotencyKey`. |
+| `failed` | Payment link expired or gateway reported `FAILED`/`EXPIRED`. | Yes | Display failure notice; no entitlement granted; allow retry with a new `idempotencyKey`. |
+
+### Subscription status (`company_subscriptions.status` & `/v1/billing/subscription`)
+
+| Status | Scope | Meaning |
+|---|---|---|
+| `active` | DB & FE overview | Currently active plan; `jobs_used` is enforced against `billing_plans.quota`. |
+| `cancelled_at_period_end` | FE overview (`/v1/billing/subscription`) | Auto-renewal disabled; paid benefits remain active until `currentPeriodEnd`. |
+| `cancelled` | DB (`company_subscriptions`) | Subscription cancelled before/at expiry. |
+| `expired` | DB (`company_subscriptions`) | Previous subscription superseded by an upgrade or past `expires_at`. |
+
+### State transition & idempotency guarantees
+
+- **Browser return URL is never proof of payment:** On return to `PAYOS_RETURN_URL` or `PAYOS_CANCEL_URL`, FE must query `GET /v1/employer/billing/payments/{orderCode}?companyId={uuid}` and/or call `POST /v1/employer/billing/payments/{orderCode}/reconcile?companyId={uuid}`.
+- **Single-grant guarantee:** Webhook events are deduplicated in `billing_webhook_events(event_key)`. Once a payment leaves `pending`, duplicate or late callbacks (`PAID` or `CANCELLED`) are ignored and never mutate the payment, invoice, or active subscription.
+- **Invalid callbacks:** Missing/tampered HMAC-SHA256 signatures or mismatched amounts return HTTP `400` and never mutate database state.
+
+### Error contract for FE
+
+| HTTP Status | Trigger |
+|---|---|
+| `400 Bad Request` | Unavailable/free plan, downgrade attempt, invalid webhook signature, or mismatched payment amount. |
+| `403 Forbidden` | Authenticated user does not own or belong to `companyId`. |
+| `404 Not Found` | `orderCode` does not exist for `companyId`. |
+| `409 Conflict` | Reused `idempotencyKey` for a different plan or non-pending payment; already on the same plan tier; active job quota reached. |
+| `502 Bad Gateway` | PayOS upstream unavailable, rejected request, or invalid provider response signature. |
+| `503 Service Unavailable` | PayOS sandbox is disabled (`PAYOS_ENABLED=false`) or missing required credentials. |
 
 ## Sandbox configuration
 
