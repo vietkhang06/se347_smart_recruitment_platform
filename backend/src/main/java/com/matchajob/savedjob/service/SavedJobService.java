@@ -8,10 +8,8 @@ import com.matchajob.savedjob.dto.SavedJobIdsResponse;
 import com.matchajob.savedjob.dto.SavedJobItemResponse;
 import com.matchajob.savedjob.dto.SavedJobStatusResponse;
 import com.matchajob.savedjob.model.SavedJob;
-import com.matchajob.savedjob.model.SavedJobId;
 import com.matchajob.savedjob.repository.SavedJobRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,45 +61,46 @@ public class SavedJobService {
             throw new JobNotFoundException(jobId);
         }
 
-        Optional<SavedJob> existing = savedJobRepository.findByIdUserIdAndIdJobId(userId, jobId);
-        if (existing.isPresent()) {
-            return SavedJobStatusResponse.builder()
-                    .jobId(jobId)
-                    .saved(true)
-                    .savedAt(existing.get().getSavedAt())
-                    .totalSaved(countVisibleSavedJobs(userId))
-                    .build();
-        }
-
         if (!"active".equals(normalizedStatus)) {
             throw new IllegalStateException("Job is not active and cannot be saved (status: " + status + ").");
         }
 
         Instant now = Instant.now(clock);
-        SavedJob savedJob = SavedJob.builder()
-                .id(new SavedJobId(userId, jobId))
-                .savedAt(now)
-                .build();
+        jdbcClient.sql("""
+                INSERT INTO saved_jobs (user_id, job_id, saved_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT (user_id, job_id) DO NOTHING
+                """)
+                .param(userId)
+                .param(jobId)
+                .param(Timestamp.from(now))
+                .update();
 
-        SavedJob persisted;
-        try {
-            persisted = savedJobRepository.saveAndFlush(savedJob);
-        } catch (DataIntegrityViolationException ex) {
-            persisted = savedJobRepository.findByIdUserIdAndIdJobId(userId, jobId)
-                    .orElseThrow(() -> ex);
-        }
+        Instant savedAt = jdbcClient.sql("""
+                SELECT saved_at
+                FROM saved_jobs
+                WHERE user_id = ? AND job_id = ?
+                """)
+                .param(userId)
+                .param(jobId)
+                .query(Timestamp.class)
+                .single()
+                .toInstant();
 
         return SavedJobStatusResponse.builder()
                 .jobId(jobId)
                 .saved(true)
-                .savedAt(persisted.getSavedAt())
+                .savedAt(savedAt)
                 .totalSaved(countVisibleSavedJobs(userId))
                 .build();
     }
 
     @Transactional
     public SavedJobStatusResponse removeSavedJob(UUID userId, UUID jobId) {
-        savedJobRepository.deleteByIdUserIdAndIdJobId(userId, jobId);
+        jdbcClient.sql("DELETE FROM saved_jobs WHERE user_id = ? AND job_id = ?")
+                .param(userId)
+                .param(jobId)
+                .update();
         return SavedJobStatusResponse.builder()
                 .jobId(jobId)
                 .saved(false)
@@ -240,9 +239,9 @@ public class SavedJobService {
                 SELECT sj.job_id
                 FROM saved_jobs sj
                 JOIN jobs j ON sj.job_id = j.id
-                WHERE sj.user_id = ?
-                """ + " AND " + VISIBLE_JOB_CONDITION
-                + " ORDER BY sj.saved_at DESC, sj.job_id ASC")
+                WHERE sj.user_id = ? AND %s
+                ORDER BY sj.saved_at DESC, sj.job_id ASC
+                """.formatted(VISIBLE_JOB_CONDITION))
                 .param(userId)
                 .query(UUID.class)
                 .list();
@@ -258,8 +257,8 @@ public class SavedJobService {
                 SELECT COUNT(*)
                 FROM saved_jobs sj
                 JOIN jobs j ON sj.job_id = j.id
-                WHERE sj.user_id = ?
-                """ + " AND " + VISIBLE_JOB_CONDITION)
+                WHERE sj.user_id = ? AND %s
+                """.formatted(VISIBLE_JOB_CONDITION))
                 .param(userId)
                 .query(Long.class)
                 .single();

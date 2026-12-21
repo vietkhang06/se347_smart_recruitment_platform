@@ -106,6 +106,7 @@ function EmployerStepIllustration({ step = 0 }) {
 }
 
 export default function EmployerRegisterFlow({
+  Layout = AuthLayout,
   name,
   setName,
   email,
@@ -537,7 +538,7 @@ export default function EmployerRegisterFlow({
           };
 
   return (
-    <AuthLayout
+    <Layout
       role="employer"
       eyebrow={screenMeta.eyebrow}
       title={screenMeta.title}
@@ -970,6 +971,6 @@ export default function EmployerRegisterFlow({
         initialTab={policyTab}
         onOpenPlans={() => setShowPlansModal(true)}
       />
-    </AuthLayout>
+    </Layout>
   );
 }
