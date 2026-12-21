@@ -6,6 +6,8 @@ import Form from "react-bootstrap/Form";
 import InputGroup from "react-bootstrap/InputGroup";
 import Dropdown from "react-bootstrap/Dropdown";
 import JobPreviewModal from "../components/JobPreviewModal";
+import TableBulkHeader from "../../../components/common/TableBulkHeader";
+import ConfirmItemsModal from "../../../components/common/ConfirmItemsModal";
 import { useToast } from "../../../context/ToastContext";
 import { jobService } from "../../../services";
 import { IS_API } from "../../../services/dataMode";
@@ -54,6 +56,7 @@ export default function JobsView({
   const [selectedJob, setSelectedJob] = useState(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [selectedJobIds, setSelectedJobIds] = useState([]);
+  const [deleteModalItems, setDeleteModalItems] = useState([]);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -243,14 +246,24 @@ export default function JobsView({
   const handleDeleteJob = (id) =>
     runAction([id], "delete");
 
+  const toConfirmJobItem = (job) => ({
+    id: job.id,
+    title: job.title || `Tin #${job.id}`,
+    meta: `${job.status || "Chưa rõ trạng thái"} · ${job.applicantCount ?? job.applicants ?? 0} ứng viên`
+  });
+
   const handleBulkDelete = () => {
-    if (
-      window.confirm(
-        `Xác nhận xóa ${selectedJobIds.length} tin tuyển dụng đã chọn?`
-      )
-    ) {
-      runAction([...selectedJobIds], "delete");
+    const items = selectedJobIds
+      .map((id) => jobs.find((job) => sameId(job.id, id)))
+      .filter(Boolean)
+      .map(toConfirmJobItem);
+    if (items.length > 0) {
+      setDeleteModalItems(items);
     }
+  };
+
+  const handleConfirmDeleteJobs = async (ids) => {
+    return runAction(ids, "delete");
   };
 
   const handleOpenPreview = async (job) => {
@@ -466,82 +479,55 @@ export default function JobsView({
         </div>
       )}
 
-      {selectedJobIds.length > 0 && (
-        <div className="p-3 mb-3 rounded-3 bg-surface-2 border d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <div className="small">
-            Đã chọn <strong>{selectedJobIds.length}</strong> tin tuyển dụng
-          </div>
-
-          <div className="d-flex gap-2 align-items-center">
-            <Button
-              variant="outline-danger"
-              size="sm"
-              className="rounded-pill"
-              disabled={busy}
-              onClick={handleBulkDelete}
-            >
-              <i className="bi bi-trash me-1" />
-              Xóa đã chọn
-            </Button>
-
-            <Button
-              variant="link"
-              size="sm"
-              className="text-decoration-none text-muted p-0 ms-2 small"
-              disabled={busy}
-              onClick={() => setSelectedJobIds([])}
-            >
-              Bỏ chọn
-            </Button>
-          </div>
-        </div>
-      )}
-
       <div className="table-responsive">
         <Table hover className="matcha-table align-middle mb-0">
-          <thead>
-            <tr>
-              <th style={{ width: 48, textAlign: "center" }}>
-                <Form.Check
-                  className="matcha-checkbox-wrap"
-                  type="checkbox"
-                  checked={isAllSelected}
-                  disabled={busy}
-                  ref={(input) => {
-                    if (input) {
-                      input.indeterminate = isPartiallySelected;
-                    }
-                  }}
-                  onChange={handleSelectAll}
-                  aria-label="Chọn tất cả tin tuyển dụng"
-                />
-              </th>
-
-              {[
-                "Mã tin",
-                "Vị trí tuyển dụng",
-                "Phòng ban",
-                "Địa điểm",
-                "Ứng viên / Lượt xem",
-                "Ngày đăng",
-                "Trạng thái"
-              ].map((label) => (
-                <th
-                  key={label}
-                  className="text-center text-nowrap"
-                >
-                  {label}
-                </th>
-              ))}
-
-              <th
-                className="text-center text-nowrap"
-                style={{ width: 100, minWidth: 95 }}
+          <TableBulkHeader
+            selectedCount={selectedJobIds.length}
+            colSpan={8}
+            isAllSelected={isAllSelected}
+            isPartiallySelected={isPartiallySelected}
+            onSelectAll={handleSelectAll}
+            onClearSelection={() => setSelectedJobIds([])}
+            selectAllAriaLabel="Chọn tất cả tin tuyển dụng"
+            disabled={busy}
+            actions={
+              <Button
+                variant="outline-danger"
+                size="sm"
+                className="rounded-pill"
+                disabled={busy}
+                onClick={handleBulkDelete}
+                title="Xóa các tin tuyển dụng đã chọn"
               >
-                Thao tác
+                <i className="bi bi-trash me-1" aria-hidden="true" />
+                Xóa đã chọn
+              </Button>
+            }
+          >
+            {[
+              "Mã tin",
+              "Vị trí tuyển dụng",
+              "Phòng ban",
+              "Địa điểm",
+              "Ứng viên / Lượt xem",
+              "Ngày đăng",
+              "Trạng thái"
+            ].map((label) => (
+              <th
+                key={label}
+                className="text-center text-nowrap"
+              >
+                {label}
               </th>
-            </tr>
-          </thead>
+            ))}
+
+            <th
+              className="text-center text-nowrap"
+              style={{ width: 100, minWidth: 95 }}
+            >
+              Thao tác
+            </th>
+          </TableBulkHeader>
 
           <tbody>
             {!filteredJobs.length && (
@@ -748,15 +734,7 @@ export default function JobsView({
 
                       <Dropdown.Item
                         disabled={busy}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Xác nhận xóa tin "${job.title}"?`
-                            )
-                          ) {
-                            handleDeleteJob(job.id);
-                          }
-                        }}
+                        onClick={() => setDeleteModalItems([toConfirmJobItem(job)])}
                         className="small py-2 text-danger"
                       >
                         <i className="bi bi-trash text-danger me-2" />
@@ -824,6 +802,18 @@ export default function JobsView({
         onPublishJob={(id) => runAction([id], "publish")}
         onCloseJob={(id) => runAction([id], "close")}
         onViewCandidates={onNavigateCandidates}
+      />
+
+      <ConfirmItemsModal
+        show={deleteModalItems.length > 0}
+        items={deleteModalItems}
+        itemNoun="tin"
+        confirmLabel="Xóa tin"
+        actionVerb="Xóa"
+        warningText="Tin sẽ bị xóa khỏi danh sách và ứng viên không thể ứng tuyển nữa."
+        danger={true}
+        onConfirm={handleConfirmDeleteJobs}
+        onHide={() => setDeleteModalItems([])}
       />
     </Card>
   );

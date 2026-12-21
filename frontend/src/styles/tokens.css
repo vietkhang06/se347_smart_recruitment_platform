@@ -2413,3 +2413,105 @@ body.dark .emp-modal-scope .btn-outline-secondary {
 .emp-modal-scope .mj-select-option.is-selected {
   color: var(--primary-text);
 }
+
+/* ========================================================
+   D2: TABLE BULK HEADER (ZERO LAYOUT SHIFT)
+   ======================================================== */
+.matcha-table thead tr {
+  height: 44px;
+}
+
+.matcha-table thead tr.mj-bulk-active th:first-child {
+  background-color: var(--primary-soft) !important;
+}
+
+.matcha-table thead th.mj-bulk-header-cell {
+  background-color: var(--primary-soft) !important;
+  color: var(--text) !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  text-align: left !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+  white-space: normal !important;
+  vertical-align: middle !important;
+}
+
+.mj-bulk-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-height: 34px;
+}
+
+.mj-bulk-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary-text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mj-bulk-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.mj-bulk-actions .btn {
+  padding: 2px 10px !important;
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+  height: 28px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  white-space: nowrap;
+}
+
+.mj-bulk-actions .btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.employer-portal .btn-outline-info,
+.matcha-table .btn-outline-info {
+  --bs-btn-color: #0369a1;
+  --bs-btn-border-color: #0284c7;
+  --bs-btn-hover-color: #ffffff;
+  --bs-btn-hover-bg: #0369a1;
+  --bs-btn-hover-border-color: #0369a1;
+  --bs-btn-active-color: #ffffff;
+  --bs-btn-active-bg: #075985;
+  --bs-btn-active-border-color: #075985;
+}
+
+[data-bs-theme="dark"] .employer-portal .btn-outline-info,
+body.dark .employer-portal .btn-outline-info,
+[data-bs-theme="dark"] .matcha-table .btn-outline-info,
+body.dark .matcha-table .btn-outline-info {
+  --bs-btn-color: #38bdf8;
+  --bs-btn-border-color: #38bdf8;
+  --bs-btn-hover-color: #0b0f14;
+  --bs-btn-hover-bg: #38bdf8;
+  --bs-btn-hover-border-color: #38bdf8;
+  --bs-btn-active-color: #0b0f14;
+  --bs-btn-active-bg: #38bdf8;
+  --bs-btn-active-border-color: #38bdf8;
+}
+
+@media (max-width: 576px) {
+  .matcha-table thead tr.mj-bulk-active {
+    height: auto;
+  }
+
+  .mj-bulk-bar {
+    flex-wrap: wrap;
+    padding: 2px 0;
+  }
+
+  .mj-bulk-actions {
+    flex-wrap: wrap;
+  }
+}
