@@ -1,8 +1,95 @@
 import { createDefaultCompany } from "../models/CompanyViewModel";
 import { COMPANY_SIZE_OPTIONS } from "../services/authValidation";
+import { resolveBackendAvatarUrl } from "../services/candidateAvatarApi";
 
 const isImagePathOrUrl = (val) =>
   /^(https?:\/\/|\/|data:image\/)/i.test(String(val || "").trim());
+
+const BACKEND_MEDIA_PATH_RE = /^\/(?:api\/)?v1\/media(?:\/|$)/i;
+
+function getApiBaseUrl() {
+  return String(import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api")
+    .trim()
+    .replace(/\/+$/, "");
+}
+
+export function isBackendMediaUrl(val) {
+  const raw = String(val || "").trim();
+  if (!raw) return false;
+  if (BACKEND_MEDIA_PATH_RE.test(raw)) return true;
+
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const parsed = new URL(raw);
+      if (BACKEND_MEDIA_PATH_RE.test(parsed.pathname)) {
+        return true;
+      }
+      const apiBase = getApiBaseUrl();
+      if (apiBase) {
+        const normalizedRaw = raw.toLowerCase();
+        const normalizedBase = apiBase.toLowerCase();
+        if (
+          normalizedRaw === normalizedBase ||
+          normalizedRaw.startsWith(`${normalizedBase}/`) ||
+          normalizedRaw.startsWith(`${normalizedBase}?`)
+        ) {
+          return true;
+        }
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+const isExternalOrDataImageUrl = (val) => {
+  const raw = String(val || "").trim();
+  if (!raw) return false;
+  if (/^data:image\//i.test(raw)) return true;
+  if (/^https?:\/\//i.test(raw) && !isBackendMediaUrl(raw)) return true;
+  return false;
+};
+
+function applyCompanyMediaField(payload, { mediaId, url, rawUrl, mediaIdKey, urlKey }) {
+  const normalizedMediaId = typeof mediaId === "string" ? mediaId.trim() : mediaId;
+
+  if (typeof normalizedMediaId === "string" && normalizedMediaId.length > 0) {
+    payload[mediaIdKey] = normalizedMediaId;
+    return;
+  }
+
+  if (normalizedMediaId === null) {
+    payload[mediaIdKey] = null;
+    payload[urlKey] = null;
+    return;
+  }
+
+  const candidateUrl = String(url || rawUrl || "").trim();
+  if (isBackendMediaUrl(candidateUrl)) {
+    return;
+  }
+
+  if (isExternalOrDataImageUrl(candidateUrl)) {
+    payload[urlKey] = candidateUrl;
+    return;
+  }
+
+  if (!candidateUrl || !isImagePathOrUrl(candidateUrl)) {
+    payload[urlKey] = null;
+  }
+}
+
+export function resolveCompanyMediaUrl(val) {
+  const raw = String(val || "").trim();
+  if (!raw) return "";
+  const resolved = resolveBackendAvatarUrl(raw);
+  if (resolved) return resolved;
+  if (/^\/(?:api\/)?v1\/media\//i.test(raw)) return "";
+  if (raw.startsWith("/")) return raw;
+  return "";
+}
 
 export const COMPANY_SIZE_API_OPTIONS = COMPANY_SIZE_OPTIONS;
 
@@ -61,8 +148,15 @@ export function toCompanyViewModel(dto) {
 
   const name = dto.name || "";
   const shortName = dto.short_name || dto.shortName || name;
-  const rawLogoUrl = dto.logo_url || dto.logoUrl || (isImagePathOrUrl(dto.logo) ? dto.logo : "");
-  const logo = rawLogoUrl || getCompanyInitials(shortName || name);
+  const logoUrlRaw = String(
+    dto.logo_url ||
+      dto.logoUrlRaw ||
+      dto.logoUrl ||
+      (isImagePathOrUrl(dto.logo) ? dto.logo : "") ||
+      ""
+  ).trim();
+  const resolvedLogoUrl = resolveCompanyMediaUrl(logoUrlRaw);
+  const logo = resolvedLogoUrl || getCompanyInitials(shortName || name);
 
   let perks = [];
   if (Array.isArray(dto.perks)) {
@@ -76,11 +170,26 @@ export function toCompanyViewModel(dto) {
     }
   }
 
-  const cover =
+  const coverImageUrlRaw = String(
     dto.cover_image_url ||
-    dto.coverImageUrl ||
-    dto.coverImage ||
-    "";
+      dto.coverImageUrlRaw ||
+      dto.coverImageUrl ||
+      dto.coverImage ||
+      ""
+  ).trim();
+  const cover = resolveCompanyMediaUrl(coverImageUrlRaw);
+
+  const rawLogoMediaId = dto.logo_media_id ?? dto.logoMediaId;
+  const logoMediaId =
+    typeof rawLogoMediaId === "string" && rawLogoMediaId.trim()
+      ? rawLogoMediaId.trim()
+      : undefined;
+
+  const rawCoverMediaId = dto.cover_media_id ?? dto.coverMediaId;
+  const coverMediaId =
+    typeof rawCoverMediaId === "string" && rawCoverMediaId.trim()
+      ? rawCoverMediaId.trim()
+      : undefined;
 
   const verified = Boolean(
     dto.is_verified ?? dto.isVerified ?? dto.verified ?? (dto.status === "approved")
@@ -91,9 +200,13 @@ export function toCompanyViewModel(dto) {
     name,
     shortName,
     logo,
-    logoUrl: rawLogoUrl,
+    logoUrl: resolvedLogoUrl,
+    logoUrlRaw,
+    logoMediaId,
     coverImage: cover,
     coverImageUrl: cover,
+    coverImageUrlRaw,
+    coverMediaId,
     industry: dto.industry || "",
     size: dto.size || "50-150",
     location: dto.location || "",
@@ -114,11 +227,17 @@ export function toCompanyViewModel(dto) {
  * Khớp 1-1 với Backend UpdateCompanyRequest (@JsonProperty snake_case).
  */
 export function toCompanyUpdateRequest(vm) {
-  const rawLogo = String(vm.logoUrl || vm.logo || "").trim();
-  const rawCover = String(vm.coverImageUrl || vm.coverImage || "").trim();
+  const logoUrlCandidate = String(
+    vm.logoUrl || vm.logo_url || (isImagePathOrUrl(vm.logo) ? vm.logo : "") || ""
+  ).trim();
+  const coverUrlCandidate = String(
+    vm.coverImageUrl || vm.cover_image_url || vm.coverImage || ""
+  ).trim();
   const aboutText = String(vm.about ?? vm.description ?? "").trim();
+  const logoMediaId = vm.logoMediaId !== undefined ? vm.logoMediaId : vm.logo_media_id;
+  const coverMediaId = vm.coverMediaId !== undefined ? vm.coverMediaId : vm.cover_media_id;
 
-  return {
+  const payload = {
     name: String(vm.name || "").trim(),
     short_name: String(vm.shortName || "").trim() || null,
     tax_code: String(vm.taxCode || "").trim() || null,
@@ -131,10 +250,26 @@ export function toCompanyUpdateRequest(vm) {
     phone: String(vm.phone || "").trim() || null,
     about: aboutText || null,
     description: aboutText || null,
-    logo_url: isImagePathOrUrl(rawLogo) ? rawLogo : null,
-    cover_image_url: isImagePathOrUrl(rawCover) ? rawCover : null,
     perks: Array.isArray(vm.perks)
       ? vm.perks.map((p) => String(p || "").trim()).filter(Boolean)
       : []
   };
+
+  applyCompanyMediaField(payload, {
+    mediaId: logoMediaId,
+    url: logoUrlCandidate,
+    rawUrl: vm.logoUrlRaw,
+    mediaIdKey: "logo_media_id",
+    urlKey: "logo_url"
+  });
+
+  applyCompanyMediaField(payload, {
+    mediaId: coverMediaId,
+    url: coverUrlCandidate,
+    rawUrl: vm.coverImageUrlRaw,
+    mediaIdKey: "cover_media_id",
+    urlKey: "cover_image_url"
+  });
+
+  return payload;
 }

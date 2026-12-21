@@ -8,12 +8,26 @@ import Badge from "react-bootstrap/Badge";
 import Alert from "react-bootstrap/Alert";
 import Spinner from "react-bootstrap/Spinner";
 import ChangePasswordModal from "../../../components/common/ChangePasswordModal";
+import AvatarPickerButton from "../../../components/common/AvatarPickerButton";
 import { useAuth } from "../../../context/AuthContext";
 import { useToast } from "../../../context/ToastContext";
 import { mockStore } from "../../../services/mockStore";
 import { IS_API } from "../../../services/dataMode";
 import { httpClient } from "../../../services/httpClient";
 import { AUTH_EVENTS, formatAuthHttpError } from "../../../services/authPolicy";
+import {
+  candidateAvatarApi,
+  resolveBackendAvatarUrl
+} from "../../../services/candidateAvatarApi";
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Không thể đọc tệp ảnh trên trình duyệt."));
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function ProfileView({ company = null }) {
   const { user, logout } = useAuth() || {};
@@ -37,7 +51,9 @@ export default function ProfileView({ company = null }) {
     IS_API ? "" : (initialProfile?.phone || "090 123 4567")
   );
   const [avatarUrl, setAvatarUrl] = useState(
-    IS_API ? (user?.avatarUrl || "") : ""
+    IS_API
+      ? resolveBackendAvatarUrl(user?.avatarUrl || "")
+      : (initialProfile?.avatarUrl || "")
   );
   const [workingHours, setWorkingHours] = useState(
     initialProfile?.workingHours || "Thứ Hai – Thứ Sáu (08:30 – 17:30)"
@@ -74,7 +90,7 @@ export default function ProfileView({ company = null }) {
         setName(me.full_name || me.fullName || user?.name || "");
         setEmail(me.email || user?.email || "");
         setPhone(me.phone || "");
-        setAvatarUrl(me.avatar_url || me.avatarUrl || "");
+        setAvatarUrl(resolveBackendAvatarUrl(me.avatar_url || me.avatarUrl || ""));
       })
       .catch((err) => {
         if (!active) return;
@@ -101,6 +117,32 @@ export default function ProfileView({ company = null }) {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   };
 
+  const resolvedAvatarUrl = resolveBackendAvatarUrl(avatarUrl);
+
+  const handleUploadAvatar = async (file) => {
+    if (!IS_API) {
+      const dataUrl = await readFileAsDataUrl(file);
+      setAvatarUrl(dataUrl);
+      mockStore.saveEmployerProfile({
+        ...mockStore.getEmployerProfile(),
+        avatarUrl: dataUrl
+      });
+      showToast("Đã cập nhật ảnh đại diện thành công!");
+      return dataUrl;
+    }
+
+    const uploaded = await candidateAvatarApi.uploadAvatar(file);
+    await candidateAvatarApi.bindAvatar(uploaded?.id);
+    const me = await httpClient.get("/v1/users/me");
+    const nextUrl = resolveBackendAvatarUrl(
+      me?.avatar_url || me?.avatarUrl || uploaded?.public_url || ""
+    );
+    setAvatarUrl(nextUrl);
+    window.dispatchEvent(new Event(AUTH_EVENTS.AUTH_CHANGED));
+    showToast("Đã cập nhật ảnh đại diện thành công!");
+    return nextUrl;
+  };
+
   const handleSaveProfile = async (e) => {
     if (e) e.preventDefault();
     if (saving) return;
@@ -121,6 +163,7 @@ export default function ProfileView({ company = null }) {
         phone,
         workingHours,
         workLocation,
+        avatarUrl,
         avatar: getInitials(name)
       });
       showToast("Đã lưu thông tin hồ sơ HR & thông tin liên hệ tuyển dụng thành công!");
@@ -130,22 +173,16 @@ export default function ProfileView({ company = null }) {
     setSaving(true);
     setError("");
     try {
-      const cleanAvatar = avatarUrl.trim();
-      if (cleanAvatar && !/^https?:\/\/.+/i.test(cleanAvatar)) {
-        setError("Đường dẫn ảnh đại diện phải bắt đầu bằng http:// hoặc https://.");
-        showToast("Đường dẫn ảnh đại diện phải bắt đầu bằng http:// hoặc https://.", "danger");
-        setSaving(false);
-        return;
-      }
       const payload = {
         fullName: name.trim(),
-        phone: phone.trim(),
-        ...(cleanAvatar ? { avatarUrl: cleanAvatar } : {})
+        phone: phone.trim()
       };
       const updated = await httpClient.patch("/v1/users/me", payload);
       setName(updated?.full_name || updated?.fullName || name.trim());
       setPhone(updated?.phone ?? phone.trim());
-      setAvatarUrl(updated?.avatar_url ?? updated?.avatarUrl ?? cleanAvatar);
+      if (updated && (updated.avatar_url !== undefined || updated.avatarUrl !== undefined)) {
+        setAvatarUrl(resolveBackendAvatarUrl(updated.avatar_url || updated.avatarUrl || ""));
+      }
       window.dispatchEvent(new Event(AUTH_EVENTS.AUTH_CHANGED));
       showToast("Đã lưu thông tin tài khoản HR thành công vào CSDL!");
     } catch (err) {
@@ -192,24 +229,20 @@ export default function ProfileView({ company = null }) {
         </Alert>
       )}
 
-      <Row className="g-4">
+      <Row className="g-4 align-items-start">
         <Col lg={7}>
           <Card className="matcha-card p-4 border-0 shadow-sm mb-4">
             <div className="d-flex align-items-center gap-3 pb-3 border-bottom mb-3">
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center fw-bold text-white shadow-sm flex-shrink-0 overflow-hidden"
-                style={{ width: "60px", height: "60px", backgroundColor: "var(--primary)", fontSize: "22px" }}
-              >
-                {/^https?:\/\/.+/i.test(avatarUrl.trim()) ? (
-                  <img
-                    src={avatarUrl.trim()}
-                    alt={name || "Avatar"}
-                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                  />
-                ) : (
-                  getInitials(name)
-                )}
-              </div>
+              <AvatarPickerButton
+                id="employer-avatar-upload"
+                imageUrl={resolvedAvatarUrl}
+                fallbackText={getInitials(name)}
+                alt={name || "Ảnh đại diện"}
+                size={64}
+                disabled={saving || loading}
+                onUpload={handleUploadAvatar}
+                onError={setError}
+              />
               <div className="hr-profile-identity-text">
                 <h5 className="fw-bold mb-0">{name || "Chuyên viên tuyển dụng"}</h5>
                 <div className="text-muted small">
@@ -274,21 +307,6 @@ export default function ProfileView({ company = null }) {
                       onChange={(e) => setRoleTitle(e.target.value)}
                     />
                   </Col>
-                  {IS_API && (
-                    <Col md={12}>
-                      <Form.Label className="small fw-semibold">Ảnh đại diện (URL hình ảnh)</Form.Label>
-                      <Form.Control
-                        type="url"
-                        value={avatarUrl}
-                        disabled={saving}
-                        placeholder="https://example.com/avatar.jpg"
-                        onChange={(e) => setAvatarUrl(e.target.value)}
-                      />
-                      <Form.Text className="text-muted">
-                        Nhập đường dẫn ảnh công khai (http/https) để cập nhật ảnh đại diện tài khoản trên Header và hồ sơ.
-                      </Form.Text>
-                    </Col>
-                  )}
                   {!IS_API && (
                     <>
                       <Col md={12}>
@@ -324,10 +342,10 @@ export default function ProfileView({ company = null }) {
         </Col>
 
         <Col lg={5}>
-          <Card className="matcha-card p-4 border-0 shadow-sm h-100 d-flex flex-column">
-            <h5 className="fw-bold mb-1">Bảo mật & Quyền truy cập</h5>
+          <Card className="matcha-card p-4 border-0 shadow-sm d-flex flex-column justify-content-start">
+            <h5 className="fw-bold mb-1">Bảo mật tài khoản</h5>
             <p className="text-muted small mb-3">
-              Xác thực JWT Bearer & kiểm tra quyền trên từng yêu cầu API
+              Đổi mật khẩu đăng nhập hoặc đăng xuất khỏi tài khoản.
             </p>
 
             {!IS_API && (
@@ -370,7 +388,7 @@ export default function ProfileView({ company = null }) {
               </div>
             )}
 
-            <div className="d-flex flex-column gap-2 mt-auto">
+            <div className="d-flex flex-column gap-2">
               <button
                 type="button"
                 className="mj-sec-btn mj-sec-btn--secondary w-100"

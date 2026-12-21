@@ -43,6 +43,35 @@ export const apiCompanyService = {
     return toCompanyViewModel(response);
   },
 
+  async uploadCompanyMedia(companyId, file, mediaType, options = {}) {
+    if (!(file instanceof File)) {
+      throw new Error("Tệp hình ảnh không hợp lệ.");
+    }
+    if (!["company_logo", "company_cover"].includes(mediaType)) {
+      throw new Error("Loại ảnh doanh nghiệp không hợp lệ.");
+    }
+
+    let targetId = String(companyId || "").trim();
+    if (!isUUID(targetId)) {
+      const me = await httpClient.get("/v1/companies/me", options);
+      if (!me?.id || !isUUID(me.id)) {
+        throw new Error("Không xác định được mã doanh nghiệp để tải ảnh.");
+      }
+      targetId = me.id;
+    }
+
+    const form = new FormData();
+    form.append("file", file);
+    form.append("media_type", mediaType);
+    form.append("company_id", targetId);
+
+    const uploaded = await httpClient.post("/v1/media/upload", form, options);
+    if (!uploaded?.id || !isUUID(uploaded.id)) {
+      throw new Error("Máy chủ trả về mã tệp ảnh không hợp lệ.");
+    }
+    return uploaded;
+  },
+
   async createCompany(companyData) {
     const payload = toCompanyUpdateRequest(companyData);
     const response = await httpClient.post("/v1/companies", payload);

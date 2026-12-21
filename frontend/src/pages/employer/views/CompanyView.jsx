@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
 import Card from "react-bootstrap/Card";
@@ -7,31 +7,28 @@ import Form from "react-bootstrap/Form";
 import Badge from "react-bootstrap/Badge";
 import InputGroup from "react-bootstrap/InputGroup";
 import Spinner from "react-bootstrap/Spinner";
-import Modal from "react-bootstrap/Modal";
 import Alert from "react-bootstrap/Alert";
 import { useToast } from "../../../context/ToastContext";
 import { companyService } from "../../../services";
+import { apiCompanyService } from "../../../services/api/apiCompanyService";
+import { IS_API } from "../../../services/dataMode";
 import { formatAuthHttpError } from "../../../services/authPolicy";
 import {
   COMPANY_SIZE_API_OPTIONS,
-  normalizeCompanySizeForApi
+  normalizeCompanySizeForApi,
+  resolveCompanyMediaUrl
 } from "../../../mappers/companyMapper";
 import MatchaSelect from "../../../components/common/MatchaSelect";
+import AvatarPickerButton from "../../../components/common/AvatarPickerButton";
 
-const BANNER_PRESETS = [
-  {
-    name: "Tòa nhà Công nghệ Hiện đại",
-    url: "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80"
-  },
-  {
-    name: "Không gian Sáng tạo & Co-working",
-    url: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80"
-  },
-  {
-    name: "Campus Văn phòng Xanh",
-    url: "https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=1200&q=80"
-  }
-];
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Không thể đọc tệp ảnh trên trình duyệt."));
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function CompanyView({ companyData, onCompanyUpdated }) {
   const { showToast } = useToast();
@@ -47,10 +44,14 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
   const [taxCode, setTaxCode] = useState(companyData?.taxCode || "");
   const [about, setAbout] = useState(companyData?.about || "");
 
-  const [logoUrl, setLogoUrl] = useState(companyData?.logoUrl || "");
+  const [logoUrl, setLogoUrl] = useState(resolveCompanyMediaUrl(companyData?.logoUrl || ""));
   const [coverImageUrl, setCoverImageUrl] = useState(
-    companyData?.coverImageUrl || companyData?.coverImage || ""
+    resolveCompanyMediaUrl(companyData?.coverImageUrl || companyData?.coverImage || "")
   );
+  const [logoMediaId, setLogoMediaId] = useState(companyData?.logoMediaId);
+  const [coverMediaId, setCoverMediaId] = useState(companyData?.coverMediaId);
+  const [logoUrlRaw, setLogoUrlRaw] = useState(companyData?.logoUrlRaw || "");
+  const [coverImageUrlRaw, setCoverImageUrlRaw] = useState(companyData?.coverImageUrlRaw || "");
 
   const [perks, setPerks] = useState(Array.isArray(companyData?.perks) ? companyData.perks : []);
 
@@ -58,39 +59,139 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
   const [saveError, setSaveError] = useState("");
-  const [showMediaModal, setShowMediaModal] = useState(false);
-  const [tempLogo, setTempLogo] = useState("");
-  const [tempCover, setTempCover] = useState("");
+  const prevCompanyRef = useRef(null);
 
   useEffect(() => {
     if (!companyData) return;
-    setName(companyData.name ?? "");
-    setIndustry(companyData.industry ?? "");
-    setSize(companyData.size || "50-150");
-    setLocation(companyData.location ?? "");
-    setAddress(companyData.address ?? "");
-    setWebsite(companyData.website ?? "");
-    setEmail(companyData.email ?? "");
-    setPhone(companyData.phone ?? "");
-    setTaxCode(companyData.taxCode ?? "");
-    setAbout(companyData.about ?? "");
-    setPerks(Array.isArray(companyData.perks) ? companyData.perks : []);
-    setLogoUrl(companyData.logoUrl ?? "");
-    setCoverImageUrl(companyData.coverImageUrl ?? companyData.coverImage ?? "");
+    // Khi dữ liệu công ty được làm mới (vd. sau khi đổi logo/ảnh bìa), chỉ cập nhật
+    // những trường người dùng chưa sửa — giữ nguyên các chỉnh sửa chưa bấm "Lưu thay đổi".
+    const prev = prevCompanyRef.current;
+    prevCompanyRef.current = companyData;
+    const sameCompany = prev && prev.id === companyData.id;
+    const sync = (setter, prevValue, nextValue) =>
+      setter((current) => (sameCompany && current !== prevValue ? current : nextValue));
+    sync(setName, prev?.name ?? "", companyData.name ?? "");
+    sync(setIndustry, prev?.industry ?? "", companyData.industry ?? "");
+    sync(setSize, prev?.size || "50-150", companyData.size || "50-150");
+    sync(setLocation, prev?.location ?? "", companyData.location ?? "");
+    sync(setAddress, prev?.address ?? "", companyData.address ?? "");
+    sync(setWebsite, prev?.website ?? "", companyData.website ?? "");
+    sync(setEmail, prev?.email ?? "", companyData.email ?? "");
+    sync(setPhone, prev?.phone ?? "", companyData.phone ?? "");
+    sync(setTaxCode, prev?.taxCode ?? "", companyData.taxCode ?? "");
+    sync(setAbout, prev?.about ?? "", companyData.about ?? "");
+    const nextPerks = Array.isArray(companyData.perks) ? companyData.perks : [];
+    const prevPerksKey = JSON.stringify(Array.isArray(prev?.perks) ? prev.perks : []);
+    setPerks((current) =>
+      sameCompany && JSON.stringify(current) !== prevPerksKey ? current : nextPerks
+    );
+    setLogoUrl(resolveCompanyMediaUrl(companyData.logoUrl ?? ""));
+    setCoverImageUrl(
+      resolveCompanyMediaUrl(companyData.coverImageUrl ?? companyData.coverImage ?? "")
+    );
+    setLogoMediaId(companyData.logoMediaId);
+    setCoverMediaId(companyData.coverMediaId);
+    setLogoUrlRaw(companyData.logoUrlRaw ?? "");
+    setCoverImageUrlRaw(companyData.coverImageUrlRaw ?? "");
     setSaveError("");
   }, [companyData]);
 
-  const handleOpenMediaModal = () => {
-    setTempLogo(logoUrl);
-    setTempCover(coverImageUrl);
-    setShowMediaModal(true);
+  const buildMediaUpdateBase = () => ({
+    id: companyData?.id || "",
+    name: (companyData?.name || name || "").trim(),
+    shortName:
+      companyData?.shortName ||
+      (name || "").trim().split(/\s+/)[0] ||
+      (name || "").trim().slice(0, 10),
+    industry: (companyData?.industry ?? industry ?? "").trim(),
+    size: companyData?.size || size || "50-150",
+    location: (companyData?.location ?? location ?? "").trim(),
+    address: (companyData?.address ?? address ?? "").trim(),
+    website: (companyData?.website ?? website ?? "").trim(),
+    email: (companyData?.email ?? email ?? "").trim().toLowerCase(),
+    phone: (companyData?.phone ?? phone ?? "").trim(),
+    taxCode: (companyData?.taxCode ?? taxCode ?? "").trim(),
+    about: (companyData?.about ?? about ?? "").trim(),
+    logoUrl,
+    logoUrlRaw,
+    ...(logoMediaId ? { logoMediaId } : {}),
+    coverImageUrl,
+    coverImageUrlRaw,
+    ...(coverMediaId ? { coverMediaId } : {}),
+    perks: Array.isArray(companyData?.perks) ? companyData.perks : perks,
+    verified: Boolean(companyData?.verified)
+  });
+
+  const handleUploadLogo = async (file) => {
+    if (!IS_API) {
+      const dataUrl = await readFileAsDataUrl(file);
+      setLogoUrl(dataUrl);
+      setLogoMediaId(undefined);
+      setLogoUrlRaw("");
+      showToast("Đã chọn logo mới. Nhấn 'Lưu thay đổi' để lưu (chế độ demo).");
+      return dataUrl;
+    }
+
+    const companyId = companyData?.id || "";
+    const uploaded = await apiCompanyService.uploadCompanyMedia(
+      companyId,
+      file,
+      "company_logo"
+    );
+    await companyService.updateCompany(companyId, {
+      ...buildMediaUpdateBase(),
+      logoMediaId: uploaded.id
+    });
+    const fresh = await companyService.getCompany(companyId);
+    const nextLogo = resolveCompanyMediaUrl(fresh?.logoUrl || "");
+    setLogoUrl(nextLogo);
+    setLogoMediaId(fresh?.logoMediaId ?? uploaded.id);
+    setLogoUrlRaw(fresh?.logoUrlRaw ?? "");
+    if (fresh?.coverImageUrl !== undefined || fresh?.coverImage !== undefined) {
+      const nextCover = resolveCompanyMediaUrl(fresh.coverImageUrl || fresh.coverImage || "");
+      setCoverImageUrl(nextCover);
+      setCoverMediaId(fresh.coverMediaId ?? (nextCover ? coverMediaId : undefined));
+      setCoverImageUrlRaw(fresh.coverImageUrlRaw ?? "");
+    }
+    if (onCompanyUpdated && fresh) onCompanyUpdated(fresh);
+    showToast("Đã lưu logo doanh nghiệp thành công!");
+    return nextLogo;
   };
 
-  const handleSaveMedia = () => {
-    setLogoUrl(tempLogo.trim());
-    setCoverImageUrl(tempCover.trim());
-    setShowMediaModal(false);
-    showToast("Đã cập nhật ảnh thương hiệu. Vui lòng nhấn 'Lưu thay đổi' để hoàn tất lưu trữ!");
+  const handleUploadCover = async (file) => {
+    if (!IS_API) {
+      const dataUrl = await readFileAsDataUrl(file);
+      setCoverImageUrl(dataUrl);
+      setCoverMediaId(undefined);
+      setCoverImageUrlRaw("");
+      showToast("Đã chọn ảnh bìa mới. Nhấn 'Lưu thay đổi' để lưu (chế độ demo).");
+      return dataUrl;
+    }
+
+    const companyId = companyData?.id || "";
+    const uploaded = await apiCompanyService.uploadCompanyMedia(
+      companyId,
+      file,
+      "company_cover"
+    );
+    await companyService.updateCompany(companyId, {
+      ...buildMediaUpdateBase(),
+      coverMediaId: uploaded.id
+    });
+    const fresh = await companyService.getCompany(companyId);
+    const nextCover = resolveCompanyMediaUrl(fresh?.coverImageUrl || fresh?.coverImage || "");
+    setCoverImageUrl(nextCover);
+    setCoverMediaId(fresh?.coverMediaId ?? uploaded.id);
+    setCoverImageUrlRaw(fresh?.coverImageUrlRaw ?? "");
+    if (fresh?.logoUrl !== undefined) {
+      const nextLogo = resolveCompanyMediaUrl(fresh.logoUrl || "");
+      setLogoUrl(nextLogo);
+      setLogoMediaId(fresh.logoMediaId ?? (nextLogo ? logoMediaId : undefined));
+      setLogoUrlRaw(fresh.logoUrlRaw ?? "");
+    }
+    if (onCompanyUpdated && fresh) onCompanyUpdated(fresh);
+    showToast("Đã lưu ảnh bìa doanh nghiệp thành công!");
+    return nextCover;
   };
 
   const handleAddPerk = (e) => {
@@ -171,8 +272,12 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
       about: about.trim(),
       logoUrl: logoUrl.trim(),
       logo: logoUrl.trim(),
+      logoUrlRaw,
+      ...(logoMediaId ? { logoMediaId } : {}),
       coverImageUrl: coverImageUrl.trim(),
       coverImage: coverImageUrl.trim(),
+      coverImageUrlRaw,
+      ...(coverMediaId ? { coverMediaId } : {}),
       perks,
       verified: Boolean(companyData?.verified)
     };
@@ -190,7 +295,9 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
     }
   };
 
-  const hasCustomLogo = logoUrl && (logoUrl.startsWith("http") || logoUrl.startsWith("/") || logoUrl.startsWith("data:"));
+  const resolvedLogoUrl = resolveCompanyMediaUrl(logoUrl);
+  const resolvedCoverUrl = resolveCompanyMediaUrl(coverImageUrl);
+  const hasCustomLogo = Boolean(resolvedLogoUrl);
 
   return (
     <div data-aos="fade-up">
@@ -235,7 +342,7 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
               className="company-banner d-flex align-items-end justify-content-end p-3 position-relative"
               style={{
                 minHeight: "150px",
-                backgroundImage: coverImageUrl ? `url(${coverImageUrl})` : "linear-gradient(135deg, #10b981 0%, #047857 100%)",
+                backgroundImage: resolvedCoverUrl ? `url(${resolvedCoverUrl})` : "linear-gradient(135deg, #10b981 0%, #047857 100%)",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
                 borderTopLeftRadius: "inherit",
@@ -243,32 +350,34 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
                 borderBottom: "1px solid var(--border)"
               }}
             >
-              <Button
-                variant="light"
-                size="sm"
-                className="shadow-sm bg-white text-dark fw-semibold"
-                onClick={handleOpenMediaModal}
+              <AvatarPickerButton
+                id="company-cover-upload"
+                className="mj-cover-picker"
+                ariaLabel="Đổi ảnh bìa doanh nghiệp"
+                inputLabel="Ảnh bìa doanh nghiệp"
+                title="Nhấn để đổi ảnh bìa (khuyến nghị 1200×350 px; JPG, PNG hoặc WebP, tối đa 5 MB)"
+                overlayText="Đổi ảnh bìa"
+                disabled={isSaving}
+                onUpload={handleUploadCover}
+                onError={setSaveError}
               >
-                <i className="bi bi-camera me-1"></i>Đổi ảnh<span className="d-none d-sm-inline"> bìa & Logo</span>
-              </Button>
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow position-absolute start-0 bottom-0 ms-4 translate-middle-y overflow-hidden"
-                style={{
-                  width: "72px",
-                  height: "72px",
-                  backgroundColor: "#0f172a",
-                  fontSize: "1.5rem",
-                  border: "3px solid #fff",
-                  cursor: "pointer"
-                }}
-                onClick={handleOpenMediaModal}
-                title="Nhấn để đổi Logo"
-              >
-                {hasCustomLogo ? (
-                  <img src={logoUrl} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                ) : (
-                  (name || "CP").slice(0, 2).toUpperCase()
-                )}
+                <span className="visually-hidden">Ảnh bìa hiện tại</span>
+              </AvatarPickerButton>
+              <div className="position-absolute start-0 bottom-0 ms-4 translate-middle-y mj-logo-picker-wrap">
+                <AvatarPickerButton
+                  id="company-logo-upload"
+                  imageUrl={hasCustomLogo ? resolvedLogoUrl : ""}
+                  fallbackText={(name || "CP").slice(0, 2).toUpperCase()}
+                  alt={name || "Logo doanh nghiệp"}
+                  size={72}
+                  className="mj-logo-picker shadow"
+                  ariaLabel="Đổi logo doanh nghiệp"
+                  inputLabel="Logo doanh nghiệp"
+                  title="Nhấn để đổi logo (ảnh vuông, tối thiểu 200×200 px; JPG, PNG hoặc WebP, tối đa 5 MB)"
+                  disabled={isSaving}
+                  onUpload={handleUploadLogo}
+                  onError={setSaveError}
+                />
               </div>
             </div>
 
@@ -480,7 +589,7 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
                 style={{ width: "48px", height: "48px", backgroundColor: "var(--primary)", color: "var(--on-primary)" }}
               >
                 {hasCustomLogo ? (
-                  <img src={logoUrl} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  <img src={resolvedLogoUrl} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                 ) : (
                   (name || "CP").slice(0, 2).toUpperCase()
                 )}
@@ -505,67 +614,6 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
         </Col>
       </Row>
 
-      {/* Modal chỉnh sửa Ảnh bìa & Logo */}
-      <Modal show={showMediaModal} onHide={() => setShowMediaModal(false)} centered size="lg" contentClassName="emp-modal-scope">
-        <Modal.Header closeButton>
-          <Modal.Title as="h3" className="h6 fw-bold mb-0">
-            <i className="bi bi-palette me-2 text-success"></i>Tùy chỉnh Ảnh bìa & Logo Doanh nghiệp
-          </Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <div className="mb-4">
-            <Form.Label className="fw-semibold small">Logo Công ty (URL hình ảnh)</Form.Label>
-            <Form.Control
-              type="text"
-              placeholder="https://example.com/logo.png"
-              value={tempLogo}
-              onChange={(e) => setTempLogo(e.target.value)}
-            />
-            <small className="text-muted">Nhập đường dẫn trực tiếp tới file ảnh logo (PNG, JPG, SVG, WebP).</small>
-          </div>
-
-          <div className="mb-4">
-            <Form.Label className="fw-semibold small">Ảnh bìa Banner (URL hình ảnh)</Form.Label>
-            <Form.Control
-              type="text"
-              placeholder="https://example.com/cover.jpg"
-              value={tempCover}
-              onChange={(e) => setTempCover(e.target.value)}
-            />
-          </div>
-
-          <div className="mb-3">
-            <label className="fw-semibold small text-muted text-uppercase mb-2">Hoặc chọn nhanh ảnh mẫu chất lượng cao</label>
-            <Row className="g-2">
-              {BANNER_PRESETS.map((preset, idx) => (
-                <Col md={4} key={idx}>
-                  <div
-                    className={`border rounded p-2 text-center cursor-pointer ${tempCover === preset.url ? "border-success bg-success bg-opacity-10" : ""}`}
-                    style={{ cursor: "pointer" }}
-                    onClick={() => setTempCover(preset.url)}
-                  >
-                    <img
-                      src={preset.url}
-                      alt={preset.name}
-                      className="rounded mb-2 w-100"
-                      style={{ height: "70px", objectFit: "cover" }}
-                    />
-                    <div className="small fw-semibold text-truncate">{preset.name}</div>
-                  </div>
-                </Col>
-              ))}
-            </Row>
-          </div>
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="outline-secondary" size="sm" onClick={() => setShowMediaModal(false)}>
-            Hủy bỏ
-          </Button>
-          <Button variant="success" size="sm" onClick={handleSaveMedia}>
-            Áp dụng hình ảnh
-          </Button>
-        </Modal.Footer>
-      </Modal>
     </div>
   );
 }

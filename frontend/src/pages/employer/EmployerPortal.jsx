@@ -16,7 +16,8 @@ import {
   COMPANY_SIZE_API_OPTIONS,
   getCompanyInitials,
   getCompanySizeLabel,
-  normalizeCompanySizeForApi
+  normalizeCompanySizeForApi,
+  resolveCompanyMediaUrl
 } from "../../mappers/companyMapper";
 import MatchaSelect from "../../components/common/MatchaSelect";
 import {
@@ -787,24 +788,46 @@ function EmployerWorkspace({ companyId }) {
     <Container fluid className="employer-portal py-4 px-lg-5">
       {loadError && <div className="alert alert-warning" role="alert">{loadError} <Button size="sm" variant="outline-dark" onClick={refreshStoreData}>Thử lại</Button></div>}
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-3 border-bottom gap-3">
-        <div>
-          <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
-            <h2 className="fw-bold mb-0 fs-3">{company.name}</h2>
-
-            {company.verified && (
-              <Badge
-                bg="success"
-                className="bg-opacity-10 text-success border"
-              >
-                <i className="bi bi-patch-check-fill me-1" />
-                Doanh nghiệp đã xác minh
-              </Badge>
+        <div className="d-flex align-items-center gap-3">
+          <div
+            className="rounded-3 d-flex align-items-center justify-content-center fw-bold shadow-sm overflow-hidden flex-shrink-0 border"
+            style={{
+              width: "48px",
+              height: "48px",
+              backgroundColor: "var(--primary)",
+              color: "var(--on-primary)",
+              fontSize: "15px"
+            }}
+          >
+            {resolveCompanyMediaUrl(company.logoUrl || company.logo) ? (
+              <img
+                src={resolveCompanyMediaUrl(company.logoUrl || company.logo)}
+                alt={company.name || "Logo doanh nghiệp"}
+                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              />
+            ) : (
+              getCompanyInitials(company.shortName || company.name)
             )}
           </div>
+          <div>
+            <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
+              <h2 className="fw-bold mb-0 fs-3">{company.name}</h2>
 
-          <p className="text-muted small mb-0">
-            Trung tâm quản lý tuyển dụng & nhân tài thông minh
-          </p>
+              {company.verified && (
+                <Badge
+                  bg="success"
+                  className="bg-opacity-10 text-success border"
+                >
+                  <i className="bi bi-patch-check-fill me-1" />
+                  Doanh nghiệp đã xác minh
+                </Badge>
+              )}
+            </div>
+
+            <p className="text-muted small mb-0">
+              Trung tâm quản lý tuyển dụng & nhân tài thông minh
+            </p>
+          </div>
         </div>
 
         <div className="d-flex gap-2 flex-wrap">
