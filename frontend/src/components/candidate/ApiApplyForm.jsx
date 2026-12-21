@@ -22,11 +22,18 @@ export default function ApiApplyForm({ job, onSuccess, onBusy }) {
     event.preventDefault();
     if (lock.current || uploading || !cvId || !consent || sent) return;
     lock.current = true; setBusy(true); onBusy?.(true); setError("");
-    let result;
-    try { result = await candidateApi.apply(job.id, cvId, letter); setSent(true); }
+    let result, sentSuccessfully = false;
+    try {
+      result = await candidateApi.apply(job.id, cvId, letter);
+      if (!result?.applicationId || typeof result.applicationId !== "string" || !result.applicationId.trim()) {
+        throw new Error("Máy chủ chưa xác nhận mã đơn ứng tuyển. Hãy kiểm tra lịch sử trước khi gửi lại.");
+      }
+      sentSuccessfully = true;
+      setSent(true);
+    }
     catch (err) { setError(err.status === 409 ? "Bạn đã ứng tuyển vị trí này. Xem đơn trong lịch sử ứng tuyển." : err.message); }
     finally { lock.current = false; setBusy(false); onBusy?.(false); }
-    if (result) onSuccess?.(result);
+    if (sentSuccessfully) onSuccess?.(result);
   }
   return <Form onSubmit={submit}>
     <p className="text-muted">{job.company} · {job.title}</p>

@@ -85,16 +85,80 @@ it("upload và bind thành công thì báo AuthContext đồng bộ Header", asy
   }
 });
 
-it("bind lỗi: giữ preview và không báo đồng bộ avatar thành công", async () => {
-  state.bind.mockRejectedValue(new Error("Không có quyền gắn ảnh"));
-  render(<ApiAvatarUploader user={user} />);
-  choose();
-  fireEvent.click(screen.getByRole("button", { name: "Lưu ảnh" }));
-  expect((await screen.findByRole("alert")).textContent)
-    .toContain("Không có quyền gắn ảnh");
-  expect(screen.getByAltText("Xem trước ảnh đại diện")).toBeTruthy();
+it("P8-08: bind lỗi giữ avatar cũ, không để preview giả", async () => {
+  const observer = vi.fn();
+  window.addEventListener(AUTH_EVENTS.AUTH_CHANGED, observer);
+  try {
+    state.bind.mockRejectedValue(new Error("Không có quyền gắn ảnh"));
+    const previous = `/api/v1/media/${ID}`;
+
+    render(<ApiAvatarUploader user={{ ...user, avatarUrl: previous }} />);
+    choose();
+
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ảnh" }));
+
+    expect((await screen.findByRole("alert")).textContent)
+      .toContain("Không có quyền gắn ảnh");
+
+    await waitFor(() => {
+      expect(screen.getByAltText("Ảnh đại diện hiện tại").getAttribute("src"))
+        .toBe(`http://localhost:8081${previous}`);
+    });
+
+    expect(screen.queryByAltText("Xem trước ảnh đại diện")).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-avatar");
+    expect(observer).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener(AUTH_EVENTS.AUTH_CHANGED, observer);
+  }
 });
 
+it("P8-08: upload lỗi không làm mất avatar đã lưu", async () => {
+  state.upload.mockRejectedValue(new Error("Upload failed"));
+  const previous = `/api/v1/media/${ID}`;
+
+  render(<ApiAvatarUploader user={{ ...user, avatarUrl: previous }} />);
+  choose();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu ảnh" }));
+
+  expect((await screen.findByRole("alert")).textContent)
+    .toContain("Upload failed");
+
+  expect(screen.getByAltText("Ảnh đại diện hiện tại").getAttribute("src"))
+    .toBe(`http://localhost:8081${previous}`);
+
+  expect(state.bind).not.toHaveBeenCalled();
+});
+
+it("P8-08: bind 200 nhung thieu avatar URL khong bao thanh cong gia", async () => {
+  const previous = `/api/v1/media/${ID}`;
+  const observer = vi.fn();
+  window.addEventListener(AUTH_EVENTS.AUTH_CHANGED, observer);
+
+  try {
+    state.bind.mockResolvedValueOnce({});
+
+    render(
+      <ApiAvatarUploader
+        user={{ ...user, avatarUrl: previous }}
+      />
+    );
+
+    choose();
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ảnh" }));
+
+    expect((await screen.findByRole("alert")).textContent)
+      .toContain("chưa xác nhận");
+
+    expect(screen.getByAltText("Ảnh đại diện hiện tại")
+      .getAttribute("src"))
+      .toBe(`http://localhost:8081${previous}`);
+
+    expect(observer).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener(AUTH_EVENTS.AUTH_CHANGED, observer);
+  }
+});
 it("xóa ảnh đã lưu và gọi đồng bộ Auth", async () => {
   const observer = vi.fn();
   window.addEventListener(AUTH_EVENTS.AUTH_CHANGED, observer);
