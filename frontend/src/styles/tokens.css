@@ -2045,3 +2045,16 @@ main {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
+
+.matchajob-brand {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: left center;
+}
+
+/* Keep the previous brand slot so navigation stays aligned. */
+.navbar-brand .matchajob-brand {
+  max-width: 146.21px;
+}

@@ -127,32 +127,6 @@ body.dark .auth-shell,
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.36);
 }
 
-.auth-brand-logo-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background-color: rgba(255, 255, 255, 0.96);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
-}
-
-.auth-brand-logo-mark img {
-  width: 24px;
-  height: 24px;
-  display: block;
-}
-
-.auth-brand-wordmark {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  color: #ffffff;
-}
-
 .auth-brand-panel::before,
 .auth-brand-panel::after {
   content: "";
@@ -314,13 +288,6 @@ body.dark .auth-shell,
 .auth-mobile-brand-link:focus-visible {
   outline: 2px solid var(--auth-primary);
   outline-offset: 2px;
-}
-
-.auth-mobile-brand-link img {
-  width: 28px;
-  height: 28px;
-  display: block;
-  border-radius: 8px;
 }
 
 .auth-form-back-row {

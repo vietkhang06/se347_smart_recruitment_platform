@@ -698,6 +698,8 @@
     text-align: center;
   }
   .story .brand {
+    display: flex;
+    justify-content: center;
     margin-bottom: 14px;
   }
   .story .tag,
