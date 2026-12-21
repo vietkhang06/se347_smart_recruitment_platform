@@ -6,6 +6,8 @@ import com.matchajob.api.recruitment.model.JobSkill;
 import com.matchajob.common.time.VietnamDatePolicy;
 import com.matchajob.user.model.Company;
 import jakarta.persistence.criteria.*;
+import org.hibernate.query.NullPrecedence;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDate;
@@ -48,6 +50,7 @@ public class JobSpecification {
                 Root<Company> company = companyMatch.from(Company.class);
                 companyMatch.select(cb.literal(1))
                         .where(cb.equal(company.get("id"), root.get("companyId")),
+                                cb.isNull(company.get("deletedAt")),
                                 cb.like(cb.lower(company.get("name")), pattern));
                 predicates.add(cb.or(titleMatch, locMatch, cb.exists(companyMatch)));
             }
@@ -93,6 +96,25 @@ public class JobSpecification {
                                 jobSkillRoot.get("skill").get("id").in(criteria.getSkillIds())
                         );
                 predicates.add(cb.exists(skillExists));
+            }
+
+            // 10. Explicit NULLS LAST ordering for salary_desc (Spring Data JPA QueryUtils drops Sort.Order.nullsLast())
+            String normalizedSort = criteria.getSortBy() == null ? "" : criteria.getSortBy().trim().toLowerCase();
+            if ("salary_desc".equals(normalizedSort)
+                    && query.getResultType() != Long.class
+                    && query.getResultType() != long.class) {
+                if (cb instanceof HibernateCriteriaBuilder hcb) {
+                    query.orderBy(
+                            hcb.desc(root.get("salaryMax")).nullPrecedence(NullPrecedence.LAST),
+                            hcb.desc(root.get("id"))
+                    );
+                } else {
+                    query.orderBy(
+                            cb.asc(cb.selectCase().when(cb.isNull(root.get("salaryMax")), 1).otherwise(0)),
+                            cb.desc(root.get("salaryMax")),
+                            cb.desc(root.get("id"))
+                    );
+                }
             }
 
             return cb.and(predicates.toArray(Predicate[]::new));

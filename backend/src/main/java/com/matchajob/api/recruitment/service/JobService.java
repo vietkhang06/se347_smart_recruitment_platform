@@ -80,7 +80,10 @@ public class JobService {
             criteria.setStatus(JobStatus.ACTIVE.getValue());
         }
 
-        Sort sort = resolveSort(criteria.getSortBy());
+        // salary_desc applies explicit NULLS LAST + id DESC inside JobSpecification
+        // because Spring Data JPA 3.3.x QueryUtils.toJpaOrder ignores Sort.Order.nullsLast().
+        String normalizedSort = criteria.getSortBy() == null ? "" : criteria.getSortBy().trim().toLowerCase();
+        Sort sort = "salary_desc".equals(normalizedSort) ? Sort.unsorted() : resolveSort(normalizedSort);
         Pageable pageable = safePageable(criteria.getPage(), criteria.getSize(), sort);
 
         Specification<Job> spec = JobSpecification.build(criteria);

@@ -199,7 +199,9 @@ class JobSearchExplainBenchmarkIT {
                       OR LOWER(j.location) LIKE '%bench-%java%'
                       OR EXISTS (
                           SELECT 1 FROM companies c
-                          WHERE c.id = j.company_id AND LOWER(c.name) LIKE '%bench-%java%'
+                          WHERE c.id = j.company_id
+                            AND c.deleted_at IS NULL
+                            AND LOWER(c.name) LIKE '%bench-%java%'
                       )
                   )
                 ORDER BY j.title ASC, j.id ASC

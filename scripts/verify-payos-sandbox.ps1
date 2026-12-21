@@ -29,7 +29,8 @@ function Mask-Secret([string]$val) {
 if (Test-Path $EnvFile) {
     Get-Content $EnvFile | Where-Object { $_ -match '^[A-Za-z_][A-Za-z0-9_]*=' } | ForEach-Object {
         $parts = $_ -split '=', 2
-        [Environment]::SetEnvironmentVariable($parts[0].Trim(), $parts[1].Trim(), "Process")
+        $val = $parts[1].Trim().Trim('"', "'")
+        [Environment]::SetEnvironmentVariable($parts[0].Trim(), $val, "Process")
     }
     Write-Host "[P8-16] Loaded env from $EnvFile"
 } else {
@@ -45,14 +46,17 @@ Write-Host ("  PAYOS_CHECKSUM_KEY = {0}" -f (Mask-Secret $env:PAYOS_CHECKSUM_KEY
 Write-Host ("  PAYOS_RETURN_URL   = {0}" -f $env:PAYOS_RETURN_URL)
 Write-Host ("  PAYOS_CANCEL_URL   = {0}" -f $env:PAYOS_CANCEL_URL)
 
-if ([string]::IsNullOrWhiteSpace($EmployerEmail) -or [string]::IsNullOrWhiteSpace($EmployerPassword)) {
+if ([string]::IsNullOrWhiteSpace($EmployerEmail) -or [string]::IsNullOrWhiteSpace($EmployerPassword) -or [string]::IsNullOrWhiteSpace($CompanyId)) {
     Write-Host "[P8-16] Provide -EmployerEmail, -EmployerPassword, and -CompanyId to run live checkout/reconcile calls."
     exit 0
 }
 
 $loginBody = @{ email = $EmployerEmail; password = $EmployerPassword } | ConvertTo-Json
 $loginResp = Invoke-RestMethod -Method Post -Uri "$ApiBaseUrl/v1/auth/login" -ContentType "application/json" -Body $loginBody
-$token = $loginResp.accessToken
+$token = $loginResp.access_token
+if ([string]::IsNullOrWhiteSpace($token)) {
+    throw "Login response did not contain access_token."
+}
 $headers = @{ Authorization = "Bearer $token" }
 
 if ($ReconcileOrderCode -gt 0) {

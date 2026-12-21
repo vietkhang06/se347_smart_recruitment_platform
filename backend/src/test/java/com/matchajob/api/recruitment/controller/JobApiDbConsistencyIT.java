@@ -15,6 +15,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -164,6 +167,148 @@ class JobApiDbConsistencyIT {
             returnedIds.add(item.path("id").asText());
         }
         assertThat(returnedIds).contains(expectedId.toString());
+
+        long expectedCount = jdbcClient.sql("""
+                SELECT COUNT(*)::BIGINT
+                FROM jobs j
+                WHERE j.deleted_at IS NULL
+                  AND LOWER(j.status) = 'active'
+                  AND (j.deadline IS NULL OR j.deadline >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
+                  AND (
+                      LOWER(j.title) LIKE :kw
+                      OR LOWER(j.location) LIKE :kw
+                      OR EXISTS (
+                          SELECT 1 FROM companies c
+                          WHERE c.id = j.company_id AND c.deleted_at IS NULL AND LOWER(c.name) LIKE :kw
+                      )
+                  )
+                  AND j.category_id = :categoryId
+                  AND LOWER(j.level) = LOWER(:level)
+                  AND LOWER(j.work_type) = LOWER(:workType)
+                  AND LOWER(j.location) LIKE :loc
+                  AND (j.salary_max >= :salaryMin OR j.salary_min >= :salaryMin)
+                  AND j.salary_min <= :salaryMax
+                  AND EXISTS (
+                      SELECT 1 FROM job_skills js
+                      WHERE js.job_id = j.id AND js.skill_id = :skillId
+                  )
+                """)
+                .param("kw", "%" + keyword.toLowerCase() + "%")
+                .param("categoryId", sample.get("category_id"))
+                .param("level", sample.get("level").toString())
+                .param("workType", sample.get("work_type").toString())
+                .param("loc", "%" + sample.get("location").toString().toLowerCase() + "%")
+                .param("salaryMin", sample.get("salary_min"))
+                .param("salaryMax", sample.get("salary_max"))
+                .param("skillId", sample.get("skill_id"))
+                .query(Long.class)
+                .single();
+        assertThat(root.path("totalElements").asLong()).isEqualTo(expectedCount);
+    }
+
+    @Test
+    void salaryDescSort_placesNullSalaryLastAcrossPagesWithIdTieBreak() throws Exception {
+        UUID companyId = jdbcClient.sql("SELECT id FROM companies WHERE deleted_at IS NULL LIMIT 1")
+                .query(UUID.class).single();
+        UUID ownerId = jdbcClient.sql("SELECT owner_id FROM companies WHERE id = ?")
+                .param(companyId).query(UUID.class).single();
+        String marker = "saldesc-" + UUID.randomUUID().toString().substring(0, 8);
+        LocalDate futureDeadline = LocalDate.now().plusDays(30);
+
+        UUID highA = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID highB = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        UUID lowId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        UUID nullId = UUID.fromString("44444444-4444-4444-4444-444444444444");
+
+        // Ensure deterministic order even if fixed UUIDs somehow existed (transaction rolls back after test)
+        List<UUID> highSortedDesc = List.of(highA, highB).stream()
+                .sorted(Comparator.reverseOrder())
+                .toList();
+
+        insertActiveJob(highA, companyId, ownerId, marker + " High A", marker + "-high-a", "range", 60_000_000L, 90_000_000L, futureDeadline);
+        insertActiveJob(highB, companyId, ownerId, marker + " High B", marker + "-high-b", "range", 50_000_000L, 90_000_000L, futureDeadline);
+        insertActiveJob(lowId, companyId, ownerId, marker + " Low", marker + "-low", "range", 15_000_000L, 30_000_000L, futureDeadline);
+        insertActiveJob(nullId, companyId, ownerId, marker + " Negotiable", marker + "-null", "negotiable", null, null, futureDeadline);
+
+        MvcResult page0Res = mockMvc.perform(get("/v1/jobs")
+                        .param("keyword", marker)
+                        .param("sortBy", "salary_desc")
+                        .param("page", "0")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode page0 = objectMapper.readTree(page0Res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(page0.path("totalElements").asLong()).isEqualTo(4);
+        assertThat(page0.path("last").asBoolean()).isFalse();
+        List<String> page0Ids = new ArrayList<>();
+        page0.path("content").forEach(n -> page0Ids.add(n.path("id").asText()));
+        assertThat(page0Ids).containsExactly(
+                highSortedDesc.get(0).toString(),
+                highSortedDesc.get(1).toString()
+        );
+
+        MvcResult page1Res = mockMvc.perform(get("/v1/jobs")
+                        .param("keyword", marker)
+                        .param("sortBy", "salary_desc")
+                        .param("page", "1")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode page1 = objectMapper.readTree(page1Res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(page1.path("totalElements").asLong()).isEqualTo(4);
+        assertThat(page1.path("last").asBoolean()).isTrue();
+        List<String> page1Ids = new ArrayList<>();
+        page1.path("content").forEach(n -> page1Ids.add(n.path("id").asText()));
+        assertThat(page1Ids).containsExactly(
+                lowId.toString(),
+                nullId.toString()
+        );
+    }
+
+    @Test
+    void keywordSearchByCompanyName_excludesSoftDeletedCompany() throws Exception {
+        UUID ownerId = jdbcClient.sql("SELECT id FROM users LIMIT 1").query(UUID.class).single();
+        UUID deletedCompanyId = UUID.randomUUID();
+        UUID activeCompanyId = UUID.randomUUID();
+        String marker = "cmpsoftdel-" + UUID.randomUUID().toString().substring(0, 8);
+        LocalDate futureDeadline = LocalDate.now().plusDays(30);
+
+        jdbcClient.sql("INSERT INTO companies (id, owner_id, name, deleted_at) VALUES (?, ?, ?, now())")
+                .params(deletedCompanyId, ownerId, "Deleted " + marker)
+                .update();
+        jdbcClient.sql("INSERT INTO companies (id, owner_id, name) VALUES (?, ?, ?)")
+                .params(activeCompanyId, ownerId, "Active " + marker)
+                .update();
+
+        UUID deletedCoJobId = UUID.randomUUID();
+        UUID activeCoJobId = UUID.randomUUID();
+        insertActiveJob(deletedCoJobId, deletedCompanyId, ownerId, "Backend Engineer", marker + "-del-job", "negotiable", null, null, futureDeadline);
+        insertActiveJob(activeCoJobId, activeCompanyId, ownerId, "Backend Engineer", marker + "-act-job", "negotiable", null, null, futureDeadline);
+
+        MvcResult res = mockMvc.perform(get("/v1/jobs")
+                        .param("keyword", marker)
+                        .param("page", "0")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode root = objectMapper.readTree(res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        List<String> ids = new ArrayList<>();
+        root.path("content").forEach(n -> ids.add(n.path("id").asText()));
+        assertThat(ids).containsExactly(activeCoJobId.toString());
+    }
+
+    private void insertActiveJob(UUID id, UUID companyId, UUID ownerId, String title, String slug,
+                                 String salaryMode, Long salaryMin, Long salaryMax, LocalDate deadline) {
+        jdbcClient.sql("""
+                INSERT INTO jobs (
+                    id, company_id, created_by, title, slug, work_type,
+                    salary_mode, salary_min, salary_max, salary_currency,
+                    status, applicant_count, view_count, created_at, updated_at, posted_at, deadline
+                )
+                VALUES (?, ?, ?, ?, ?, 'full_time', ?, ?, ?, 'VND', 'active', 0, 0, now(), now(), now(), ?)
+                """)
+                .params(id, companyId, ownerId, title, slug, salaryMode, salaryMin, salaryMax, deadline)
+                .update();
     }
 
     @Test

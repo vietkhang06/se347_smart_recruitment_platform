@@ -23,7 +23,14 @@ class ExperienceLabelNormalizerTest {
             "'5+ years', 'Trên 5 năm'",
             "'over 5 years', 'Trên 5 năm'",
             "'3 years', '3 năm'",
-            "'1-3 năm', '1-3 năm'"
+            "'1-3 năm', '1-3 năm'",
+            "'Dưới 1 năm kinh nghiệm', 'Dưới 1 năm'",
+            "'1 năm kinh nghiệm', '1 năm'",
+            "'2 năm kinh nghiệm', '2 năm'",
+            "'5 năm kinh nghiệm', '5 năm'",
+            "'Trên 5 năm kinh nghiệm', 'Trên 5 năm'",
+            "'3-5 years of experience', '3-5 năm'",
+            "'2+ years experience', 'Trên 2 năm'"
     })
     void normalizesEnglishAndVietnameseVariantsToCanonicalVietnamese(String input, String expected) {
         assertThat(ExperienceLabelNormalizer.normalize(input)).isEqualTo(expected);

@@ -10,16 +10,18 @@ import java.util.regex.Pattern;
  */
 public final class ExperienceLabelNormalizer {
 
+    private static final String OPTIONAL_SUFFIX = "(?:\\s+(?:kinh\\s+nghiệm|of\\s+experience|experience))?";
+
     private static final Pattern RANGE_YEARS_PATTERN =
-            Pattern.compile("^(\\d+)\\s*[-–—]\\s*(\\d+)\\s*(?:years?|yrs?|năm)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Pattern.compile("^(\\d+)\\s*[-–—]\\s*(\\d+)\\s*(?:years?|yrs?|năm)" + OPTIONAL_SUFFIX + "$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern PLUS_YEARS_PATTERN =
-            Pattern.compile("^(\\d+)\\s*\\+\\s*(?:years?|yrs?|năm)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Pattern.compile("^(\\d+)\\s*\\+\\s*(?:years?|yrs?|năm)" + OPTIONAL_SUFFIX + "$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern OVER_YEARS_PATTERN =
-            Pattern.compile("^(?:over|>|trên)\\s*(\\d+)\\s*(?:years?|yrs?|năm)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Pattern.compile("^(?:over|>|trên)\\s*(\\d+)\\s*(?:years?|yrs?|năm)" + OPTIONAL_SUFFIX + "$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern UNDER_ONE_PATTERN =
-            Pattern.compile("^(?:under|<|dưới)\\s*1\\s*(?:year|yr|năm)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Pattern.compile("^(?:under|<|dưới)\\s*1\\s*(?:year|yr|năm)" + OPTIONAL_SUFFIX + "$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern SINGLE_YEAR_PATTERN =
-            Pattern.compile("^(\\d+)\\s*(?:years?|yrs?|năm)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Pattern.compile("^(\\d+)\\s*(?:years?|yrs?|năm)" + OPTIONAL_SUFFIX + "$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private ExperienceLabelNormalizer() {
     }
