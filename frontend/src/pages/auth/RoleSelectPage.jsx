@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { AuthLayout, AuthButton, FormNavigation } from "../../components/auth";
+import AccountScene from "./AccountScene";
+import { AuthButton, FormNavigation } from "../../components/auth";
 import PlanDetailsModal from "../../components/common/PlanDetailsModal";
 import PolicyModal from "../../components/common/PolicyModal";
 import "../../styles/billing.css";
@@ -63,9 +64,9 @@ export default function RoleSelectPage() {
   };
 
   return (
-    <AuthLayout
+    <AccountScene
       role={selectedRole || "default"}
-      eyebrow="MatchaJob"
+      eyebrow="Chọn vai trò"
       title="Bạn tham gia MatchaJob với vai trò nào?"
       subtitle="Chọn loại tài khoản phù hợp với nhu cầu của bạn."
       transitionMode={fromRegister ? "form" : "screen"}
@@ -77,7 +78,7 @@ export default function RoleSelectPage() {
         role="radiogroup"
         aria-label="Chọn vai trò tài khoản"
       >
-        {ROLE_OPTIONS.map((option) => {
+        {ROLE_OPTIONS.map((option, index) => {
           const isSelected = selectedRole === option.key;
           return (
             <button
@@ -86,6 +87,15 @@ export default function RoleSelectPage() {
               role="radio"
               aria-label={option.title}
               aria-checked={isSelected}
+              tabIndex={isSelected || (!selectedRole && index === 0) ? 0 : -1}
+              onKeyDown={(event) => {
+                const offset = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+                if (!offset) return;
+                event.preventDefault();
+                const next = (index + offset + ROLE_OPTIONS.length) % ROLE_OPTIONS.length;
+                setSelectedRole(ROLE_OPTIONS[next].key);
+                event.currentTarget.parentElement.children[next].focus();
+              }}
               className={`auth-role-card ${isSelected ? "is-selected" : ""}`}
               data-role-option={option.key}
               onClick={() => setSelectedRole(option.key)}
@@ -163,6 +173,6 @@ export default function RoleSelectPage() {
         initialTab={policyTab}
         onOpenPlans={() => setShowPlansModal(true)}
       />
-    </AuthLayout>
+    </AccountScene>
   );
 }

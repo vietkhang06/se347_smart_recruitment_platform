@@ -1,5 +1,5 @@
 {
-  "last_version": 15,
+  "last_version": 16,
   "migrations": [
     {
       "version": 1,
@@ -103,7 +103,13 @@
       "file": "V15__billing_checkout_invoices.sql",
       "owner": "Billing/PayOS PR #71",
       "sha256": "bebcd084817028d746f378a1e4fc1493e30119c6aa879219bba47ee2892f7771"
+    },
+    {
+      "version": 16,
+      "file": "V16__job_search_performance_indexes.sql",
+      "owner": "Huỳnh Gia Khang (P8-17)",
+      "sha256": "2f7dd3ddca3217b569e8bd8b96c4f87a69a199424bbdd46071759e5341c97c5c"
     }
   ],
-  "next_versions": "Unallocated. Other owners must register their migrations before merge; do not edit V1–V15 after application."
+  "next_versions": "Unallocated. Other owners must register their migrations before merge; do not edit V1–V16 after application."
 }

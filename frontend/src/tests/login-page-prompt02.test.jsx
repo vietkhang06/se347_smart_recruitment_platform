@@ -39,23 +39,23 @@ describe("LoginPage — Prompt 02", () => {
   it("hiển thị đúng cấu trúc tiêu đề, panel trái, thứ tự thành phần và không có tài khoản demo hay header thừa", () => {
     const { container } = renderLogin();
 
-    expect(screen.getByRole("heading", { name: "Chào mừng trở lại!" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Đăng nhập", level: 2 })).toBeTruthy();
     expect(
-      screen.getByText("Đăng nhập để tiếp tục hành trình cùng MatchaJob.")
+      screen.getByText("Dùng email hoặc tài khoản Google của bạn.")
     ).toBeTruthy();
     expect(
-      screen.getByRole("heading", { name: "Kết nối cơ hội, mở lối thành công." })
+      screen.getByRole("heading", { name: "Hôm nay, bạn muốn làm gì?", level: 1 })
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "Khám phá công việc phù hợp và kết nối với những doanh nghiệp đang tìm kiếm nhân tài."
+        "Xem lại công việc đã lưu, cập nhật CV hoặc kiểm tra tin mới từ nhà tuyển dụng."
       )
     ).toBeTruthy();
 
     // Không hiển thị thông tin tài khoản demo hay thanh nav header thừa; có logo MatchaJob góc trái về trang chủ
     expect(screen.queryByText(/Tài khoản demo/i)).toBeNull();
     expect(screen.queryByText(/ankhang@example\.com/i)).toBeNull();
-    const brandHomeLink = container.querySelector(".auth-brand-panel a.auth-brand-home-link");
+    const brandHomeLink = screen.getByRole("link", { name: "MatchaJob" });
     expect(brandHomeLink).toBeTruthy();
     expect(brandHomeLink.getAttribute("href")).toBe("/");
     expect(container.querySelector("nav")).toBeNull();

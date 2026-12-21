@@ -54,6 +54,19 @@ describe("Prompt 03 — Chọn vai trò, PasswordChecklist & Đăng ký Ứng vi
     sessionStorage.clear();
   });
 
+  it("phím mũi tên đổi vai trò, focus và đích đăng ký", () => {
+    renderAuthFlow(["/role"]);
+    const candidate = screen.getByRole("radio", { name: "Ứng viên" });
+    const employer = screen.getByRole("radio", { name: "Nhà tuyển dụng" });
+    candidate.focus();
+    fireEvent.keyDown(candidate, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(employer);
+    expect(employer.getAttribute("aria-checked")).toBe("true");
+    expect(candidate.tabIndex).toBe(-1);
+    fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    expect(screen.getByRole("heading", { name: "Thông tin người đăng ký" })).toBeTruthy();
+  });
+
   it("luồng hoàn chỉnh Login → Chọn vai trò (click card không chuyển ngay) → Tiếp tục → Đăng ký ứng viên", () => {
     const { container } = renderAuthFlow(["/login"]);
 
@@ -79,10 +92,10 @@ describe("Prompt 03 — Chọn vai trò, PasswordChecklist & Đăng ký Ứng vi
     fireEvent.click(continueBtn);
     expect(screen.getByRole("heading", { name: "Tạo tài khoản ứng viên" })).toBeTruthy();
     expect(
-      screen.getByText("Chỉ mất vài phút để bắt đầu tìm kiếm công việc phù hợp.")
+      screen.getByText("Một tài khoản để khám phá việc phù hợp, tạo hồ sơ của riêng bạn hoặc kết nối với ứng viên tiềm năng.")
     ).toBeTruthy();
     expect(
-      screen.getByRole("heading", { name: "Bắt đầu hành trình nghề nghiệp của bạn." })
+      screen.getByRole("heading", { name: "Hành trình mới. Rất hợp với bạn.", level: 1 })
     ).toBeTruthy();
     expect(container.querySelector(".auth-transition--form-forward")).toBeTruthy();
 
@@ -267,7 +280,7 @@ describe("Prompt 03 — Chọn vai trò, PasswordChecklist & Đăng ký Ứng vi
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "new.candidate@gmail.com" } });
     fireEvent.submit(screen.getByLabelText("Email").closest("form"));
 
-    expect(await screen.findByRole("heading", { name: "Chào mừng trở lại!" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Đăng nhập", level: 2 })).toBeTruthy();
     expect(screen.getByLabelText("Email").value).toBe("new.candidate@gmail.com");
     const successBanner = screen.getByTestId("register-success-notice");
     expect(successBanner.textContent).toContain("Đăng ký tài khoản ứng viên thành công");
