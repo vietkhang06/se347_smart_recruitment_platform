@@ -129,15 +129,14 @@ export default function InterviewModal({
           <Row className="g-3 mb-3">
             <Col sm={6}>
               <Form.Label className="small fw-semibold">Ngày phỏng vấn *</Form.Label>
-              <div>
-                <MatchaDatePicker
-                  value={form.date || ""}
-                  onChange={(d) => change("date", d)}
-                  placeholder="Chọn ngày phỏng vấn"
-                  showSelectedTag={true}
-                  outputFormat="YYYY-MM-DD"
-                />
-              </div>
+              <MatchaDatePicker
+                value={form.date || ""}
+                onChange={(d) => change("date", d)}
+                placeholder="Chọn ngày phỏng vấn"
+                showSelectedTag={false}
+                fullWidth={true}
+                outputFormat="YYYY-MM-DD"
+              />
             </Col>
             <Col sm={6}>
               <Form.Label className="small fw-semibold">Giờ (Giờ VN) *</Form.Label>
