@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const { postMock, getMock, assignMock } = vi.hoisted(() => ({
@@ -23,6 +23,9 @@ vi.mock("../services/httpClient", () => ({
   }
 }));
 
+import { AuthProvider } from "../context/AuthContext";
+import { ToastProvider } from "../context/ToastContext";
+import RequireRole from "../components/auth/RequireRole";
 import GoogleCallbackPage from "../pages/auth/GoogleCallbackPage";
 import RegisterPage, { PENDING_EMPLOYER_ONBOARDING_KEY } from "../pages/auth/RegisterPage";
 
@@ -103,6 +106,39 @@ describe("Google OAuth PKCE StrictMode & Employer Register", () => {
     expect(postMock).toHaveBeenCalledTimes(1);
     expect(getMock).not.toHaveBeenCalled();
     expect(localStorage.getItem("matchajob_access_token")).toBeNull();
+  });
+
+  it("keeps a verified Candidate on the protected profile while context refresh is pending", async () => {
+    storePendingCallback();
+    const account = { id: "qa-candidate", role: "CANDIDATE", full_name: "QA Candidate" };
+    const background = Promise.withResolvers();
+    postMock.mockResolvedValueOnce({ access_token: "qa-candidate-session" });
+    getMock.mockResolvedValueOnce(account).mockReturnValueOnce(background.promise);
+
+    render(
+      <React.StrictMode>
+        <MemoryRouter initialEntries={["/auth/google/callback?code=test-code&state=saved-state"]}>
+          <ToastProvider>
+            <AuthProvider>
+              <Routes>
+                <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
+                <Route path="/login" element={<div>Login Destination</div>} />
+                <Route element={<RequireRole role="candidate" />}>
+                  <Route path="/candidate/profile" element={<div>Candidate Profile Destination</div>} />
+                </Route>
+              </Routes>
+            </AuthProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </React.StrictMode>
+    );
+
+    try {
+      expect((await screen.findByText(/Candidate Profile Destination|Login Destination/)).textContent).toBe("Candidate Profile Destination");
+      expect(postMock).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => background.resolve(account));
+    }
   });
 
   it("deduplicates /auth/google/callback under React.StrictMode and routes EMPLOYER to /employer", async () => {

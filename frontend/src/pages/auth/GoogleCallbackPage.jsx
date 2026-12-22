@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AuthLayout from "../../components/auth/AuthLayout";
 import AuthButton from "../../components/auth/AuthButton";
+import { useAuth } from "../../context/AuthContext";
 import { authService, GOOGLE_PKCE_STORAGE_KEY } from "../../services/authService";
 import { completeCandidateGoogleOidc, PENDING_KEY as CANDIDATE_PKCE_STORAGE_KEY } from "../../services/candidateGoogleOidc";
 
@@ -18,6 +19,7 @@ function resolvePostLoginRoute(user, redirectPath) {
 export default function GoogleCallbackPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const acceptAuthenticatedUser = useAuth()?.acceptAuthenticatedUser;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -44,12 +46,14 @@ export default function GoogleCallbackPage() {
         if (!hasSharedPkce && hasLegacyCandidatePkce) {
           const legacyUser = await completeCandidateGoogleOidc(window.location.search);
           if (!cancelled) {
+            acceptAuthenticatedUser?.(legacyUser);
             navigate(resolvePostLoginRoute(legacyUser, ""), { replace: true });
           }
           return;
         }
         const result = await authService.completeGoogleOAuthCallback({ code, state });
         if (!cancelled) {
+          acceptAuthenticatedUser?.(result.user);
           navigate(resolvePostLoginRoute(result.user, result.redirect), { replace: true });
         }
       } catch (err) {
@@ -64,7 +68,7 @@ export default function GoogleCallbackPage() {
     return () => {
       cancelled = true;
     };
-  }, [navigate, searchParams]);
+  }, [acceptAuthenticatedUser, navigate, searchParams]);
 
   return (
     <AuthLayout

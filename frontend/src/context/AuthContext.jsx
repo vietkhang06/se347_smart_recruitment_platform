@@ -141,13 +141,17 @@ export function AuthProvider({ children }) {
     };
   }, [revision, handleSessionExpired]);
 
-  const login = async (email, role, password) => {
-    const next = await authService.loginWithCredentials(email, role, password);
+  const acceptAuthenticatedUser = useCallback((next) => {
     expireHandledRef.current = false;
-    clearSessionNotice();
-    setSessionNotice("");
+    dismissSessionNotice();
     setUser(next);
     setError("");
+    setLoading(false);
+  }, [dismissSessionNotice]);
+
+  const login = async (email, role, password) => {
+    const next = await authService.loginWithCredentials(email, role, password);
+    acceptAuthenticatedUser(next);
     showToast("Đăng nhập thành công.");
     return next;
   };
@@ -172,6 +176,7 @@ export function AuthProvider({ children }) {
         clearSessionNotice: dismissSessionNotice,
         retry: () => setRevision((v) => v + 1),
         login,
+        acceptAuthenticatedUser,
         logout
       }}
     >

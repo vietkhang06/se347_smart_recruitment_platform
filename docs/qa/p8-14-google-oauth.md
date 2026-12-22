@@ -22,4 +22,11 @@ docker compose --env-file .env.p8-14.local -p matchajob-p8-14-test -f compose.ya
 | Email đã tồn tại | API trả `409 GOOGLE_EMAIL_COLLISION`. Tài khoản local giữ ID, tên, vai trò, nhà cung cấp đăng nhập và `google_sub`; frontend hiển thị lỗi và không lưu JWT. | Google Test User có email trùng với tài khoản local đã xác minh trong DB QA. |
 | Hủy hoặc callback sai `state` | Frontend hiển thị lỗi và cho phép quay lại đăng nhập. Không gọi API đổi code hoặc tạo phiên mới. Callback hủy xóa dữ liệu OAuth đang chờ. | Trình duyệt QA với phiên đăng nhập mới và OAuth client đã cấu hình. |
 
-**Google thật chưa chạy** vì chưa có OAuth client và tài khoản thử nghiệm được cấu hình trên project Google QA.
+## Google thật trên QA cục bộ
+
+- Google chấp nhận OAuth client và callback localhost. QA có ba Candidate từ ba danh tính Google khác nhau. Cả ba đều hoạt động, đã xác minh và có tên, có hồ sơ Candidate. Lượt đăng nhập lại dùng cùng bản ghi. Người kiểm thử xác nhận trang hồ sơ mở được và giữ phiên khi tải lại.
+- Sửa điều hướng sau callback để đặt phiên đã xác minh vào AuthContext trước khi mở trang yêu cầu đăng nhập. Kiểm thử hồi quy đã tái hiện trang đăng nhập xuất hiện khi refresh ngữ cảnh chậm và xác nhận bản sửa giữ được trang Candidate.
+- Google thật tạo một Employer ở trạng thái hoạt động, đã xác minh, có tên và không có CandidateProfile.
+- Hai lượt dùng tài khoản Google có email trùng với Candidate đã đăng ký bằng mật khẩu nhận lỗi `409 GOOGLE_EMAIL_COLLISION` qua Google thật. PostgreSQL có đúng một Candidate local cho fixture, `google_sub` vẫn trống. Không tạo bản ghi Google cho email đó.
+- Chrome headless chạy trên frontend QA thật với hai browser context mới. Bài test mô phỏng phản hồi callback của Google sau khi người dùng bấm nút OAuth. Ca hủy dùng `error=access_denied` với đúng state. Ca sai state dùng mã giả và state không khớp. Cả hai hiển thị lỗi đúng, xóa phiên OAuth đang chờ, không gửi `POST /api/v1/auth/google`, không lưu JWT và quay lại trang đăng nhập được.
+- Bộ hồi quy cập nhật đạt 49 test frontend và build thành công. Trong ca trình duyệt hủy, phản hồi đến từ mô phỏng. Candidate, Employer và email trùng đã được kiểm tra với Google thật.
