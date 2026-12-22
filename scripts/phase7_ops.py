@@ -69,6 +69,11 @@ def verify_references(refs, objects, prefix):
         key = ref['path'].removeprefix(prefix)
         if not key or key.startswith('/') or '\\' in key or any(p in ('', '.', '..') for p in key.split('/')):
             raise ValueError('Unsafe storage key in metadata')
+        if prefix == '/data/media/' and ref.get('source') == 'media_assets' and 'sha256' not in ref:
+            # V14 only stores size. The archive inventory pins SHA-256 from backup onward.
+            if key not in objects or objects[key]['size'] != ref['size']:
+                raise ValueError('Missing/corrupt media asset or metadata size mismatch')
+            continue
         expected = {'size': ref['size'], 'sha256': ref['sha256']}
         if objects.get(key) != expected:
             raise ValueError('Missing/corrupt object or metadata size/hash mismatch')
@@ -128,6 +133,38 @@ class Ops:
     def references(self):
         cv = json.loads(self.sql("SELECT coalesce(json_agg(json_build_object('path',file_path,'size',file_size_bytes,'sha256',sha256_hash)),'[]') FROM cv_versions"))
         media = json.loads(self.sql("SELECT coalesce(json_agg(json_build_object('path',object_key,'size',size_bytes,'sha256',sha256_hash)),'[]') FROM media_objects"))
+        if self.sql("SELECT to_regclass('public.media_assets') IS NOT NULL") == 't':
+            invalid_bindings = self.sql("""SELECT count(*) FROM (
+                SELECT 1 FROM users u JOIN media_assets a ON a.id=u.avatar_media_id
+                WHERE a.owner_user_id<>u.id OR a.media_type<>'user_avatar' OR a.deleted_at IS NOT NULL
+                   OR u.avatar_url IS DISTINCT FROM a.public_url
+                UNION ALL
+                SELECT 1 FROM companies c JOIN media_assets a ON a.id=c.logo_media_id
+                WHERE a.company_id IS DISTINCT FROM c.id OR a.media_type<>'company_logo' OR a.deleted_at IS NOT NULL
+                   OR c.logo_url IS DISTINCT FROM a.public_url
+                UNION ALL
+                SELECT 1 FROM companies c JOIN media_assets a ON a.id=c.cover_media_id
+                WHERE a.company_id IS DISTINCT FROM c.id OR a.media_type<>'company_cover' OR a.deleted_at IS NOT NULL
+                   OR c.cover_image_url IS DISTINCT FROM a.public_url
+                UNION ALL
+                SELECT 1 FROM media_assets a LEFT JOIN companies c ON c.id=a.company_id
+                WHERE a.deleted_at IS NULL AND (
+                    a.public_url IS DISTINCT FROM '/api/v1/media/' || a.id::text
+                    OR NOT starts_with(a.storage_key, a.media_type || '/' || a.id::text || '.')
+                    OR (a.media_type='user_avatar' AND a.company_id IS NOT NULL)
+                    OR (a.media_type IN ('company_logo','company_cover')
+                        AND (c.id IS NULL OR (
+                            c.owner_id IS DISTINCT FROM a.owner_user_id
+                            AND NOT EXISTS (
+                                SELECT 1 FROM company_members cm
+                                WHERE cm.company_id=c.id AND cm.user_id=a.owner_user_id
+                            )
+                        )))
+                )
+            ) invalid""")
+            if invalid_bindings != '0':
+                raise ValueError('Invalid media asset ownership, purpose or bound URL; refusing backup')
+            media.extend(json.loads(self.sql("SELECT coalesce(json_agg(json_build_object('source','media_assets','path',storage_key,'size',file_size_bytes)),'[]') FROM media_assets WHERE deleted_at IS NULL")))
         return {'cv': cv, 'media': media}
 
     def require_format2(self):
@@ -142,6 +179,8 @@ class Ops:
             raise ValueError('Format-2 backup requires schema V13 or newer; use pinned V12 backup/restore tooling before upgrade (see deployment runbook)')
         if not tables['media']:
             raise ValueError('Schema V13+ is missing media_objects; not a valid legacy backup state')
+        if int(version.split('.')[0]) >= 14 and self.sql("SELECT to_regclass('public.media_assets') IS NOT NULL") != 't':
+            raise ValueError('Schema V14+ is missing media_assets; refusing incomplete backup')
         return {'schema_version':version,'volumes':{kind:self.volume(kind+'_storage') for kind in ('cv','media')}}
 
     def backup(self, directory):
@@ -169,14 +208,16 @@ class Ops:
                 verify_references(refs[kind], objects[kind], f'/data/{kind}/')
             if self.fingerprint() != fingerprint:
                 raise ValueError('Database changed during backup; stop all external writers')
-            manifest = {'format': 2, 'schema_version':preflight['schema_version'], 'project': self.project, 'database': fingerprint,
+            manifest = {'format': 2, 'reference_inventory_version': 2, 'schema_version':preflight['schema_version'], 'project': self.project, 'database': fingerprint,
                         'references': refs, 'objects': objects,
                         'files': {name: sha(directory/name) for name in ('postgres.dump', 'cv.tar.gz', 'media.tar.gz')}}
         finally:
             if running:
                 self.cc('start', '--wait', '--wait-timeout', '180', 'backend')
         # A completed manifest also promises that the previously running writer recovered.
-        (directory/'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+        pending_manifest = directory / 'manifest.json.tmp'
+        pending_manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+        pending_manifest.replace(directory / 'manifest.json')
         return {'status': 'PASS', 'backup': str(directory), 'tables': len(fingerprint['tables']),
                 'cv_objects': len(objects['cv']), 'media_objects': len(objects['media'])}
 
@@ -215,10 +256,18 @@ class Ops:
                              for m in archive if m.isfile()}
             if recovered != manifest['objects'][kind]:
                 raise ValueError('Restored object content mismatch')
-        if self.fingerprint() != manifest['database'] or self.references() != manifest['references']:
-            # Reference ordering is normalized below when comparing query results.
-            if self.fingerprint() != manifest['database'] or any(sorted(self.references()[k],key=lambda r:r['path']) != sorted(manifest['references'][k],key=lambda r:r['path']) for k in ('cv','media')):
-                raise ValueError('Restored whole-table/schema/reference equality failed before boot')
+        restored_refs = {kind: list(refs) for kind, refs in self.references().items()}
+        # Legacy format-2 inventories omitted media_assets, but still pin every
+        # archived byte and the whole database fingerprint.
+        has_asset_inventory = manifest.get('reference_inventory_version') == 2 or any(
+            ref.get('source') == 'media_assets' for ref in manifest['references']['media'])
+        if not has_asset_inventory:
+            verify_references(restored_refs['media'], manifest['objects']['media'], '/data/media/')
+            restored_refs['media'] = [ref for ref in restored_refs['media'] if ref.get('source') != 'media_assets']
+        if self.fingerprint() != manifest['database'] or any(
+                sorted(restored_refs[k], key=lambda r: r['path']) != sorted(manifest['references'][k], key=lambda r: r['path'])
+                for k in ('cv', 'media')):
+            raise ValueError('Restored whole-table/schema/reference equality failed before boot')
         return {'status': 'PASS', 'project': self.project, 'tables': len(manifest['database']['tables']),
                 'before_boot_equality': True, 'boot_login_download': 'NOT_RUN; start stack and verify via API'}
 

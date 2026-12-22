@@ -13,6 +13,7 @@ import { useFavorites } from "../../context/FavoritesContext";
 import { useToast } from "../../context/ToastContext";
 import { jobService } from "../../services/jobService";
 import { ownApplications } from "../../services/applicationService";
+import { candidateApi } from "../../services/candidateApi";
 import HRContactCard from "../../components/common/HRContactCard";
 import CandidateApplyForm from "../../components/candidate/CandidateApplyForm";
 
@@ -51,7 +52,14 @@ export default function JobDetailPage() {
   const [showModal, setShowModal] = useState(false);
 
   const [applyBusy, setApplyBusy] = useState(false);
-  const [submittedJobId, setSubmittedJobId] = useState(null);
+  const [confirmedApplication, setConfirmedApplication] = useState(null);
+  const [applicationCheck, setApplicationCheck] = useState(null);
+  const candidateId = user?.id;
+  const shouldCheckApplication = IS_API && user?.role === "candidate";
+  const checkMatches = applicationCheck?.jobId === id &&
+    applicationCheck?.candidateId === candidateId && applicationCheck?.retry === retry;
+  const checkingApplication = shouldCheckApplication && !checkMatches;
+  const applicationCheckFailed = shouldCheckApplication && checkMatches && applicationCheck.failed;
 
   const hrProfile = jobService.getEmployerContact();
   const fav = job ? isFavorite(job.id) : false;
@@ -61,11 +69,35 @@ export default function JobDetailPage() {
   );
 
   const alreadyApplied = Boolean(
-    submittedJobId === id || !IS_API && job &&
+    (confirmedApplication?.jobId === id && confirmedApplication?.candidateId === candidateId) ||
+    (checkMatches && applicationCheck.applied) || !IS_API && job &&
       ownApplications().some(
         (application) => String(application.jobId) === String(job.id)
       )
   );
+
+  useEffect(() => {
+    if (!shouldCheckApplication || !id) return;
+    const controller = new AbortController();
+    async function checkApplication() {
+      let page = 0;
+      let applied = false;
+      let failed = false;
+      try {
+        do {
+          const result = await candidateApi.applications({ page }, { signal: controller.signal });
+          applied = result.items.some(application => String(application.jobId) === String(id));
+          page += 1;
+          if (applied || page >= result.totalPages) break;
+        } while (!controller.signal.aborted);
+      } catch {
+        failed = true;
+      }
+      if (!controller.signal.aborted) setApplicationCheck({ jobId: id, candidateId, retry, applied, failed });
+    }
+    checkApplication();
+    return () => controller.abort();
+  }, [id, candidateId, shouldCheckApplication, retry]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -293,7 +325,7 @@ export default function JobDetailPage() {
             )}
 
             <div className="content-detail py-2">
-              <h5 className="fw-bold mb-3">Mô tả công việc</h5>
+              <h2 className="h5 fw-bold mb-3">Mô tả công việc</h2>
 
               {job.description ? (
                 <div className="text-muted leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>{readableText(job.description)}</div>
@@ -306,7 +338,7 @@ export default function JobDetailPage() {
                 </p>
               )}
 
-              <h5 className="fw-bold mt-4 mb-3">Yêu cầu ứng viên</h5>
+              <h2 className="h5 fw-bold mt-4 mb-3">Yêu cầu ứng viên</h2>
 
               {job.requirements ? (
                 <div className="text-muted leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>{readableText(job.requirements)}</div>
@@ -327,7 +359,7 @@ export default function JobDetailPage() {
                 </ul>
               )}
 
-              <h5 className="fw-bold mt-4 mb-3">Quyền lợi & Đãi ngộ</h5>
+              <h2 className="h5 fw-bold mt-4 mb-3">Quyền lợi & Đãi ngộ</h2>
 
               {job.benefits ? (
                 <div className="text-muted leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>{readableText(job.benefits)}</div>
@@ -355,9 +387,9 @@ export default function JobDetailPage() {
 
               {(job.schedule || job.address) && (
                 <div className="mt-4">
-                  <h5 className="fw-bold mb-3">
+                  <h2 className="h5 fw-bold mb-3">
                     Thời gian & Địa điểm làm việc
-                  </h5>
+                  </h2>
 
                   {job.schedule ? (
                     <div className="text-muted leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>{readableText(job.schedule)}</div>
@@ -400,7 +432,7 @@ export default function JobDetailPage() {
             style={{ top: "80px" }}
             data-aos="fade-left"
           >
-            <h5 className="fw-bold mb-3">Sẵn sàng gia nhập?</h5>
+            <h2 className="h5 fw-bold mb-3">Sẵn sàng gia nhập?</h2>
 
             <p className="text-muted small">
               Xem kỹ yêu cầu và chuẩn bị hồ sơ phù hợp trước khi ứng tuyển.
@@ -411,15 +443,15 @@ export default function JobDetailPage() {
                 variant={alreadyApplied ? "outline-success" : "success"}
                 size="lg"
                 className="fw-bold"
-                disabled={alreadyApplied}
-                onClick={() => setShowModal(true)}
+                disabled={alreadyApplied || checkingApplication}
+                onClick={() => applicationCheckFailed ? setRetry(value => value + 1) : setShowModal(true)}
               >
                 <i
                   className={`bi ${
                     alreadyApplied ? "bi-check-circle-fill" : "bi-send-fill"
                   } me-2`}
                 />
-                {alreadyApplied ? "Đã nộp hồ sơ" : "Ứng tuyển ngay"}
+                {alreadyApplied ? "Đã nộp hồ sơ" : checkingApplication ? "Đang kiểm tra hồ sơ…" : applicationCheckFailed ? "Thử kiểm tra hồ sơ lại" : "Ứng tuyển ngay"}
               </Button>
 
               {alreadyApplied && (
@@ -544,7 +576,7 @@ export default function JobDetailPage() {
             onBusy={setApplyBusy}
             onSuccess={() => {
               if (!IS_API) setApplications(ownApplications());
-              setSubmittedJobId(id);
+              setConfirmedApplication({ jobId: id, candidateId });
               setShowModal(false);
               showToast("Đã gửi hồ sơ và CV thành công!");
             }}

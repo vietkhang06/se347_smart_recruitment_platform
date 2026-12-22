@@ -1,3 +1,4 @@
+import Brand from "../../../components/common/Brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Row from "react-bootstrap/Row";
@@ -1199,7 +1200,7 @@ export default function BillingView({
           <Modal.Body className="p-4 small">
             <div className="d-flex justify-content-between align-items-center mb-3 pb-3 border-bottom">
               <div>
-                <div className="fw-bold text-success fs-5">MatchaJob</div>
+                <Brand size={30} />
                 <div className="text-muted">Biên lai điện tử dịch vụ tuyển dụng</div>
               </div>
               {(() => {

@@ -75,7 +75,11 @@ export default function ApiAvatarUploader({ user }) {
       });
       if (controller.signal.aborted) return;
 
-      const nextUrl = resolveBackendAvatarUrl(updated?.avatar_url || uploaded?.public_url);
+      // Chi xac nhan thanh cong khi Backend tra URL avatar da bind.
+      const nextUrl = resolveBackendAvatarUrl(updated?.avatar_url || updated?.avatarUrl);
+      if (!nextUrl) {
+        throw new Error("Máy chủ chưa xác nhận ảnh đại diện mới. Ảnh cũ được giữ nguyên.");
+      }
       setSavedUrl(nextUrl);
       clearSelection();
       setNotice("Đã cập nhật ảnh đại diện.");
@@ -83,6 +87,8 @@ export default function ApiAvatarUploader({ user }) {
       window.dispatchEvent(new Event(AUTH_EVENTS.AUTH_CHANGED));
     } catch (cause) {
       if (!controller.signal.aborted) {
+        // Bind/upload that fails must not leave an unsaved preview visible.
+        clearSelection();
         setError(cause?.message || "Không thể cập nhật ảnh đại diện. Hãy thử lại.");
       }
     } finally {

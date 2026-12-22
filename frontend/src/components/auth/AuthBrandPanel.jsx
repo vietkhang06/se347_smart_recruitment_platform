@@ -1,3 +1,4 @@
+import Brand from "../common/Brand";
 import { Link } from "react-router-dom";
 import StepProgress from "./StepProgress";
 
@@ -135,10 +136,7 @@ export default function AuthBrandPanel({
           aria-label="MatchaJob - Về trang chủ"
           title="Về trang chủ MatchaJob"
         >
-          <span className="auth-brand-logo-mark" aria-hidden="true">
-            <img src="/assets/logo.svg" alt="" width="24" height="24" />
-          </span>
-          <span className="auth-brand-wordmark">MatchaJob</span>
+          <Brand size={34} variant="dark" />
         </Link>
       </div>
 

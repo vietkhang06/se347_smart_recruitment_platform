@@ -80,6 +80,20 @@ Script seed SQL legacy users-rỗng không còn là đường mặc định. Kh�
 
 ## 5. Mail, media, backup và restore
 
+### Kiểm tra media khi nâng cấp đến V15
+
+V13 lưu đường dẫn, kích thước và SHA-256 trong `media_objects`. Từ V14, backup còn yêu cầu bảng `media_assets` và kiểm tra từng `storage_key` chưa xóa theo `file_size_bytes`. Bảng này không có hash gốc. Thay bytes cùng kích thước trước backup có thể không bị phát hiện. Manifest ghi SHA-256 của từng tệp khi sao lưu để đối chiếu khi phục hồi. Nếu thiếu bảng, tệp hoặc sai kích thước, dừng rollout và kiểm tra lại DB cùng volume. Không dùng thư mục backup chưa có manifest hoàn tất.
+
+Backup còn kiểm các liên kết `avatar_media_id`, `logo_media_id`, `cover_media_id` với owner/company, purpose, trạng thái xóa và URL. Nếu metadata trái quyền hoặc không đồng bộ, script dừng trước khi ghi manifest; sửa dữ liệu trên bản sao QA và chạy lại, không bỏ qua guard. Tái lập nhanh bằng `python scripts/test-phase7-ops.py`; case `test_wrong_owner_media_binding_aborts_backup_without_pass_manifest` xác nhận cả lỗi lẫn việc backend được khởi động lại.
+
+Với mọi `media_assets` chưa xóa, backup còn xác nhận URL khớp ID, storage key thuộc đúng type/ID, avatar không gắn company và ảnh công ty thuộc owner của company. Các bản ghi chưa được bind cũng được kiểm tra để metadata trái quyền không lọt vào bản backup.
+
+Trên project QA synthetic, chạy thêm `python scripts/test-p8-media-assets-live.py --project-name matchajob-gk-test-... --env-file C:/private/qa.env`. Script tạo tạm metadata sai URL và sai owner công ty, gọi backup thật, đòi không có manifest PASS và writer healthy, rồi xóa từng bản ghi trong `finally`.
+
+Trên project QA cô lập, chạy `python scripts/test-phase7-ops.py`, sau đó dùng seed hai lần và so số dòng từng bảng. Chỉ thời điểm đăng nhập có thể thay đổi khi seed lại. Dùng `test-gk-live.py` tạo state mới rồi truyền cùng state cho `test-gk-recovery.py` với thư mục mới và `--build-restored-stack`. Cả hai script có thao tác dừng dịch vụ. Không chạy đồng thời với writer khác. Đối chiếu schema, FK, nội dung bảng và hash tệp trước khi boot. Sau boot, thử đăng nhập, tải và ghi mới CV/ảnh.
+
+Nếu cần rollback, giữ nguyên nguồn, dừng ghi, khôi phục bản sao trước nâng cấp vào project trống với image và cấu hình đúng phiên bản. Chỉ chuyển lưu lượng sau khi đối chiếu dữ liệu và smoke đạt. Bản sao tạo sau nâng cấp không thay thế bản sao trước nâng cấp.
+
 ### Backup trước V13: tooling V12 riêng, không dùng format 2
 
 Format 2 chỉ dùng khi Flyway history thành công ở V13+ và có bảng media_objects, đúng một cv_storage và media_storage của project. Tool kiểm trước khi tạo output hoặc dừng writer. V12 bị từ chối rõ ràng; V13 thiếu media table/volume là lỗi, không được coi là legacy hợp lệ. Không tạo media giả hoặc manifest format 2 rỗng để vượt guard.
@@ -94,7 +108,16 @@ $legacyTools = Join-Path $env:TEMP 'matchajob-v12-tools-8d81b58'
 # Chọn tên mới nếu file/thư mục đã tồn tại, không overwrite.
 git archive --format=zip --output=$legacyArchive 8d81b582f07b99e16fa2db0a760d63dfaf96b18c
 Expand-Archive -LiteralPath $legacyArchive -DestinationPath $legacyTools
+foreach ($relative in @('compose.yaml','docker/postgres/01-init-test-db.sh','scripts/backup-demo.ps1','scripts/restore-demo.ps1','scripts/verify-cv-objects.ps1','scripts/verify-cv-objects.sh')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $legacyTools $relative) -PathType Leaf)) {
+        throw "Incomplete V12 archive. Missing regular file $relative"
+    }
+}
 ```
+
+Nếu Docker báo `01-init-test-db.sh: Is a directory`, bỏ lần dựng đó khỏi kết quả nghiệm thu. PostgreSQL có thể báo healthy sau restart dù đã bỏ qua bước init. Trích toàn bộ commit vào thư mục mới, kiểm tra các file trên và dùng tên project trống khác để restore. Không dùng lại volume đã khởi tạo dở.
+
+Với nguồn V7, giữ riêng dump và CV gốc. Chạy quy trình đối chiếu V7 trên bản sao trước khi đưa bản sao tới V12. Ghi lại hash image backend V12 và tạo snapshot V12 khi đã dừng writer. So fingerprint của snapshot với project phục hồi trước lần đăng nhập đầu tiên. Sau khi thử nâng cấp, dừng writer mới, chuyển sang project đã phục hồi với đúng image V12, kiểm tra Flyway vẫn ở V12 và tải CV theo ID cũ. Restart rồi lặp lại phép thử. Nếu nguồn không có CV, ghi rõ CV nào được thêm trên bản sao để thử tải. Quay về V12 không đồng nghĩa đã thử quay về V7.
 
 Chỉ chạy trên project synthetic hoặc copy được phép; operator xác nhận tên project/DB/volume trước ghi. Dùng env private đường dẫn tuyệt đối, COMPOSE_FILE trỏ rõ compose.yaml của bản V12 (không compose.demo.yaml mới). Chọn ports/API/CORS riêng khi restore. Không đưa env/dump/backup lên Git.
 

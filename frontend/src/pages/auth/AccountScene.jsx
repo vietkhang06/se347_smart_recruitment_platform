@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import Brand from "../../components/common/Brand";
 import AuthTransition from "../../components/auth/AuthTransition";
 import "../../styles/auth.css";
 import styles from "../MatchaPreview.module.css";
@@ -39,7 +40,7 @@ export default function AccountScene({
       <div className={styles.stage}>
         <div className={styles.story}>
           <Link className={styles.brand} to="/">
-            MatchaJob
+            <Brand size={33} />
           </Link>
           <span className={styles.tag}>
             {brandTag ??

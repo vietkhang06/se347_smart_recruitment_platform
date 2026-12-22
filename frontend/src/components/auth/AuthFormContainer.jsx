@@ -1,3 +1,4 @@
+import Brand from "../common/Brand";
 import { Link } from "react-router-dom";
 import StepProgress from "./StepProgress";
 
@@ -28,8 +29,7 @@ export default function AuthFormContainer({
           aria-label="MatchaJob - Về trang chủ"
           title="Về trang chủ MatchaJob"
         >
-          <img src="/assets/logo.svg" alt="" width="28" height="28" />
-          <span>MatchaJob</span>
+          <Brand size={28} />
         </Link>
       </div>
 

@@ -173,31 +173,9 @@ export default function SavedJobsPage() {
     setRetry((value) => value + 1);
   };
 
-  if (favoritesError) {
-    return (
-      <Container className="py-5">
-        <p role="alert">{favoritesError}</p>
-        <Button onClick={retryAll}>Thử lại</Button>
-      </Container>
-    );
-  }
+  const isLoading = loading || (IS_API && loadingFavorites);
 
-  if (loading || (IS_API && loadingFavorites)) {
-    return (
-      <Container className="py-5" role="status">
-        Đang tải việc làm đã lưu…
-      </Container>
-    );
-  }
 
-  if (error) {
-    return (
-      <Container className="py-5">
-        <p role="alert">{error}</p>
-        <Button onClick={retryAll}>Thử lại</Button>
-      </Container>
-    );
-  }
 
   return (
     <Container className="py-5">
@@ -243,7 +221,16 @@ export default function SavedJobsPage() {
         </label>
       </div>
 
-      {visibleJobs.length === 0 ? (
+      {favoritesError || error ? (
+        <div role="alert">
+          <p>{favoritesError || error}</p>
+          <Button onClick={retryAll}>Thử lại</Button>
+        </div>
+      ) : isLoading ? (
+        <p role="status" className="text-muted">
+          {"\u0110ang t\u1ea3i vi\u1ec7c l\u00e0m \u0111\u00e3 l\u01b0u\u2026"}
+        </p>
+      ) : visibleJobs.length === 0 ? (
         favorites.length > 0 || isFiltered ? (
           <p className="text-muted">
             Không có công việc khớp bộ lọc.
@@ -287,7 +274,7 @@ export default function SavedJobsPage() {
         </Row>
       )}
 
-      {IS_API && totalPages > 1 && (
+      {IS_API && !isLoading && !error && !favoritesError && totalPages > 1 && (
         <nav
           aria-label="Phân trang việc làm đã lưu"
           className="d-flex justify-content-center align-items-center gap-3 mt-4"
