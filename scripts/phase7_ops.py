@@ -283,16 +283,40 @@ class Ops:
     def gc_media(self, apply=False):
         self.require_database()
         rows=json.loads(self.sql("SELECT coalesce(json_agg(json_build_object('id',m.id,'path',m.object_key)),'[]') FROM media_objects m WHERE coalesce(m.deleted_at,m.created_at)<now()-interval '24 hours' AND NOT EXISTS(SELECT 1 FROM users u WHERE u.avatar_url LIKE '%/api/v1/media/'||m.id||'/content') AND NOT EXISTS(SELECT 1 FROM companies c WHERE c.logo_url LIKE '%/api/v1/media/'||m.id||'/content' OR c.cover_image_url LIKE '%/api/v1/media/'||m.id||'/content')"))
-        if not apply: return {'mode':'DRY_RUN','candidates':rows,'policy':'Unbound/deleted >=24h; --apply requires backend stopped and creates a consistent recovery backup first'}
+        if self.sql("SELECT to_regclass('public.media_assets') IS NOT NULL") == 't':
+            rows.extend(json.loads(self.sql("""
+                SELECT coalesce(json_agg(json_build_object('id',a.id,'path',a.storage_key,'source','media_assets')),'[]')
+                FROM media_assets a
+                WHERE a.deleted_at < now() - interval '24 hours'
+                  AND NOT EXISTS (
+                    SELECT 1 FROM users u WHERE u.avatar_media_id=a.id
+                      OR rtrim(split_part(split_part(u.avatar_url,'?',1),'#',1),'/') ILIKE '%' || a.public_url
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM companies c WHERE c.logo_media_id=a.id OR c.cover_media_id=a.id
+                      OR rtrim(split_part(split_part(c.logo_url,'?',1),'#',1),'/') ILIKE '%' || a.public_url
+                      OR rtrim(split_part(split_part(c.cover_image_url,'?',1),'#',1),'/') ILIKE '%' || a.public_url
+                  )
+                """)))
+        if not apply: return {'mode':'DRY_RUN','candidates':rows,'policy':'Unbound/deleted >=24h; media_assets must be tombstoned; --apply requires backend stopped and creates a consistent recovery backup first'}
         if self.cc('ps','-q','backend').strip(): raise ValueError('Stop all backend writers before applying media cleanup')
         if not rows: return {'status':'PASS','deleted':0}
+        key_patterns = {
+            'media_objects': r'[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)',
+            'media_assets': r'(user_avatar|company_logo|company_cover)/[0-9a-f-]{36}\.(jpg|png|webp)',
+        }
+        ids_by_table = {table: [] for table in key_patterns}
         for row in rows:
-            if not re.fullmatch(r'[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)',row['path']): raise ValueError('Unsafe GC object key')
+            source = row.get('source', 'media_objects')
+            if source not in key_patterns or not re.fullmatch(key_patterns[source], row['path']):
+                raise ValueError('Unsafe GC object key')
+            ids_by_table[source].append("'" + str(__import__('uuid').UUID(row['id'])) + "'")
         from datetime import datetime,timezone
         backup=ROOT/'backups'/('media-gc-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%f'))
         self.backup(backup)
-        ids=','.join("'"+str(__import__('uuid').UUID(row['id']))+"'" for row in rows)
-        self.sql('BEGIN; DELETE FROM media_objects WHERE id IN ('+ids+'); COMMIT;')
+        deletes = [f"DELETE FROM {table} WHERE id IN ({','.join(ids)});"
+                   for table, ids in ids_by_table.items() if ids]
+        self.sql('BEGIN; ' + ' '.join(deletes) + ' COMMIT;')
         # If deletion fails, the recovery backup retains bytes and metadata. Unbound
         # leftovers are safer than deleting bytes still referenced by a live row.
         self.run(['docker','run','--rm','-v',self.volume('media_storage')+':/source','pgvector/pgvector:pg16',

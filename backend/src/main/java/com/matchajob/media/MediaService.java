@@ -149,16 +149,27 @@ public class MediaService {
 
     public void delete(UUID id, UUID owner) {
         transactions.executeWithoutResult(status -> {
-            MediaObject object = find(id, true);
-            requireOwner(object, owner);
-            String url = object.url();
-            requireUnreferenced(jdbc, null, url);
-            // Keep bytes until offline garbage collection, so a failed bind/replace never destroys the previous image.
+            var owners = jdbc.query("SELECT owner_id, deleted_at IS NOT NULL AS deleted FROM media_objects WHERE id=? FOR UPDATE",
+                    (rs, row) -> new DeletionTarget(rs.getObject("owner_id", UUID.class), rs.getBoolean("deleted")), id);
+            if (owners.isEmpty()) throw new MediaException(HttpStatus.NOT_FOUND, "Media object was not found");
+            DeletionTarget object = owners.get(0);
+            if (!owner.equals(object.owner())) {
+                throw new MediaException(object.deleted() ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN,
+                        object.deleted() ? "Media object was not found" : "Media belongs to another account");
+            }
+            if (object.deleted()) return;
+            requireUnreferenced(jdbc, null, "/api/v1/media/" + id + "/content");
             jdbc.update("UPDATE media_objects SET deleted_at=now() WHERE id=?", id);
         });
     }
 
     public static void requireUnreferenced(JdbcTemplate jdbc, UUID assetId, String url) {
+        if (isReferenced(jdbc, assetId, url)) {
+            throw new MediaException(HttpStatus.CONFLICT, "Media is still referenced; clear the profile/company binding first");
+        }
+    }
+
+    public static boolean isReferenced(JdbcTemplate jdbc, UUID assetId, String url) {
         String path = "%" + url;
         Boolean referenced = jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM users WHERE avatar_media_id = ? OR split_part(split_part(avatar_url, '?', 1), '#', 1) ILIKE ?)
@@ -166,10 +177,10 @@ public class MediaService {
                         OR split_part(split_part(logo_url, '?', 1), '#', 1) ILIKE ?
                         OR split_part(split_part(cover_image_url, '?', 1), '#', 1) ILIKE ?)
                 """, Boolean.class, assetId, path, assetId, assetId, path, path);
-        if (Boolean.TRUE.equals(referenced)) {
-            throw new MediaException(HttpStatus.CONFLICT, "Media is still referenced; clear the profile/company binding first");
-        }
+        return Boolean.TRUE.equals(referenced);
     }
+
+    private record DeletionTarget(UUID owner, boolean deleted) {}
 
     private void requireOwner(MediaObject object, UUID owner) {
         if (!object.ownerId().equals(owner)) throw new MediaException(HttpStatus.FORBIDDEN, "Media belongs to another account");

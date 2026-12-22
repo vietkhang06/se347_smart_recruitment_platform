@@ -25,8 +25,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -146,10 +150,11 @@ public class MediaService {
     public boolean deleteIfAssetExists(UUID mediaId, UUID userId) {
         MediaAsset asset = mediaAssetRepository.findForUpdateById(mediaId).orElse(null);
         if (asset == null) return false;
-        if (asset.getDeletedAt() != null) throw new MediaException(HttpStatus.NOT_FOUND, "Media asset was not found");
         if (!userId.equals(asset.getOwnerUserId())) {
+            if (asset.getDeletedAt() != null) throw new MediaException(HttpStatus.NOT_FOUND, "Media asset was not found");
             throw new MediaException(HttpStatus.FORBIDDEN, "Media belongs to another account");
         }
+        if (asset.getDeletedAt() != null) return true;
         com.matchajob.media.MediaService.requireUnreferenced(jdbc, mediaId, asset.getPublicUrl());
         asset.setDeletedAt(Instant.now());
         return true;
@@ -157,20 +162,15 @@ public class MediaService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public ImageBinding resolveBinding(UUID userId, UUID companyId, String type, UUID assetId, String url) {
-        UUID id = assetId;
-        if (id == null && url != null) {
-            String path = URI.create(url).normalize().getPath();
-            var match = MANAGED_IMAGE_PATH.matcher(path == null ? "" : path);
-            if (!match.matches()) return new ImageBinding(null, url);
-            id = UUID.fromString(match.group(1));
-            if (match.group(2) != null) {
-                String purpose = TYPE_USER_AVATAR.equals(type) ? "avatar" : type;
-                return new ImageBinding(null, mediaObjects.resolveOwnedBinding(id, userId, purpose).url());
-            }
+        ImageBinding requested = new ImageBinding(assetId, url);
+        ManagedImage image = managedImage(requested);
+        if (image == null) return requested;
+        if (!image.asset()) {
+            String purpose = TYPE_USER_AVATAR.equals(type) ? "avatar" : type;
+            return new ImageBinding(null, mediaObjects.resolveOwnedBinding(image.id(), userId, purpose).url());
         }
-        if (id == null) return new ImageBinding(null, null);
 
-        MediaAsset asset = mediaAssetRepository.findForUpdateByIdAndDeletedAtIsNull(id)
+        MediaAsset asset = mediaAssetRepository.findForUpdateByIdAndDeletedAtIsNull(image.id())
                 .orElseThrow(() -> new NoSuchElementException("Media asset not found"));
         if (!type.equalsIgnoreCase(asset.getMediaType())) {
             throw new IllegalArgumentException("Media asset type mismatch: expected " + type);
@@ -185,6 +185,70 @@ public class MediaService {
         contentPath(asset);
         return new ImageBinding(asset.getId(), asset.getPublicUrl());
     }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockBindingChanges(ImageBinding... bindings) {
+        List<ManagedImage> images = Arrays.stream(bindings).filter(Objects::nonNull)
+                .map(MediaService::managedImage).filter(Objects::nonNull).distinct().toList();
+        // A company can reference shared URL media. Lock both old and new rows in the same order
+        // across updates so concurrent replacements cannot each wait on the other's media row.
+        lockImages("media_assets", images.stream().filter(ManagedImage::asset).map(ManagedImage::id).toList());
+        lockImages("media_objects", images.stream().filter(image -> !image.asset()).map(ManagedImage::id).toList());
+    }
+
+    private void lockImages(String table, List<UUID> ids) {
+        if (ids.isEmpty()) return;
+        String parameters = String.join(",", Collections.nCopies(ids.size(), "?"));
+        jdbc.queryForList("SELECT id FROM " + table + " WHERE id IN (" + parameters + ") ORDER BY id FOR UPDATE",
+                UUID.class, ids.toArray());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void retireReplacedImage(UUID userId, UUID companyId, ImageBinding previous, ImageBinding current) {
+        ManagedImage old = managedImage(previous);
+        if (old == null || old.equals(managedImage(current))) return;
+
+        // Only retire media within the profile/company's scope. Some older clients could save
+        // URLs directly, so a stored URL alone does not prove ownership of the uploaded image.
+        if (old.asset()) {
+            var asset = mediaAssetRepository.findForUpdateById(old.id()).orElse(null);
+            if (asset == null || asset.getDeletedAt() != null) return;
+            boolean sameScope = companyId == null
+                    ? asset.getCompanyId() == null && userId.equals(asset.getOwnerUserId())
+                    : companyId.equals(asset.getCompanyId());
+            if (sameScope && !com.matchajob.media.MediaService.isReferenced(jdbc, old.id(), asset.getPublicUrl())) {
+                asset.setDeletedAt(Instant.now());
+            }
+            return;
+        }
+
+        var owners = jdbc.queryForList("SELECT owner_id FROM media_objects WHERE id=? AND deleted_at IS NULL",
+                UUID.class, old.id());
+        if (owners.isEmpty()) return;
+        UUID owner = owners.get(0);
+        boolean sameScope = userId.equals(owner)
+                || (companyId != null && resourceOwnershipService.canEmployerManageCompany(owner, companyId));
+        String url = "/api/v1/media/" + old.id() + "/content";
+        if (sameScope && !com.matchajob.media.MediaService.isReferenced(jdbc, null, url)) {
+            jdbc.update("UPDATE media_objects SET deleted_at=now() WHERE id=? AND deleted_at IS NULL", old.id());
+        }
+    }
+
+    private static ManagedImage managedImage(ImageBinding binding) {
+        if (binding.assetId() != null) return new ManagedImage(binding.assetId(), true);
+        if (binding.url() == null) return null;
+        String path = binding.url().split("[?#]", 2)[0];
+        try {
+            String parsed = URI.create(path.replace(" ", "%20").replace("|", "%7C")).normalize().getPath();
+            if (parsed != null) path = parsed;
+        } catch (IllegalArgumentException ignored) {
+            // Retain legacy external URLs. A recognizable managed path still needs authorization.
+        }
+        var match = MANAGED_IMAGE_PATH.matcher(path);
+        return match.matches() ? new ManagedImage(UUID.fromString(match.group(1)), match.group(2) == null) : null;
+    }
+
+    private record ManagedImage(UUID id, boolean asset) {}
 
     @Transactional(readOnly = true)
     public LoadedMedia loadMediaContent(UUID mediaId) {
@@ -232,5 +296,10 @@ public class MediaService {
     }
 
     public record ImageBinding(UUID assetId, String url) {
+        public boolean keeps(ImageBinding existing) {
+            if (assetId != null) return assetId.equals(existing.assetId);
+            if (url != null) return url.equals(existing.url);
+            return existing.assetId == null && existing.url == null;
+        }
     }
 }

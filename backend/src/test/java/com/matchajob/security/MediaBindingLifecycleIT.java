@@ -133,6 +133,7 @@ class MediaBindingLifecycleIT {
         Image replacement = upload(actor, kind, false);
         bind(actor, kind, replacement).andExpect(status().isOk());
         assertBound(actor, kind, replacement);
+        mvc.perform(get(contentPath(current))).andExpect(status().isNotFound());
         deleteAs(actor, current).andExpect(status().isNoContent());
         clearAndDelete(actor, kind, replacement);
     }
@@ -164,6 +165,7 @@ class MediaBindingLifecycleIT {
                 employer.company(), member.id());
         bind(member, Kind.LOGO, newLogo).andExpect(status().isOk());
         assertBound(employer, Kind.LOGO, newLogo);
+        mvc.perform(get(contentPath(logo))).andExpect(status().isNotFound());
         deleteAs(member, newLogo).andExpect(status().isForbidden());
     }
 
@@ -184,7 +186,45 @@ class MediaBindingLifecycleIT {
         bind(actor, kind, deleted).andExpect(status().isNotFound());
         assertBound(actor, kind, current);
         deleteAs(actor, current).andExpect(status().isConflict());
-        clearAndDelete(actor, kind, current);
+        Image replacement = upload(actor, kind, true);
+        bind(actor, kind, replacement).andExpect(status().isOk());
+        mvc.perform(get(contentPath(current))).andExpect(status().isNotFound());
+        clearAndDelete(actor, kind, replacement);
+    }
+
+    @Test
+    void unchangedUrlSurvivesMemberUpdateAndSharedMediaIsRetiredOnlyAfterTheLastClear() throws Exception {
+        Actor owner = actor(true);
+        Actor colleague = actor(true);
+        jdbc.update("INSERT INTO company_members(company_id,user_id,role,joined_at) VALUES (?,?,'member',now())",
+                owner.company(), colleague.id());
+        Actor member = new Actor(colleague.id(), colleague.bearer(), owner.company());
+        Image logo = upload(owner, Kind.LOGO, true);
+        bind(owner, Kind.LOGO, logo).andExpect(status().isOk());
+
+        var created = mvc.perform(post("/v1/companies").header(HttpHeaders.AUTHORIZATION, owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("name", "Shared logo QA", "logo_url", logo.url()))))
+                .andExpect(status().isCreated());
+        UUID secondCompany = UUID.fromString(body(created).get("id").asText());
+        Actor anotherCompany = new Actor(owner.id(), owner.bearer(), secondCompany);
+
+        update(member, Kind.LOGO, Map.of("address", "Địa chỉ QA", "logo_url", logo.url()))
+                .andExpect(status().isOk());
+        assertThat(profile(owner, Kind.LOGO).path("address").asText()).isEqualTo("Địa chỉ QA");
+        bind(member, Kind.LOGO, upload(colleague, Kind.LOGO, true)).andExpect(status().isOk());
+        assertBound(anotherCompany, Kind.LOGO, logo);
+        deleteAs(owner, logo).andExpect(status().isConflict());
+        clearAndDelete(anotherCompany, Kind.LOGO, logo);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void keepsExternalUrlsWithSpacesAndPipes(Kind kind) throws Exception {
+        Actor actor = actor(kind != Kind.AVATAR);
+        String url = "https://cdn.example.test/my image.png?variant=original|large";
+        update(actor, kind, Map.of(kind.urlField, url)).andExpect(status().isOk());
+        assertThat(profile(actor, kind).path(kind.urlField).asText()).isEqualTo(url);
     }
 
     @ParameterizedTest
@@ -280,8 +320,8 @@ class MediaBindingLifecycleIT {
         update(actor, kind, Collections.singletonMap(image.purposeUpload() ? kind.urlField : kind.idField, null))
                 .andExpect(status().isOk());
         assertThat(profile(actor, kind).path(kind.urlField).isTextual()).isFalse();
-        deleteAs(actor, image).andExpect(status().isNoContent());
         mvc.perform(get(contentPath(image))).andExpect(status().isNotFound());
+        deleteAs(actor, image).andExpect(status().isNoContent());
     }
 
     private void assertBound(Actor actor, Kind kind, Image image) throws Exception {

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
@@ -63,6 +64,9 @@ class MediaAndProfileBindingTest {
     @Mock
     private ResourceOwnershipService resourceOwnershipService;
 
+    @Mock
+    private JdbcTemplate jdbc;
+
     @Mock(answer = Answers.RETURNS_DEEP_STUBS)
     private JdbcClient jdbcClient;
 
@@ -73,7 +77,7 @@ class MediaAndProfileBindingTest {
 
     @BeforeEach
     void setUp() {
-        mediaService = new MediaService(mediaAssetRepository, userRepository, resourceOwnershipService, null, null, tempDir.toString());
+        mediaService = new MediaService(mediaAssetRepository, userRepository, resourceOwnershipService, null, jdbc, tempDir.toString());
         userService = new UserService(userRepository, companyMemberRepository, mediaService, false);
         companyService = new CompanyService(companyRepository, companyMemberRepository, userRepository, resourceOwnershipService, jdbcClient, mediaService);
     }

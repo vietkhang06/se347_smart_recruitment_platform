@@ -3,6 +3,7 @@ package com.matchajob.user.service;
 import com.matchajob.auth.exception.AccountNotActivatedException;
 import com.matchajob.auth.exception.AccountSuspendedException;
 import com.matchajob.media.service.MediaService;
+import com.matchajob.media.service.MediaService.ImageBinding;
 import com.matchajob.user.dto.CompanySummaryResponse;
 import com.matchajob.user.dto.UpdateCurrentUserRequest;
 import com.matchajob.user.dto.UserProfileResponse;
@@ -93,21 +94,27 @@ public class UserService {
             }
         }
 
+        ImageBinding previousAvatar = new ImageBinding(user.getAvatarMediaId(), user.getAvatarUrl());
+        ImageBinding avatar = previousAvatar;
         if (request.hasAvatarMediaId() || request.hasAvatarUrl()) {
-            String avatarUrl = trimToNull(request.getAvatarUrl());
-            UUID assetId = request.getAvatarMediaId();
-            if (assetId != null && mediaService == null) {
-                throw new IllegalStateException("Media service is not configured");
+            ImageBinding requested = new ImageBinding(request.getAvatarMediaId(), trimToNull(request.getAvatarUrl()));
+            if (!requested.keeps(previousAvatar)) {
+                if (mediaService != null) {
+                    mediaService.lockBindingChanges(previousAvatar, requested);
+                    avatar = mediaService.resolveBinding(userId, null, MediaService.TYPE_USER_AVATAR,
+                            requested.assetId(), requested.url());
+                } else if (requested.assetId() != null) {
+                    throw new IllegalStateException("Media service is not configured");
+                } else {
+                    avatar = requested;
+                }
             }
-            MediaService.ImageBinding binding = mediaService == null
-                    ? new MediaService.ImageBinding(null, avatarUrl)
-                    : mediaService.resolveBinding(user.getId(), null, MediaService.TYPE_USER_AVATAR, assetId, avatarUrl);
-            if (!java.util.Objects.equals(binding.assetId(), user.getAvatarMediaId())
-                    || !java.util.Objects.equals(binding.url(), user.getAvatarUrl())) {
-                user.setAvatarMediaId(binding.assetId());
-                user.setAvatarUrl(binding.url());
-                changed = true;
-            }
+        }
+        boolean avatarChanged = !avatar.equals(previousAvatar);
+        if (avatarChanged) {
+            user.setAvatarMediaId(avatar.assetId());
+            user.setAvatarUrl(avatar.url());
+            changed = true;
         }
 
         if (request.hasTimezone()) {
@@ -128,6 +135,10 @@ public class UserService {
 
         if (changed) {
             user = userRepository.save(user);
+            if (avatarChanged && mediaService != null) {
+                userRepository.flush();
+                mediaService.retireReplacedImage(userId, null, previousAvatar, avatar);
+            }
             log.info("Updated base profile for user {}", user.getId());
         }
 
