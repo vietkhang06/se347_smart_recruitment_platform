@@ -1,3 +1,4 @@
+import Brand from "./Brand";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import Container from "react-bootstrap/Container";
@@ -155,16 +156,10 @@ export default function Header() {
           as={Link}
           to={getBrandDestination()}
           onClick={handleBrandClick}
-          className="d-flex align-items-center gap-2.5 me-2 me-xl-4 py-0 text-decoration-none flex-shrink-0"
+          className="d-flex align-items-center me-2 me-xl-4 py-0 text-decoration-none flex-shrink-0"
           title={isEmployer ? "Bảng điều khiển HR" : isAdmin ? "Bảng điều khiển Admin" : "Trang chủ MatchaJob"}
         >
-          <img src="/assets/logo.svg" alt="MatchaJob" width="34" height="34" />
-          <span
-            className="fw-bold fs-5 text-success mb-0"
-            style={{ letterSpacing: "-0.4px" }}
-          >
-            MatchaJob
-          </span>
+          <Brand size={34} />
         </Navbar.Brand>
 
         {/* Right Action Controls: Luôn hiển thị trên hàng đầu ở cả desktop và mobile/tablet */}

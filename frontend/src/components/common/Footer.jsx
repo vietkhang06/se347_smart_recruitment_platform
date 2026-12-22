@@ -1,3 +1,4 @@
+import Brand from "./Brand";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import Container from "react-bootstrap/Container";
@@ -22,8 +23,7 @@ export default function Footer() {
         <Row className="g-4">
           <Col lg={4} md={6}>
             <div className="d-flex align-items-center gap-2 mb-3">
-              <img src="/assets/logo.svg" alt="MatchaJob Logo" width="30" height="30" />
-              <span className="fw-bold fs-5 text-success">MatchaJob</span>
+              <Brand size={30} />
             </div>
             <p className="text-muted small">
               Nền tảng tuyển dụng thông minh hàng đầu dành cho nhân lực số tại Việt Nam. Kết nối ứng viên tài năng với các doanh nghiệp công nghệ tiêu biểu.
