@@ -181,11 +181,15 @@ class GoogleOAuthIT {
                 rsaKeyPair, sub, email, true, "Nguyen Google Candidate",
                 "https://accounts.google.com", TEST_CLIENT_ID, "nonce-123", Instant.now().plusSeconds(300)
         );
+        nextTokenEndpointIdToken = idToken;
 
         String loginJson = mockMvc.perform(post("/v1/auth/google")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "id_token", idToken,
+                                "code", "mock-candidate-code",
+                                "code_verifier", "mock-candidate-pkce-verifier",
+                                "redirect_uri", "http://localhost:5173/auth/google/callback",
+                                "state", "mock-candidate-state",
                                 "nonce", "nonce-123",
                                 "role", "CANDIDATE"
                         ))))
@@ -214,9 +218,13 @@ class GoogleOAuthIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "id_token", idToken,
-                                "nonce", "nonce-123"
+                                "nonce", "nonce-123",
+                                "role", "EMPLOYER",
+                                "full_name", "Changed Name"
                         ))))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("CANDIDATE"))
+                .andExpect(jsonPath("$.user.full_name").value("Nguyen Google Candidate"))
                 .andReturn().getResponse().getContentAsString();
         UUID secondUserId = UUID.fromString(objectMapper.readTree(secondJson).get("user").get("id").asText());
         assertThat(secondUserId).isEqualTo(userId);
@@ -246,15 +254,21 @@ class GoogleOAuthIT {
                 .andExpect(jsonPath("$.user.full_name").value("Tran Google Employer"))
                 .andReturn().getResponse().getContentAsString();
 
-        UUID userId = UUID.fromString(objectMapper.readTree(resp).get("user").get("id").asText());
+        JsonNode login = objectMapper.readTree(resp);
+        UUID userId = UUID.fromString(login.get("user").get("id").asText());
         assertThat(candidateProfileRepository.findByUserId(userId)).isEmpty();
+        mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + login.get("access_token").asText()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.full_name").value("Tran Google Employer"))
+                .andExpect(jsonPath("$.role").value("EMPLOYER"))
+                .andExpect(jsonPath("$.is_verified").value(true));
     }
 
     @Test
     @DisplayName("3. Email collision with existing local account returns 409 GOOGLE_EMAIL_COLLISION")
     void googleAuth_emailCollision_returns409() throws Exception {
         String email = emailPrefix + ".collision@gmail.com";
-        userRepository.saveAndFlush(User.builder()
+        User existing = userRepository.saveAndFlush(User.builder()
                 .email(email)
                 .passwordHash(passwordEncoder.encode("LocalPass#2026!"))
                 .fullName("Existing Local User")
@@ -266,8 +280,9 @@ class GoogleOAuthIT {
                 .updatedAt(Instant.now())
                 .build());
 
+        String sub = "google-sub-" + UUID.randomUUID();
         String idToken = signIdToken(
-                rsaKeyPair, "google-sub-" + UUID.randomUUID(), email, true, "Collision Attacker",
+                rsaKeyPair, sub, email, true, "Google QA User",
                 "https://accounts.google.com", TEST_CLIENT_ID, null, Instant.now().plusSeconds(300)
         );
 
@@ -275,7 +290,15 @@ class GoogleOAuthIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("id_token", idToken))))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("GOOGLE_EMAIL_COLLISION"));
+                .andExpect(jsonPath("$.code").value("GOOGLE_EMAIL_COLLISION"))
+                .andExpect(jsonPath("$.access_token").doesNotExist());
+        User unchanged = userRepository.findByEmail(email).orElseThrow();
+        assertThat(unchanged.getId()).isEqualTo(existing.getId());
+        assertThat(unchanged.getFullName()).isEqualTo("Existing Local User");
+        assertThat(unchanged.getRole()).isEqualTo("candidate");
+        assertThat(unchanged.getAuthProvider()).isEqualTo("local");
+        assertThat(unchanged.getGoogleSub()).isNull();
+        assertThat(userRepository.findByGoogleSub(sub)).isEmpty();
     }
 
     @Test

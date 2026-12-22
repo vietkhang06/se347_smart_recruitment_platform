@@ -15,7 +15,11 @@ import java.util.UUID;
 @RequestMapping("/v1/media")
 public class MediaController {
     private final MediaService service;
-    public MediaController(MediaService service) { this.service = service; }
+    private final com.matchajob.media.service.MediaService mediaAssets;
+    public MediaController(MediaService service, com.matchajob.media.service.MediaService mediaAssets) {
+        this.service = service;
+        this.mediaAssets = mediaAssets;
+    }
 
     @PostMapping(consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAnyRole('CANDIDATE','EMPLOYER')")
@@ -38,7 +42,8 @@ public class MediaController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('CANDIDATE','EMPLOYER')")
     public ResponseEntity<Void> delete(@PathVariable UUID id, Authentication auth) {
-        service.delete(id, SecurityUtils.extractUserId(auth));
+        UUID userId = SecurityUtils.extractUserId(auth);
+        if (!mediaAssets.deleteIfAssetExists(id, userId)) service.delete(id, userId);
         return ResponseEntity.noContent().build();
     }
     @ExceptionHandler(MediaException.class)

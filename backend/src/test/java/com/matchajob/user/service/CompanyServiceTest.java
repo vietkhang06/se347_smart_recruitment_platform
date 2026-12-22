@@ -359,7 +359,7 @@ class CompanyServiceTest {
                 .taxCode("0123456789")
                 .build();
 
-        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        when(companyRepository.findForProfileUpdateById(companyId)).thenReturn(Optional.of(company));
         when(companyRepository.saveAndFlush(any(Company.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         org.springframework.jdbc.core.simple.JdbcClient.StatementSpec mockSpec = mock(org.springframework.jdbc.core.simple.JdbcClient.StatementSpec.class);

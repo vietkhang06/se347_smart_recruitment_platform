@@ -1,0 +1,17 @@
+# Opt-in Google OAuth for QA. Use a private env file for the Google credential.
+services:
+  frontend:
+    ports: !override
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-5173}:${FRONTEND_CONTAINER_PORT:-5173}"
+    environment:
+      VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID for OAuth QA}
+      VITE_GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:?Set GOOGLE_REDIRECT_URI for OAuth QA}
+  backend:
+    ports: !override
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8081}:${BACKEND_CONTAINER_PORT:-8080}"
+    environment:
+      GOOGLE_OAUTH_ENABLED: 'true'
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID for OAuth QA}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set GOOGLE_CLIENT_SECRET for OAuth QA}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:?Set GOOGLE_REDIRECT_URI for OAuth QA}
+      GOOGLE_ALLOW_VERIFIED_EMAIL_LINK: 'false'

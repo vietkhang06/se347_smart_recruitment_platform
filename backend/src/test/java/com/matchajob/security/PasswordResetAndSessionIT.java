@@ -21,6 +21,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -36,11 +37,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -69,6 +72,9 @@ class PasswordResetAndSessionIT {
 
     @Autowired
     private AuthRateLimiter rateLimiter;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @MockBean
     private AuthMailSender authMailSender;
@@ -117,12 +123,16 @@ class PasswordResetAndSessionIT {
         return node.get("access_token").asText();
     }
 
-    private String requestResetAndExtractRawToken(String email) throws Exception {
+    private void requestReset(String email) throws Exception {
         mockMvc.perform(post("/v1/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("email", email))))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dev_reset_path").doesNotExist());
+    }
 
+    private String requestResetAndExtractRawToken(String email) throws Exception {
+        requestReset(email);
         ArgumentCaptor<String> linkCaptor = ArgumentCaptor.forClass(String.class);
         verify(authMailSender).sendPasswordReset(eq(email), anyString(), linkCaptor.capture(), anyInt());
         String link = linkCaptor.getValue();
@@ -130,6 +140,29 @@ class PasswordResetAndSessionIT {
         int endIdx = link.indexOf('&', idx);
         String encoded = endIdx > 0 ? link.substring(idx + 6, endIdx) : link.substring(idx + 6);
         return URLDecoder.decode(encoded, StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void forgotPasswordDispatchesMailOnlyAfterCommit() {
+        String email = emailPrefix + ".mail@example.com";
+        User user = createActiveUser(email, "OldPass#2026!");
+
+        transactions.executeWithoutResult(transaction -> {
+            assertDoesNotThrow(() -> requestReset(email));
+            verifyNoInteractions(authMailSender);
+            transaction.setRollbackOnly();
+        });
+        verifyNoInteractions(authMailSender);
+        assertThat(jdbcClient.sql("SELECT count(*) FROM password_reset_tokens WHERE user_id = ?")
+                .param(user.getId()).query(Long.class).single()).isZero();
+
+        transactions.executeWithoutResult(transaction -> {
+            assertDoesNotThrow(() -> requestReset(email));
+            verifyNoInteractions(authMailSender);
+        });
+        verify(authMailSender).sendPasswordReset(eq(email), anyString(), anyString(), anyInt());
+        assertThat(jdbcClient.sql("SELECT count(*) FROM password_reset_tokens WHERE user_id = ?")
+                .param(user.getId()).query(Long.class).single()).isEqualTo(1L);
     }
 
     @Test
@@ -204,11 +237,16 @@ class PasswordResetAndSessionIT {
     void resetPassword_concurrentRaceAndSessionRevocation() throws Exception {
         String email = emailPrefix + ".race@example.com";
         createActiveUser(email, "OldPass#2026!");
-        String oldAccessToken = login(email, "OldPass#2026!");
-
-        // Old token works before reset
-        mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + oldAccessToken))
-                .andExpect(status().isOk());
+        String firstSession = login(email, "OldPass#2026!");
+        // The JWT uses second-precision timestamps, so issue the second session in a different second.
+        Thread.sleep(1000);
+        String secondSession = login(email, "OldPass#2026!");
+        assertThat(firstSession.equals(secondSession)).isFalse();
+        List<String> oldSessions = List.of(firstSession, secondSession);
+        for (String session : oldSessions) {
+            mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + session))
+                    .andExpect(status().isOk());
+        }
 
         String rawToken = requestResetAndExtractRawToken(email);
         String resetPayload = objectMapper.writeValueAsString(Map.of(
@@ -240,9 +278,10 @@ class PasswordResetAndSessionIT {
             pool.shutdownNow();
         }
 
-        // Old access token MUST be revoked immediately (401)
-        mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + oldAccessToken))
-                .andExpect(status().isUnauthorized());
+        for (String session : oldSessions) {
+            mockMvc.perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + session))
+                    .andExpect(status().isUnauthorized());
+        }
 
         // New password works and issues fresh valid JWT
         String newAccessToken = login(email, "ResetStrong#2026!");

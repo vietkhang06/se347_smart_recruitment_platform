@@ -149,7 +149,7 @@ class UserServiceTest {
     @DisplayName("updateCurrentUserProfile: writes allowlisted fields")
     void updateProfile_writesAllowlistedFields() {
         User user = candidate();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findForProfileUpdateById(userId)).thenReturn(Optional.of(user));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UpdateCurrentUserRequest request = new UpdateCurrentUserRequest();
@@ -171,7 +171,7 @@ class UserServiceTest {
     @Test
     @DisplayName("updateCurrentUserProfile: blank fullName is rejected")
     void updateProfile_blankFullName_rejected() {
-        when(userRepository.findById(userId)).thenReturn(Optional.of(candidate()));
+        when(userRepository.findForProfileUpdateById(userId)).thenReturn(Optional.of(candidate()));
 
         UpdateCurrentUserRequest request = new UpdateCurrentUserRequest();
         request.setFullName("   ");
@@ -186,7 +186,7 @@ class UserServiceTest {
     @Test
     @DisplayName("updateCurrentUserProfile: unknown timezone is rejected")
     void updateProfile_invalidTimezone_rejected() {
-        when(userRepository.findById(userId)).thenReturn(Optional.of(candidate()));
+        when(userRepository.findForProfileUpdateById(userId)).thenReturn(Optional.of(candidate()));
 
         UpdateCurrentUserRequest request = new UpdateCurrentUserRequest();
         request.setTimezone("Mars/Base");
@@ -203,7 +203,7 @@ class UserServiceTest {
     void updateProfile_blankPhone_clearsValue() {
         User user = candidate();
         user.setPhone("+84901234567");
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findForProfileUpdateById(userId)).thenReturn(Optional.of(user));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UpdateCurrentUserRequest request = new UpdateCurrentUserRequest();
@@ -217,7 +217,7 @@ class UserServiceTest {
     @Test
     @DisplayName("updateCurrentUserProfile: an empty payload is a no-op")
     void updateProfile_emptyPayload_noWrite() {
-        when(userRepository.findById(userId)).thenReturn(Optional.of(candidate()));
+        when(userRepository.findForProfileUpdateById(userId)).thenReturn(Optional.of(candidate()));
 
         userService.updateCurrentUserProfile(userId, new UpdateCurrentUserRequest());
 
@@ -229,7 +229,7 @@ class UserServiceTest {
     void updateProfile_suspended_rejected() {
         User user = candidate();
         user.setStatus("suspended");
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.findForProfileUpdateById(userId)).thenReturn(Optional.of(user));
 
         UpdateCurrentUserRequest request = new UpdateCurrentUserRequest();
         request.setFullName("Hacked");

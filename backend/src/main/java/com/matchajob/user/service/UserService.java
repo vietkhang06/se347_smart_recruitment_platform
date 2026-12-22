@@ -2,7 +2,6 @@ package com.matchajob.user.service;
 
 import com.matchajob.auth.exception.AccountNotActivatedException;
 import com.matchajob.auth.exception.AccountSuspendedException;
-import com.matchajob.media.model.MediaAsset;
 import com.matchajob.media.service.MediaService;
 import com.matchajob.user.dto.CompanySummaryResponse;
 import com.matchajob.user.dto.UpdateCurrentUserRequest;
@@ -56,7 +55,7 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public UserProfileResponse getCurrentUserProfile(UUID userId) {
-        User user = loadActiveUser(userId);
+        User user = loadActiveUser(userId, false);
         return mapToResponse(user);
     }
 
@@ -67,7 +66,7 @@ public class UserService {
      */
     @Transactional
     public UserProfileResponse updateCurrentUserProfile(UUID userId, UpdateCurrentUserRequest request) {
-        User user = loadActiveUser(userId);
+        User user = loadActiveUser(userId, true);
 
         if (request == null || !request.hasAnyUpdate()) {
             return mapToResponse(user);
@@ -94,45 +93,21 @@ public class UserService {
             }
         }
 
-        UUID previousAvatarMediaId = user.getAvatarMediaId();
-        UUID replacedAvatarToDelete = null;
-        if (request.hasAvatarMediaId() && request.getAvatarMediaId() != null) {
-            if (mediaService == null) {
+        if (request.hasAvatarMediaId() || request.hasAvatarUrl()) {
+            String avatarUrl = trimToNull(request.getAvatarUrl());
+            UUID assetId = request.getAvatarMediaId();
+            if (assetId != null && mediaService == null) {
                 throw new IllegalStateException("Media service is not configured");
             }
-            MediaAsset asset = mediaService.resolveOwnedUserAvatar(user.getId(), request.getAvatarMediaId());
-            if (!java.util.Objects.equals(asset.getId(), user.getAvatarMediaId())
-                    || !java.util.Objects.equals(asset.getPublicUrl(), user.getAvatarUrl())) {
-                if (previousAvatarMediaId != null && !previousAvatarMediaId.equals(asset.getId())) {
-                    replacedAvatarToDelete = previousAvatarMediaId;
-                }
-                user.setAvatarMediaId(asset.getId());
-                user.setAvatarUrl(asset.getPublicUrl());
+            MediaService.ImageBinding binding = mediaService == null
+                    ? new MediaService.ImageBinding(null, avatarUrl)
+                    : mediaService.resolveBinding(user.getId(), null, MediaService.TYPE_USER_AVATAR, assetId, avatarUrl);
+            if (!java.util.Objects.equals(binding.assetId(), user.getAvatarMediaId())
+                    || !java.util.Objects.equals(binding.url(), user.getAvatarUrl())) {
+                user.setAvatarMediaId(binding.assetId());
+                user.setAvatarUrl(binding.url());
                 changed = true;
             }
-        } else if (request.hasAvatarUrl()) {
-            String avatarUrl = trimToNull(request.getAvatarUrl());
-            if (!java.util.Objects.equals(avatarUrl, user.getAvatarUrl()) || user.getAvatarMediaId() != null) {
-                if (previousAvatarMediaId != null) {
-                    replacedAvatarToDelete = previousAvatarMediaId;
-                }
-                user.setAvatarUrl(avatarUrl);
-                user.setAvatarMediaId(null);
-                changed = true;
-            }
-        } else if (request.hasAvatarMediaId()) {
-            if (user.getAvatarMediaId() != null || user.getAvatarUrl() != null) {
-                if (previousAvatarMediaId != null) {
-                    replacedAvatarToDelete = previousAvatarMediaId;
-                }
-                user.setAvatarMediaId(null);
-                user.setAvatarUrl(null);
-                changed = true;
-            }
-        }
-
-        if (replacedAvatarToDelete != null && mediaService != null) {
-            mediaService.softDeleteMedia(replacedAvatarToDelete);
         }
 
         if (request.hasTimezone()) {
@@ -159,12 +134,12 @@ public class UserService {
         return mapToResponse(user);
     }
 
-    private User loadActiveUser(UUID userId) {
+    private User loadActiveUser(UUID userId, boolean forUpdate) {
         if (userId == null) {
             throw new UserNotFoundException("User ID cannot be null");
         }
 
-        User user = userRepository.findById(userId)
+        User user = (forUpdate ? userRepository.findForProfileUpdateById(userId) : userRepository.findById(userId))
                 .orElseThrow(() -> new UserNotFoundException("User not found with id: " + userId));
 
         if (user.getDeletedAt() != null) {

@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AuthLayout from "../../components/auth/AuthLayout";
 import AuthButton from "../../components/auth/AuthButton";
-import { authService } from "../../services/authService";
-import { completeCandidateGoogleOidc } from "../../services/candidateGoogleOidc";
+import { authService, GOOGLE_PKCE_STORAGE_KEY } from "../../services/authService";
+import { completeCandidateGoogleOidc, PENDING_KEY as CANDIDATE_PKCE_STORAGE_KEY } from "../../services/candidateGoogleOidc";
 
 function resolvePostLoginRoute(user, redirectPath) {
   if (typeof redirectPath === "string" && redirectPath.startsWith("/") && !redirectPath.startsWith("//")) {
@@ -27,8 +27,10 @@ export default function GoogleCallbackPage() {
     async function handleCallback() {
       const oauthError = searchParams.get("error");
       if (oauthError) {
+        sessionStorage.removeItem(GOOGLE_PKCE_STORAGE_KEY);
+        sessionStorage.removeItem(CANDIDATE_PKCE_STORAGE_KEY);
         if (!cancelled) {
-          setError("Xác thực Google bị hủy hoặc thất bại (" + oauthError + ").");
+          setError("Xác thực Google bị hủy hoặc thất bại. Vui lòng thử lại.");
           setLoading(false);
         }
         return;
@@ -37,8 +39,8 @@ export default function GoogleCallbackPage() {
       const code = searchParams.get("code") || "";
       const state = searchParams.get("state") || "";
       try {
-        const hasSharedPkce = Boolean(sessionStorage.getItem("matchajob_google_pkce_state"));
-        const hasLegacyCandidatePkce = Boolean(sessionStorage.getItem("matchajob_candidate_google_pkce"));
+        const hasSharedPkce = Boolean(sessionStorage.getItem(GOOGLE_PKCE_STORAGE_KEY));
+        const hasLegacyCandidatePkce = Boolean(sessionStorage.getItem(CANDIDATE_PKCE_STORAGE_KEY));
         if (!hasSharedPkce && hasLegacyCandidatePkce) {
           const legacyUser = await completeCandidateGoogleOidc(window.location.search);
           if (!cancelled) {

@@ -73,7 +73,7 @@ class MediaAndProfileBindingTest {
 
     @BeforeEach
     void setUp() {
-        mediaService = new MediaService(mediaAssetRepository, userRepository, resourceOwnershipService, tempDir.toString());
+        mediaService = new MediaService(mediaAssetRepository, userRepository, resourceOwnershipService, null, null, tempDir.toString());
         userService = new UserService(userRepository, companyMemberRepository, mediaService, false);
         companyService = new CompanyService(companyRepository, companyMemberRepository, userRepository, resourceOwnershipService, jdbcClient, mediaService);
     }
@@ -108,9 +108,9 @@ class MediaAndProfileBindingTest {
                 .mediaType(MediaService.TYPE_USER_AVATAR)
                 .publicUrl(uploaded.getPublicUrl())
                 .build();
-        when(mediaAssetRepository.findByIdAndDeletedAtIsNull(uploaded.getId())).thenReturn(Optional.of(foreignAsset));
+        when(mediaAssetRepository.findForUpdateByIdAndDeletedAtIsNull(uploaded.getId())).thenReturn(Optional.of(foreignAsset));
 
-        assertThatThrownBy(() -> mediaService.resolveOwnedUserAvatar(otherId, uploaded.getId()))
+        assertThatThrownBy(() -> mediaService.resolveBinding(otherId, null, MediaService.TYPE_USER_AVATAR, uploaded.getId(), null))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -132,12 +132,14 @@ class MediaAndProfileBindingTest {
                 .id(mediaId)
                 .ownerUserId(userId)
                 .mediaType(MediaService.TYPE_USER_AVATAR)
+                .storageKey("avatar.png")
                 .publicUrl("/api/v1/media/" + mediaId)
                 .build();
 
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        java.nio.file.Files.write(tempDir.resolve("avatar.png"), PNG_HEADER);
+        when(userRepository.findForProfileUpdateById(userId)).thenReturn(Optional.of(user));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(mediaAssetRepository.findByIdAndDeletedAtIsNull(mediaId)).thenReturn(Optional.of(asset));
+        when(mediaAssetRepository.findForUpdateByIdAndDeletedAtIsNull(mediaId)).thenReturn(Optional.of(asset));
 
         UpdateCurrentUserRequest bindReq = objectMapper.readValue(
                 "{\"full_name\":\"New Name\",\"avatar_media_id\":\"" + mediaId + "\",\"role\":\"admin\",\"status\":\"suspended\"}",
@@ -178,6 +180,7 @@ class MediaAndProfileBindingTest {
                 .ownerUserId(employerId)
                 .companyId(companyId)
                 .mediaType(MediaService.TYPE_COMPANY_LOGO)
+                .storageKey("logo.png")
                 .publicUrl("/api/v1/media/" + logoId)
                 .build();
         MediaAsset foreignLogo = MediaAsset.builder()
@@ -188,11 +191,12 @@ class MediaAndProfileBindingTest {
                 .publicUrl("/api/v1/media/" + foreignLogoId)
                 .build();
 
-        when(companyRepository.findById(companyId)).thenReturn(Optional.of(company));
+        java.nio.file.Files.write(tempDir.resolve("logo.png"), PNG_HEADER);
+        when(companyRepository.findForProfileUpdateById(companyId)).thenReturn(Optional.of(company));
         when(companyRepository.saveAndFlush(any(Company.class))).thenAnswer(inv -> inv.getArgument(0));
         when(resourceOwnershipService.canEmployerManageCompany(employerId, companyId)).thenReturn(true);
-        when(mediaAssetRepository.findByIdAndDeletedAtIsNull(logoId)).thenReturn(Optional.of(ownLogo));
-        when(mediaAssetRepository.findByIdAndDeletedAtIsNull(foreignLogoId)).thenReturn(Optional.of(foreignLogo));
+        when(mediaAssetRepository.findForUpdateByIdAndDeletedAtIsNull(logoId)).thenReturn(Optional.of(ownLogo));
+        when(mediaAssetRepository.findForUpdateByIdAndDeletedAtIsNull(foreignLogoId)).thenReturn(Optional.of(foreignLogo));
 
         UpdateCompanyRequest bindLogo = objectMapper.readValue(
                 "{\"logo_media_id\":\"" + logoId + "\",\"is_verified\":true}",

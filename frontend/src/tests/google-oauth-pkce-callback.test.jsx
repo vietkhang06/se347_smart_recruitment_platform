@@ -28,6 +28,29 @@ import RegisterPage, { PENDING_EMPLOYER_ONBOARDING_KEY } from "../pages/auth/Reg
 
 describe("Google OAuth PKCE StrictMode & Employer Register", () => {
   const originalLocation = window.location;
+  const pkceKey = "matchajob_google_pkce_state";
+  const candidatePkceKey = "matchajob_candidate_google_pkce";
+
+  function renderCallback(query) {
+    render(
+      <MemoryRouter initialEntries={["/auth/google/callback?" + query]}>
+        <Routes>
+          <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
+          <Route path="/login" element={<div>Login Destination</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  function storePendingCallback() {
+    sessionStorage.setItem(pkceKey, JSON.stringify({
+      codeVerifier: "test-verifier",
+      state: "saved-state",
+      nonce: "test-nonce",
+      role: "CANDIDATE",
+      redirectUri: "http://localhost:5173/auth/google/callback"
+    }));
+  }
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,6 +71,38 @@ describe("Google OAuth PKCE StrictMode & Employer Register", () => {
       configurable: true,
       value: originalLocation
     });
+  });
+
+  it.each([
+    ["authorization was canceled", "error=access_denied&state=saved-state", /bị hủy hoặc thất bại/],
+    ["state is incorrect", "code=test-code&state=other-state", /state Google OAuth không khớp/]
+  ])("does not create a session when %s", async (_, query, message) => {
+    storePendingCallback();
+    if (query.startsWith("error=")) sessionStorage.setItem(candidatePkceKey, "{}");
+    renderCallback(query);
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(message);
+    expect(postMock).not.toHaveBeenCalled();
+    expect(getMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem("matchajob_access_token")).toBeNull();
+    expect(sessionStorage.getItem(pkceKey)).toBeNull();
+    expect(sessionStorage.getItem(candidatePkceKey)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Quay lại trang đăng nhập" }));
+    expect(await screen.findByText("Login Destination")).toBeTruthy();
+  });
+
+  it("shows an email conflict without persisting a session", async () => {
+    storePendingCallback();
+    postMock.mockRejectedValueOnce(Object.assign(new Error("Email đã có tài khoản"), {
+      status: 409,
+      code: "GOOGLE_EMAIL_COLLISION"
+    }));
+    renderCallback("code=test-code&state=saved-state");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Email đã có tài khoản");
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(getMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem("matchajob_access_token")).toBeNull();
   });
 
   it("deduplicates /auth/google/callback under React.StrictMode and routes EMPLOYER to /employer", async () => {

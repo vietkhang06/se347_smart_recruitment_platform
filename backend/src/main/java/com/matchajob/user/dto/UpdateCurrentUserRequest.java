@@ -46,7 +46,7 @@ public class UpdateCurrentUserRequest {
     @JsonProperty("avatar_url")
     @JsonAlias("avatarUrl")
     @Size(max = 500, message = "Avatar URL must not exceed 500 characters")
-    @Pattern(regexp = "^$|^https?://.+|^/api/v1/media/[0-9a-fA-F\\-]+$", message = "Avatar URL must be an http(s) URL or media path")
+    @Pattern(regexp = "^$|^https?://.+|^/api/v1/media/[0-9a-fA-F\\-]+(?:/content)?$", message = "Avatar URL must be an http(s) URL or media path")
     private String avatarUrl;
 
     @Schema(description = "Owned avatar media asset UUID (null to clear)", example = "550e8400-e29b-41d4-a716-446655440000")
