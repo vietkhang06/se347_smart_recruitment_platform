@@ -109,6 +109,7 @@ function AccountFavorites({ children, account, role }) {
 
     const controller = new AbortController();
 
+    setFavoritesLoaded(false);
     setLoadingFavorites(true);
     setFavoritesError("");
 
@@ -129,6 +130,8 @@ function AccountFavorites({ children, account, role }) {
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
+          updateFavorites(() => []);
+          setFavoritesLoaded(false);
           setFavoritesError(
             error?.message || "Không tải được việc làm đã lưu."
           );
@@ -225,7 +228,7 @@ function AccountFavorites({ children, account, role }) {
     }
 
     // Không cho thao tác khi chưa đồng bộ xong dữ liệu.
-    if (!favoritesLoaded || loadingFavorites) {
+    if (!favoritesLoaded || loadingFavorites || favoritesError) {
       showToast(
         "Danh sách đã lưu chưa sẵn sàng. Hãy thử lại.",
         "warning"
@@ -331,7 +334,9 @@ function AccountFavorites({ children, account, role }) {
         canSave,
         toggleFavorite,
         isFavorite: (id) =>
-          canSave && favorites.includes(String(id)),
+          canSave &&
+          (!IS_API || (favoritesLoaded && !loadingFavorites && !favoritesError)) &&
+          favorites.includes(String(id)),
         loadingFavorites,
         favoritesError,
         favoritesRevision,

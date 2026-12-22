@@ -325,7 +325,7 @@ export default function JobDetailPage() {
             )}
 
             <div className="content-detail py-2">
-              <h5 className="fw-bold mb-3">Mô tả công việc</h5>
+              <h2 className="h5 fw-bold mb-3">Mô tả công việc</h2>
 
               {job.description ? (
                 <div className="text-muted leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>{readableText(job.description)}</div>
@@ -338,7 +338,7 @@ export default function JobDetailPage() {
                 </p>
               )}
 
-              <h5 className="fw-bold mt-4 mb-3">Yêu cầu ứng viên</h5>
+              <h2 className="h5 fw-bold mt-4 mb-3">Yêu cầu ứng viên</h2>
 
               {job.requirements ? (
                 <div className="text-muted leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>{readableText(job.requirements)}</div>
@@ -359,7 +359,7 @@ export default function JobDetailPage() {
                 </ul>
               )}
 
-              <h5 className="fw-bold mt-4 mb-3">Quyền lợi & Đãi ngộ</h5>
+              <h2 className="h5 fw-bold mt-4 mb-3">Quyền lợi & Đãi ngộ</h2>
 
               {job.benefits ? (
                 <div className="text-muted leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>{readableText(job.benefits)}</div>
@@ -387,9 +387,9 @@ export default function JobDetailPage() {
 
               {(job.schedule || job.address) && (
                 <div className="mt-4">
-                  <h5 className="fw-bold mb-3">
+                  <h2 className="h5 fw-bold mb-3">
                     Thời gian & Địa điểm làm việc
-                  </h5>
+                  </h2>
 
                   {job.schedule ? (
                     <div className="text-muted leading-relaxed" style={{ whiteSpace: "pre-wrap" }}>{readableText(job.schedule)}</div>
@@ -432,7 +432,7 @@ export default function JobDetailPage() {
             style={{ top: "80px" }}
             data-aos="fade-left"
           >
-            <h5 className="fw-bold mb-3">Sẵn sàng gia nhập?</h5>
+            <h2 className="h5 fw-bold mb-3">Sẵn sàng gia nhập?</h2>
 
             <p className="text-muted small">
               Xem kỹ yêu cầu và chuẩn bị hồ sơ phù hợp trước khi ứng tuyển.
