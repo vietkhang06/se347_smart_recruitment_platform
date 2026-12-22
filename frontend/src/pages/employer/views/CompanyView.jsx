@@ -21,6 +21,25 @@ import {
 import MatchaSelect from "../../../components/common/MatchaSelect";
 import AvatarPickerButton from "../../../components/common/AvatarPickerButton";
 
+const MEDIA_KINDS = {
+  logo: {
+    mediaType: "company_logo",
+    idKey: "logoMediaId",
+    rawKey: "logoUrlRaw",
+    urlKeys: ["logoUrl", "logo"],
+    successToast: "Đã lưu logo doanh nghiệp thành công!",
+    demoToast: "Đã chọn logo mới. Nhấn 'Lưu thay đổi' để lưu (chế độ demo)."
+  },
+  cover: {
+    mediaType: "company_cover",
+    idKey: "coverMediaId",
+    rawKey: "coverImageUrlRaw",
+    urlKeys: ["coverImageUrl", "coverImage"],
+    successToast: "Đã lưu ảnh bìa doanh nghiệp thành công!",
+    demoToast: "Đã chọn ảnh bìa mới. Nhấn 'Lưu thay đổi' để lưu (chế độ demo)."
+  }
+};
+
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -60,6 +79,12 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
   const [errors, setErrors] = useState({});
   const [saveError, setSaveError] = useState("");
   const prevCompanyRef = useRef(null);
+  // Ảnh đã gắn xong ở phiên này (theo từng loại). Dùng để phản hồi đến sau của một
+  // request khác (upload loại kia, lưu form) không làm giao diện quay về ảnh cũ.
+  const uploadedMediaRef = useRef({});
+  // Bản dữ liệu công ty mới nhất đã biết (từ props hoặc phản hồi lưu form). Phản hồi
+  // tải ảnh chỉ gộp trường ảnh vào bản này, không thay cả bản bằng dữ liệu chữ có thể đã cũ.
+  const latestCompanyRef = useRef(companyData);
 
   useEffect(() => {
     if (!companyData) return;
@@ -67,7 +92,9 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
     // những trường người dùng chưa sửa — giữ nguyên các chỉnh sửa chưa bấm "Lưu thay đổi".
     const prev = prevCompanyRef.current;
     prevCompanyRef.current = companyData;
+    latestCompanyRef.current = companyData;
     const sameCompany = prev && prev.id === companyData.id;
+    if (!sameCompany) uploadedMediaRef.current = {};
     const sync = (setter, prevValue, nextValue) =>
       setter((current) => (sameCompany && current !== prevValue ? current : nextValue));
     sync(setName, prev?.name ?? "", companyData.name ?? "");
@@ -96,103 +123,64 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
     setSaveError("");
   }, [companyData]);
 
-  const buildMediaUpdateBase = () => ({
-    id: companyData?.id || "",
-    name: (companyData?.name || name || "").trim(),
-    shortName:
-      companyData?.shortName ||
-      (name || "").trim().split(/\s+/)[0] ||
-      (name || "").trim().slice(0, 10),
-    industry: (companyData?.industry ?? industry ?? "").trim(),
-    size: companyData?.size || size || "50-150",
-    location: (companyData?.location ?? location ?? "").trim(),
-    address: (companyData?.address ?? address ?? "").trim(),
-    website: (companyData?.website ?? website ?? "").trim(),
-    email: (companyData?.email ?? email ?? "").trim().toLowerCase(),
-    phone: (companyData?.phone ?? phone ?? "").trim(),
-    taxCode: (companyData?.taxCode ?? taxCode ?? "").trim(),
-    about: (companyData?.about ?? about ?? "").trim(),
-    logoUrl,
-    logoUrlRaw,
-    ...(logoMediaId ? { logoMediaId } : {}),
-    coverImageUrl,
-    coverImageUrlRaw,
-    ...(coverMediaId ? { coverMediaId } : {}),
-    perks: Array.isArray(companyData?.perks) ? companyData.perks : perks,
-    verified: Boolean(companyData?.verified)
-  });
+  const withLatestMedia = (company) => {
+    if (!company) return company;
+    const next = { ...company };
+    Object.entries(uploadedMediaRef.current).forEach(([kind, entry]) => {
+      const cfg = MEDIA_KINDS[kind];
+      next[cfg.idKey] = entry.id;
+      next[cfg.rawKey] = entry.raw;
+      cfg.urlKeys.forEach((key) => {
+        next[key] = entry.url;
+      });
+    });
+    return next;
+  };
 
-  const handleUploadLogo = async (file) => {
+  const applyMediaState = (kind, entry) => {
+    const url = resolveCompanyMediaUrl(entry.url || "");
+    if (kind === "logo") {
+      setLogoUrl(url);
+      setLogoMediaId(entry.id);
+      setLogoUrlRaw(entry.raw);
+    } else {
+      setCoverImageUrl(url);
+      setCoverMediaId(entry.id);
+      setCoverImageUrlRaw(entry.raw);
+    }
+    return url;
+  };
+
+  const handleUploadMedia = async (kind, file) => {
+    const cfg = MEDIA_KINDS[kind];
     if (!IS_API) {
       const dataUrl = await readFileAsDataUrl(file);
-      setLogoUrl(dataUrl);
-      setLogoMediaId(undefined);
-      setLogoUrlRaw("");
-      showToast("Đã chọn logo mới. Nhấn 'Lưu thay đổi' để lưu (chế độ demo).");
+      applyMediaState(kind, { url: dataUrl, id: undefined, raw: "" });
+      showToast(cfg.demoToast);
       return dataUrl;
     }
 
     const companyId = companyData?.id || "";
-    const uploaded = await apiCompanyService.uploadCompanyMedia(
-      companyId,
-      file,
-      "company_logo"
-    );
-    await companyService.updateCompany(companyId, {
-      ...buildMediaUpdateBase(),
-      logoMediaId: uploaded.id
-    });
-    const fresh = await companyService.getCompany(companyId);
-    const nextLogo = resolveCompanyMediaUrl(fresh?.logoUrl || "");
-    setLogoUrl(nextLogo);
-    setLogoMediaId(fresh?.logoMediaId ?? uploaded.id);
-    setLogoUrlRaw(fresh?.logoUrlRaw ?? "");
-    if (fresh?.coverImageUrl !== undefined || fresh?.coverImage !== undefined) {
-      const nextCover = resolveCompanyMediaUrl(fresh.coverImageUrl || fresh.coverImage || "");
-      setCoverImageUrl(nextCover);
-      setCoverMediaId(fresh.coverMediaId ?? (nextCover ? coverMediaId : undefined));
-      setCoverImageUrlRaw(fresh.coverImageUrlRaw ?? "");
-    }
-    if (onCompanyUpdated && fresh) onCompanyUpdated(fresh);
-    showToast("Đã lưu logo doanh nghiệp thành công!");
-    return nextLogo;
+    const uploaded = await apiCompanyService.uploadCompanyMedia(companyId, file, cfg.mediaType);
+    // PATCH chỉ gửi đúng trường media của loại ảnh này: không mang theo media ID cũ của
+    // loại kia hay dữ liệu chữ, nên đổi logo và ảnh bìa cùng lúc không ghi đè nhau.
+    const fresh = await apiCompanyService.setCompanyMedia(companyId, cfg.mediaType, uploaded.id);
+    const entry = {
+      id: fresh?.[cfg.idKey] ?? uploaded.id,
+      raw: fresh?.[cfg.rawKey] ?? "",
+      url: fresh?.[cfg.urlKeys[0]] ?? ""
+    };
+    uploadedMediaRef.current = { ...uploadedMediaRef.current, [kind]: entry };
+    const nextUrl = applyMediaState(kind, entry);
+    const merged = withLatestMedia(latestCompanyRef.current || fresh);
+    latestCompanyRef.current = merged;
+    if (onCompanyUpdated && merged) onCompanyUpdated(merged);
+    showToast(cfg.successToast);
+    return nextUrl;
   };
 
-  const handleUploadCover = async (file) => {
-    if (!IS_API) {
-      const dataUrl = await readFileAsDataUrl(file);
-      setCoverImageUrl(dataUrl);
-      setCoverMediaId(undefined);
-      setCoverImageUrlRaw("");
-      showToast("Đã chọn ảnh bìa mới. Nhấn 'Lưu thay đổi' để lưu (chế độ demo).");
-      return dataUrl;
-    }
-
-    const companyId = companyData?.id || "";
-    const uploaded = await apiCompanyService.uploadCompanyMedia(
-      companyId,
-      file,
-      "company_cover"
-    );
-    await companyService.updateCompany(companyId, {
-      ...buildMediaUpdateBase(),
-      coverMediaId: uploaded.id
-    });
-    const fresh = await companyService.getCompany(companyId);
-    const nextCover = resolveCompanyMediaUrl(fresh?.coverImageUrl || fresh?.coverImage || "");
-    setCoverImageUrl(nextCover);
-    setCoverMediaId(fresh?.coverMediaId ?? uploaded.id);
-    setCoverImageUrlRaw(fresh?.coverImageUrlRaw ?? "");
-    if (fresh?.logoUrl !== undefined) {
-      const nextLogo = resolveCompanyMediaUrl(fresh.logoUrl || "");
-      setLogoUrl(nextLogo);
-      setLogoMediaId(fresh.logoMediaId ?? (nextLogo ? logoMediaId : undefined));
-      setLogoUrlRaw(fresh.logoUrlRaw ?? "");
-    }
-    if (onCompanyUpdated && fresh) onCompanyUpdated(fresh);
-    showToast("Đã lưu ảnh bìa doanh nghiệp thành công!");
-    return nextCover;
-  };
+  const handleUploadLogo = (file) => handleUploadMedia("logo", file);
+  const handleUploadCover = (file) => handleUploadMedia("cover", file);
 
   const handleAddPerk = (e) => {
     e.preventDefault();
@@ -283,8 +271,13 @@ export default function CompanyView({ companyData, onCompanyUpdated }) {
     };
 
     try {
-      const result = await companyService.updateCompany(companyId, updated);
-      if (onCompanyUpdated) onCompanyUpdated(result || updated);
+      // Chế độ API: không gửi trường ảnh, ảnh chỉ đổi qua PATCH lúc tải lên.
+      const result = IS_API
+        ? await companyService.updateCompany(companyId, updated, { includeMedia: false })
+        : await companyService.updateCompany(companyId, updated);
+      const saved = IS_API ? withLatestMedia(result || updated) : result || updated;
+      latestCompanyRef.current = saved;
+      if (onCompanyUpdated) onCompanyUpdated(saved);
       showToast("Đã lưu thông tin hồ sơ doanh nghiệp thành công vào CSDL!");
     } catch (err) {
       const message = formatAuthHttpError(err) || "Không thể cập nhật hồ sơ doanh nghiệp.";

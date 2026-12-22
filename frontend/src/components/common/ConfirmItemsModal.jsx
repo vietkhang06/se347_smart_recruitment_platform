@@ -57,6 +57,23 @@ export default function ConfirmItemsModal({
     error: ""
   }));
   const [submitting, setSubmitting] = useState(false);
+  const [prevShow, setPrevShow] = useState(show);
+
+  // Mỗi lần modal mở lại là một phiên mới: bỏ mọi quyết định giữ/xóa của lần mở trước,
+  // kể cả khi danh sách mục không đổi.
+  if (prevShow !== show) {
+    setPrevShow(show);
+    if (show) {
+      setSessionState({
+        signature: itemsSignature,
+        stepIndex: 0,
+        markedIds: [],
+        keptIds: [],
+        reviewDone: false,
+        error: ""
+      });
+    }
+  }
 
   const safeButtonRef = useRef(null);
 

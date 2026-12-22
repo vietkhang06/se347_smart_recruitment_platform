@@ -226,7 +226,7 @@ export function toCompanyViewModel(dto) {
  * Chuyển đổi từ CompanyViewModel sang payload cập nhật (PUT /api/v1/companies/{id})
  * Khớp 1-1 với Backend UpdateCompanyRequest (@JsonProperty snake_case).
  */
-export function toCompanyUpdateRequest(vm) {
+export function toCompanyUpdateRequest(vm, { includeMedia = true } = {}) {
   const logoUrlCandidate = String(
     vm.logoUrl || vm.logo_url || (isImagePathOrUrl(vm.logo) ? vm.logo : "") || ""
   ).trim();
@@ -254,6 +254,10 @@ export function toCompanyUpdateRequest(vm) {
       ? vm.perks.map((p) => String(p || "").trim()).filter(Boolean)
       : []
   };
+
+  // Lưu form ở chế độ API không gửi trường ảnh: logo/ảnh bìa chỉ đổi qua PATCH riêng,
+  // nên PUT giữ nguyên ảnh hiện có thay vì ghi đè bằng media ID có thể đã cũ.
+  if (!includeMedia) return payload;
 
   applyCompanyMediaField(payload, {
     mediaId: logoMediaId,

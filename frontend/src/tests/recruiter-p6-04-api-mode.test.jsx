@@ -191,7 +191,7 @@ describe("P6-04 Company Contract (snake_case) & CompanyView", () => {
     expect(mockShowToast).toHaveBeenCalledWith(expect.stringMatching(/không có quyền/i), "danger");
   });
 
-  it("CompanyView upload bìa và lưu thông tin đều giữ logo_media_id hiện có, không gửi URL media backend", async () => {
+  it("CompanyView upload bìa chỉ PATCH cover_media_id; lưu thông tin không gửi trường ảnh nào", async () => {
     const LOGO_UUID = "11111111-1111-4111-8111-111111111111";
     const COVER_UUID = "22222222-2222-4222-8222-222222222222";
     const initialVm = toCompanyViewModel({
@@ -267,21 +267,20 @@ describe("P6-04 Company Contract (snake_case) & CompanyView", () => {
     });
     fireEvent.change(coverInput, { target: { files: [pngFile] } });
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
-    const uploadPutPayload = JSON.parse(fetch.mock.calls[1][1].body);
-    expect(uploadPutPayload.logo_media_id).toBe(LOGO_UUID);
-    expect(uploadPutPayload.cover_media_id).toBe(COVER_UUID);
-    expect(uploadPutPayload).not.toHaveProperty("logo_url");
-    expect(uploadPutPayload).not.toHaveProperty("cover_image_url");
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(fetch.mock.calls[1][0]).toMatch(new RegExp(`/v1/companies/${COMP_UUID}$`));
+    expect(fetch.mock.calls[1][1].method).toBe("PATCH");
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ cover_media_id: COVER_UUID });
 
     fireEvent.click(screen.getByRole("button", { name: /Lưu thay đổi/i }));
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
-    const savePutPayload = JSON.parse(fetch.mock.calls[3][1].body);
-    expect(savePutPayload.logo_media_id).toBe(LOGO_UUID);
-    expect(savePutPayload.cover_media_id).toBe(COVER_UUID);
-    expect(savePutPayload).not.toHaveProperty("logo_url");
-    expect(savePutPayload).not.toHaveProperty("cover_image_url");
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(fetch.mock.calls[2][1].method).toBe("PUT");
+    const savePutPayload = JSON.parse(fetch.mock.calls[2][1].body);
+    expect(savePutPayload.name).toBe("Công ty A");
+    ["logo_media_id", "cover_media_id", "logo_url", "cover_image_url"].forEach((key) =>
+      expect(savePutPayload).not.toHaveProperty(key)
+    );
   });
 });
 

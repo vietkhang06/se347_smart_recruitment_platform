@@ -166,4 +166,24 @@ describe("ConfirmItemsModal", () => {
     expect(onHide).toHaveBeenCalled();
     expect(onConfirm).not.toHaveBeenCalled();
   });
+
+  it("đóng modal giữa chừng rồi mở lại cùng danh sách thì bắt đầu lại từ mục đầu, không giữ quyết định cũ", () => {
+    const TWO_ITEMS = THREE_ITEMS.slice(0, 2);
+    const onConfirm = vi.fn().mockResolvedValue(true);
+    const props = { items: TWO_ITEMS, itemNoun: "tin", confirmLabel: "Xóa tin", onConfirm, onHide: vi.fn() };
+    const { rerender } = render(<ConfirmItemsModal show={true} {...props} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Giữ lại Frontend Developer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xóa tin này: Backend Java Engineer" }));
+    expect(screen.getByText("Sẽ xóa 1 tin, giữ lại 1 tin")).toBeTruthy();
+
+    rerender(<ConfirmItemsModal show={false} {...props} />);
+    rerender(<ConfirmItemsModal show={true} {...props} />);
+
+    expect(screen.queryByText("Sẽ xóa 1 tin, giữ lại 1 tin")).toBeNull();
+    expect(screen.getByText("Tin 1/2")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Xác nhận xóa 2 tin" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Giữ lại Frontend Developer" })).toBeTruthy();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
 });
