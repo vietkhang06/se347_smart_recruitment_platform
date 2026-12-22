@@ -6,6 +6,7 @@ import Form from "react-bootstrap/Form";
 import Dropdown from "react-bootstrap/Dropdown";
 import CategoryModal from "../components/CategoryModal";
 import CustomThreeDotsToggle from "../../../components/common/CustomThreeDotsToggle";
+import TableBulkHeader from "../../../components/common/TableBulkHeader";
 import { useToast } from "../../../context/ToastContext";
 import { MOCK_TOP_SKILLS } from "../../../mock";
 import { IS_API } from "../../../services/dataMode";
@@ -229,111 +230,77 @@ export default function CategoriesView({
         </div>
       </div>
 
-      {selectedCategoryIds.length > 0 && (
-        <div
-          className="alert d-flex flex-wrap justify-content-between align-items-center py-2 px-3 mb-3 rounded-3 border"
-          style={{
-            backgroundColor: "var(--primary-soft)",
-            borderColor: "var(--primary)",
-            color: "var(--text)"
-          }}
-        >
-          <div className="d-flex align-items-center gap-2 small fw-semibold">
-            <i className="bi bi-check2-circle fs-5 text-success" />
-            <span>
-              Đã chọn{" "}
-              <strong className="text-success">
-                {selectedCategoryIds.length}
-              </strong>{" "}
-              danh mục ngành nghề
-            </span>
-          </div>
-
-          <div className="d-flex gap-2 align-items-center flex-wrap">
-            <Button
-              variant="outline-success"
-              size="sm"
-              className="rounded-pill"
-              onClick={() => handleBulkStatus("Hiển thị")}
-            >
-              <i className="bi bi-eye me-1" />
-              Hiển thị đã chọn
-            </Button>
-
-            <Button
-              variant="outline-warning"
-              size="sm"
-              className="rounded-pill"
-              onClick={() => handleBulkStatus("Ẩn")}
-            >
-              <i className="bi bi-eye-slash me-1" />
-              Ẩn đã chọn
-            </Button>
-
-            <Button
-              variant="outline-danger"
-              size="sm"
-              className="rounded-pill"
-              disabled={busy}
-              onClick={handleBulkDelete}
-            >
-              <i className="bi bi-trash me-1" />
-              Xóa đã chọn
-            </Button>
-
-            <Button
-              variant="link"
-              size="sm"
-              className="text-decoration-none text-muted p-0 ms-2 small"
-              onClick={() => setSelectedCategoryIds([])}
-            >
-              Bỏ chọn
-            </Button>
-          </div>
-        </div>
-      )}
-
       <div className="row g-4">
         <div className="col-lg-8">
           <Card className="matcha-card p-4 border-0 shadow-sm">
             <div className="table-responsive">
               <Table hover className="matcha-table align-middle mb-0">
-                <thead>
-                  <tr>
-                    <th style={{ width: "48px", textAlign: "center" }}>
-                      <Form.Check
-                        className="matcha-checkbox-wrap"
-                        type="checkbox"
-                        checked={isAllSelected}
-                        ref={(input) => {
-                          if (input) {
-                            input.indeterminate = isPartiallySelected;
-                          }
-                        }}
-                        onChange={handleSelectAll}
-                        aria-label="Chọn tất cả danh mục"
-                      />
-                    </th>
-                    <th className="text-start text-nowrap">
-                      Tên ngành nghề
-                    </th>
-                    <th className="text-center text-nowrap">
-                      Tin tuyển dụng
-                    </th>
-                    <th className="text-center text-nowrap">
-                      Bộ kỹ năng chuẩn
-                    </th>
-                    <th className="text-center text-nowrap">
-                      Trạng thái
-                    </th>
-                    <th
-                      className="text-center text-nowrap"
-                      style={{ width: "80px" }}
-                    >
-                      Thao tác
-                    </th>
-                  </tr>
-                </thead>
+                <TableBulkHeader
+                  selectedCount={selectedCategoryIds.length}
+                  colSpan={5}
+                  isAllSelected={isAllSelected}
+                  isPartiallySelected={isPartiallySelected}
+                  onSelectAll={handleSelectAll}
+                  onClearSelection={() => setSelectedCategoryIds([])}
+                  selectAllAriaLabel="Chọn tất cả danh mục"
+                  disabled={busy}
+                  actions={
+                    <>
+                      <Button
+                        variant="outline-success"
+                        size="sm"
+                        className="rounded-pill"
+                        disabled={busy}
+                        onClick={() => handleBulkStatus("Hiển thị")}
+                        title="Hiển thị các danh mục đã chọn"
+                      >
+                        <i className="bi bi-eye me-1" aria-hidden="true" />
+                        Hiển thị đã chọn
+                      </Button>
+                      <Button
+                        variant="outline-warning"
+                        size="sm"
+                        className="rounded-pill"
+                        disabled={busy}
+                        onClick={() => handleBulkStatus("Ẩn")}
+                        title="Ẩn các danh mục đã chọn"
+                      >
+                        <i className="bi bi-eye-slash me-1" aria-hidden="true" />
+                        Ẩn đã chọn
+                      </Button>
+                      <Button
+                        variant="outline-danger"
+                        size="sm"
+                        className="rounded-pill"
+                        disabled={busy}
+                        onClick={handleBulkDelete}
+                        title="Xóa các danh mục đã chọn"
+                      >
+                        <i className="bi bi-trash me-1" aria-hidden="true" />
+                        Xóa đã chọn
+                      </Button>
+                    </>
+                  }
+                >
+                  <th className="text-start text-nowrap">
+                    Tên ngành nghề
+                  </th>
+                  <th className="text-center text-nowrap">
+                    Tin tuyển dụng
+                  </th>
+                  <th className="text-center text-nowrap">
+                    Bộ kỹ năng chuẩn
+                  </th>
+                  <th className="text-center text-nowrap">
+                    Trạng thái
+                  </th>
+                  <th
+                    className="text-center text-nowrap"
+                    style={{ width: "80px" }}
+                  >
+                    Thao tác
+                  </th>
+                </TableBulkHeader>
 
                 <tbody>
                   {!categories.length && (

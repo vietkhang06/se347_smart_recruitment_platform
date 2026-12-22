@@ -25,6 +25,15 @@ vi.mock("../context/AuthContext", () => ({
   })
 }));
 
+vi.mock("../services", async () => {
+  const actual = await vi.importActual("../services");
+  const { apiCompanyService } = await vi.importActual("../services/api/apiCompanyService");
+  return {
+    ...actual,
+    companyService: apiCompanyService
+  };
+});
+
 import { apiCompanyService } from "../services/api/apiCompanyService";
 import { apiJobService } from "../services/api/apiJobService";
 import { apiInterviewService } from "../services/api/apiInterviewService";
@@ -181,6 +190,98 @@ describe("P6-04 Company Contract (snake_case) & CompanyView", () => {
     expect(await screen.findByText(/không có quyền/i)).toBeTruthy();
     expect(mockShowToast).toHaveBeenCalledWith(expect.stringMatching(/không có quyền/i), "danger");
   });
+
+  it("CompanyView upload bìa chỉ PATCH cover_media_id; lưu thông tin không gửi trường ảnh nào", async () => {
+    const LOGO_UUID = "11111111-1111-4111-8111-111111111111";
+    const COVER_UUID = "22222222-2222-4222-8222-222222222222";
+    const initialVm = toCompanyViewModel({
+      id: COMP_UUID,
+      name: "Công ty A",
+      address: "123 Lê Lợi, Q1",
+      tax_code: "0101234567",
+      email: "hr@companya.vn",
+      phone: "0281234567",
+      logo_url: `/api/v1/media/${LOGO_UUID}/content`,
+      logo_media_id: LOGO_UUID,
+      perks: []
+    });
+
+    fetch
+      .mockResolvedValueOnce(
+        json({
+          id: COVER_UUID,
+          public_url: `/api/v1/media/${COVER_UUID}/content`
+        })
+      )
+      .mockResolvedValueOnce(
+        json({
+          id: COMP_UUID,
+          name: "Công ty A",
+          address: "123 Lê Lợi, Q1",
+          tax_code: "0101234567",
+          email: "hr@companya.vn",
+          phone: "0281234567",
+          logo_url: `/api/v1/media/${LOGO_UUID}/content`,
+          logo_media_id: LOGO_UUID,
+          cover_image_url: `/api/v1/media/${COVER_UUID}/content`,
+          cover_media_id: COVER_UUID,
+          perks: []
+        })
+      )
+      .mockResolvedValueOnce(
+        json({
+          id: COMP_UUID,
+          name: "Công ty A",
+          address: "123 Lê Lợi, Q1",
+          tax_code: "0101234567",
+          email: "hr@companya.vn",
+          phone: "0281234567",
+          logo_url: `/api/v1/media/${LOGO_UUID}/content`,
+          logo_media_id: LOGO_UUID,
+          cover_image_url: `/api/v1/media/${COVER_UUID}/content`,
+          cover_media_id: COVER_UUID,
+          perks: []
+        })
+      )
+      .mockResolvedValueOnce(
+        json({
+          id: COMP_UUID,
+          name: "Công ty A",
+          address: "123 Lê Lợi, Q1",
+          tax_code: "0101234567",
+          email: "hr@companya.vn",
+          phone: "0281234567",
+          logo_url: `/api/v1/media/${LOGO_UUID}/content`,
+          logo_media_id: LOGO_UUID,
+          cover_image_url: `/api/v1/media/${COVER_UUID}/content`,
+          cover_media_id: COVER_UUID,
+          perks: []
+        })
+      );
+
+    render(<CompanyView companyData={initialVm} onCompanyUpdated={vi.fn()} />);
+
+    const coverInput = screen.getByLabelText("Ảnh bìa doanh nghiệp");
+    const pngFile = new File([new Uint8Array([137, 80, 78, 71])], "cover.png", {
+      type: "image/png"
+    });
+    fireEvent.change(coverInput, { target: { files: [pngFile] } });
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(fetch.mock.calls[1][0]).toMatch(new RegExp(`/v1/companies/${COMP_UUID}$`));
+    expect(fetch.mock.calls[1][1].method).toBe("PATCH");
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ cover_media_id: COVER_UUID });
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu thay đổi/i }));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(fetch.mock.calls[2][1].method).toBe("PUT");
+    const savePutPayload = JSON.parse(fetch.mock.calls[2][1].body);
+    expect(savePutPayload.name).toBe("Công ty A");
+    ["logo_media_id", "cover_media_id", "logo_url", "cover_image_url"].forEach((key) =>
+      expect(savePutPayload).not.toHaveProperty(key)
+    );
+  });
 });
 
 describe("P6-04 CandidateDetailModal xem/tải CV thật qua cvVersionId từ Matching API", () => {
@@ -310,7 +411,11 @@ describe("P6-04 ProfileView HR đồng bộ /v1/users/me ở API mode", () => {
     });
   });
 
-  it("ProfileView lưu avatarUrl hợp lệ qua PATCH /v1/users/me", async () => {
+  it("ProfileView tải ảnh đại diện qua POST /v1/media/upload -> PATCH /v1/users/me { avatar_media_id } -> readback", async () => {
+    const MEDIA_UUID = "55555555-5555-4555-8555-555555555551";
+    const authChangedSpy = vi.fn();
+    window.addEventListener("matchajob:auth-changed", authChangedSpy);
+
     fetch
       .mockResolvedValueOnce(
         json({
@@ -324,29 +429,55 @@ describe("P6-04 ProfileView HR đồng bộ /v1/users/me ở API mode", () => {
       )
       .mockResolvedValueOnce(
         json({
+          id: MEDIA_UUID,
+          public_url: `/api/v1/media/${MEDIA_UUID}/content`
+        })
+      )
+      .mockResolvedValueOnce(
+        json({
           id: "22222222-2222-4222-8222-222222222221",
           email: "employer@fpt.com",
           full_name: "Trần Minh HR",
           phone: "0909888777",
-          avatar_url: "https://cdn.example.com/hr-avatar.png",
+          avatar_url: `/api/v1/media/${MEDIA_UUID}/content`,
+          role: "employer"
+        })
+      )
+      .mockResolvedValueOnce(
+        json({
+          id: "22222222-2222-4222-8222-222222222221",
+          email: "employer@fpt.com",
+          full_name: "Trần Minh HR",
+          phone: "0909888777",
+          avatar_url: `/api/v1/media/${MEDIA_UUID}/content`,
           role: "employer"
         })
       );
 
-    render(<ProfileView company={{ name: "MatchaJob Enterprise Demo" }} />);
-    await screen.findByDisplayValue("Trần Minh HR");
+    try {
+      render(<ProfileView company={{ name: "MatchaJob Enterprise Demo" }} />);
+      await screen.findByDisplayValue("Trần Minh HR");
 
-    fireEvent.change(screen.getByPlaceholderText("https://example.com/avatar.jpg"), {
-      target: { value: "https://cdn.example.com/hr-avatar.png" }
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Lưu thay đổi/i }));
+      const fileInput = screen.getByLabelText("Ảnh đại diện");
+      const pngFile = new File([new Uint8Array([137, 80, 78, 71])], "hr.png", {
+        type: "image/png"
+      });
+      fireEvent.change(fileInput, { target: { files: [pngFile] } });
 
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
-      fullName: "Trần Minh HR",
-      phone: "0909888777",
-      avatarUrl: "https://cdn.example.com/hr-avatar.png"
-    });
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+      expect(fetch.mock.calls[1][0]).toMatch(/\/v1\/media\/upload$/);
+      expect(fetch.mock.calls[1][1].method).toBe("POST");
+      expect(fetch.mock.calls[2][0]).toMatch(/\/v1\/users\/me$/);
+      expect(fetch.mock.calls[2][1].method).toBe("PATCH");
+      expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+        avatar_media_id: MEDIA_UUID
+      });
+      expect(fetch.mock.calls[3][0]).toMatch(/\/v1\/users\/me$/);
+      expect(fetch.mock.calls[3][1].method).toBe("GET");
+      expect(authChangedSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("matchajob:auth-changed", authChangedSpy);
+    }
   });
 
   it("JobCard ẩn nút lưu tin yêu thích khi không phải vai trò Ứng viên (và không tạo matchajob-favorites:guest)", () => {

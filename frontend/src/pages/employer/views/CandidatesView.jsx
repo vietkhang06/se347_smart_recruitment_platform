@@ -122,7 +122,7 @@ export default function CandidatesView({ candidates = [], onOpenCandidate, onInv
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
           <div className="d-flex align-items-center gap-2">
-            <h5 className="fw-bold mb-0">Kho hồ sơ ứng viên nổi bật</h5>
+            <h3 className="h5 fw-bold mb-0">Kho hồ sơ ứng viên nổi bật</h3>
             <Badge bg="secondary" className="bg-opacity-25 text-body">
               {formatNumber(filteredCandidates.length)} / {formatNumber(candidates.length)} hồ sơ
             </Badge>
@@ -274,13 +274,13 @@ export default function CandidatesView({ candidates = [], onOpenCandidate, onInv
                   <div className="d-flex align-items-center justify-content-between mb-2">
                     <div className="d-flex align-items-center gap-2 overflow-hidden">
                       <div
-                        className="rounded-circle d-flex align-items-center justify-content-center fw-bold text-white shadow-sm flex-shrink-0"
-                        style={{ width: "42px", height: "42px", backgroundColor: "var(--primary)" }}
+                        className="rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm flex-shrink-0"
+                        style={{ width: "42px", height: "42px", backgroundColor: "var(--primary)", color: "var(--on-primary)" }}
                       >
                         {c.initials || c.candidateInitials || "UV"}
                       </div>
                       <div className="overflow-hidden">
-                        <h6 className="fw-bold mb-0 text-truncate">{c.name || c.candidateName || "Ứng viên"}</h6>
+                        <h4 className="h6 fw-bold mb-0 text-truncate">{c.name || c.candidateName || "Ứng viên"}</h4>
                         <div className="text-muted small text-truncate">{c.appliedJobTitle || c.role || c.candidateRole}</div>
                       </div>
                     </div>

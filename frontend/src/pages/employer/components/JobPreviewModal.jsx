@@ -69,15 +69,17 @@ export default function JobPreviewModal({
       size="xl"
       centered
       scrollable
+      contentClassName="emp-modal-scope"
     >
       <Modal.Header closeButton={!busy} className="border-bottom">
         <div className="d-flex align-items-center gap-3 pe-3">
           <div
-            className="rounded-3 d-flex align-items-center justify-content-center fw-bold text-white shadow-sm flex-shrink-0"
+            className="rounded-3 d-flex align-items-center justify-content-center fw-bold shadow-sm flex-shrink-0"
             style={{
               width: 48,
               height: 48,
-              backgroundColor: "var(--primary)"
+              backgroundColor: "var(--primary)",
+              color: "var(--on-primary)"
             }}
           >
             {job.logo || job.companyLogo || "DN"}
@@ -103,7 +105,7 @@ export default function JobPreviewModal({
               </Badge>
             </div>
 
-            <Modal.Title className="fw-bold fs-5 mb-0 text-body">
+            <Modal.Title as="h3" className="fw-bold fs-5 mb-0 text-body">
               {job.title}
             </Modal.Title>
           </div>
@@ -117,20 +119,21 @@ export default function JobPreviewModal({
         <div className="p-4 border rounded-3 bg-surface shadow-sm w-100">
           <div className="d-flex align-items-center gap-3 mb-3">
             <div
-              className="rounded-3 d-flex align-items-center justify-content-center fw-bold text-white fs-3 shadow-sm flex-shrink-0"
+              className="rounded-3 d-flex align-items-center justify-content-center fw-bold fs-3 shadow-sm flex-shrink-0"
               style={{
                 width: 64,
                 height: 64,
-                backgroundColor: "var(--primary)"
+                backgroundColor: "var(--primary)",
+                color: "var(--on-primary)"
               }}
             >
               {job.logo || job.companyLogo || "DN"}
             </div>
 
             <div>
-              <h1 className="h3 fw-bold mb-1 text-body">
+              <h4 className="h3 fw-bold mb-1 text-body">
                 {job.title}
-              </h1>
+              </h4>
               <div className="text-muted fs-6">
                 <span className="text-muted fw-semibold">
                   {job.company || job.companyName || "Doanh nghiệp"}

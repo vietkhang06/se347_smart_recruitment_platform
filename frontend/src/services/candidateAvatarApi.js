@@ -1,10 +1,10 @@
 import { buildFullUrl, httpClient } from "./httpClient";
 
-const MEDIA_PATH = /^\/api\/v1\/media\/[0-9a-fA-F-]{36}$/;
+const MEDIA_PATH = /^\/(?:api\/)?v1\/media\/[0-9a-fA-F-]{36}(?:\/content)?$/;
 const MEDIA_ID = /^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$/;
 
-// Backend trả avatar_url dạng /api/v1/media/{uuid}. Ảnh phải lấy từ
-// địa chỉ Backend, không phải từ origin của Vite frontend.
+// Backend trả avatar_url/logo_url/cover_image_url dạng /api/v1/media/{uuid}
+// hoặc /api/v1/media/{uuid}/content. Ảnh phải lấy từ địa chỉ Backend, không phải origin Vite.
 export function resolveBackendAvatarUrl(value) {
   const url = String(value ?? "").trim();
   if (/^https?:\/\//i.test(url)) return url;
@@ -12,6 +12,8 @@ export function resolveBackendAvatarUrl(value) {
   if (MEDIA_PATH.test(url)) return buildFullUrl(url);
   return "";
 }
+
+export const resolveBackendMediaUrl = resolveBackendAvatarUrl;
 
 export const candidateAvatarApi = {
   uploadAvatar(file, options = {}) {

@@ -3,9 +3,78 @@ import { IS_API } from "./dataMode";
 import { PLAN_CATALOG } from "../data/plansAndPolicies";
 
 export const BILLING_CHANGED_EVENT = "matchajob:billing-changed";
+export const PENDING_PAYOS_STORAGE_KEY = "matchajob_pending_payos_order";
+export const PAYOS_RETRY_DELAYS_MS = [3000, 6000, 12000, 12000];
 
 const MOCK_BILLING_STORAGE_KEY = "matchajob_billing_state_v2";
 const CACHED_PLAN_KEY = "matchajob_cached_plan_summary_v1";
+
+const LOCALIZED_BILLING_ERROR_CODES = new Set([
+  "POLICY_ACCEPTANCE_REQUIRED",
+  "DOWNGRADE_NOT_ALLOWED",
+  "FREE_PLAN_NO_RENEWAL",
+  "COMPANY_REQUIRED",
+  "INVALID_PLAN_CODE",
+  "ALREADY_ON_PLAN",
+  "CHECKOUT_URL_MISSING"
+]);
+
+const VIETNAMESE_CHAR_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+export function formatBillingError(
+  err,
+  fallbackMessage = "Không thể xử lý yêu cầu thanh toán lúc này. Vui lòng thử lại."
+) {
+  const status = Number(err?.status ?? err?.response?.status ?? NaN);
+  const code = String(err?.code || err?.data?.code || "").trim().toUpperCase();
+  const rawMessage = String(err?.message || err?.data?.detail || err?.data?.message || "").trim();
+
+  if (LOCALIZED_BILLING_ERROR_CODES.has(code) && rawMessage && VIETNAMESE_CHAR_RE.test(rawMessage)) {
+    return rawMessage;
+  }
+
+  switch (status) {
+    case 400: {
+      if (/downgrade/i.test(rawMessage)) {
+        return "Hệ thống không hỗ trợ hạ trực tiếp xuống gói thấp hơn. Bạn có thể hủy gia hạn tự động để tiếp tục dùng đến hết chu kỳ hiện tại.";
+      }
+      if (/signature|checksum|hmac|amount|mismatch/i.test(rawMessage)) {
+        return "Thông tin xác thực hoặc số tiền thanh toán không khớp. Gói dịch vụ hiện tại được giữ nguyên, vui lòng kiểm tra lại.";
+      }
+      if (/free|starter|unavailable|plan/i.test(rawMessage)) {
+        return "Gói dịch vụ không khả dụng hoặc không áp dụng thanh toán nâng cấp. Vui lòng chọn gói hợp lệ.";
+      }
+      return "Yêu cầu thanh toán không hợp lệ (gói dịch vụ không khả dụng, không hỗ trợ hạ gói hoặc thông tin giao dịch chưa khớp).";
+    }
+    case 403:
+      return "Bạn không có quyền truy cập hoặc thực hiện thanh toán cho doanh nghiệp này.";
+    case 404:
+      return "Không tìm thấy giao dịch thanh toán tương ứng với doanh nghiệp của bạn.";
+    case 409: {
+      if (/already on|same plan/i.test(rawMessage)) {
+        return "Doanh nghiệp của bạn đang sử dụng gói dịch vụ này.";
+      }
+      if (/quota|active job/i.test(rawMessage)) {
+        return "Doanh nghiệp đã đạt hạn mức tin tuyển dụng đang hoạt động của gói hiện tại. Vui lòng nâng cấp gói hoặc đóng bớt tin.";
+      }
+      if (/idempotency|non-pending|different plan/i.test(rawMessage)) {
+        return "Mã giao dịch đã được dùng cho gói khác hoặc đơn hàng không còn ở trạng thái chờ thanh toán. Vui lòng tạo giao dịch mới.";
+      }
+      return "Yêu cầu thanh toán bị xung đột (trùng mã giao dịch, doanh nghiệp đã ở gói hiện tại hoặc đã chạm hạn mức tin đăng). Vui lòng tải lại và thử lại.";
+    }
+    case 502:
+      return "Cổng thanh toán PayOS tạm thời phản hồi lỗi hoặc chữ ký xác thực không hợp lệ. Quyền lợi hiện tại được giữ nguyên, vui lòng thử lại sau.";
+    case 503:
+      return "Cổng thanh toán PayOS hiện đang tạm ngưng hoặc chưa được kích hoạt. Vui lòng thử lại sau hoặc liên hệ hỗ trợ MatchaJob.";
+    case 0:
+      return "Không thể kết nối đến máy chủ thanh toán. Vui lòng kiểm tra kết nối mạng và thử lại.";
+    default:
+      if (rawMessage && VIETNAMESE_CHAR_RE.test(rawMessage)) {
+        return rawMessage;
+      }
+      return fallbackMessage;
+  }
+}
 
 const PAYMENT_METHOD_LABELS = {
   qr: "VietQR Chuyển khoản 24/7",
@@ -223,7 +292,7 @@ function normalizeApiOverview(data) {
     planCode: activeMeta.code,
     planName: data?.planName || activeMeta.name,
     tierRank: typeof data?.tierRank === "number" ? data.tierRank : activeMeta.tierRank,
-    status: data?.status || "active",
+    status: String(data?.status || "active").toLowerCase(),
     autoRenew: Boolean(data?.autoRenew ?? data?.auto_renew),
     billingCycle: data?.billingCycle || data?.billing_cycle || "monthly",
     currentPeriodStart: data?.currentPeriodStart || data?.current_period_start || null,
@@ -374,7 +443,7 @@ export const billingService = {
       const idempotencyKey =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
-          : `${resolvedCompanyId}-${targetCode}-${Date.now()}`;
+          : `${resolvedCompanyId}-${targetCode}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
       const checkout = await billingService.createCheckout({
         companyId: resolvedCompanyId,

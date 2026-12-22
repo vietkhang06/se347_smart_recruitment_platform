@@ -27,6 +27,7 @@ export default function MatchaDatePicker({
   maxDate = null,
   outputFormat = "YYYY-MM-DD",
   showSelectedTag = false,
+  fullWidth = false,
   align = "start",
   size = "sm",
   className = ""
@@ -218,36 +219,41 @@ export default function MatchaDatePicker({
     }
 
     if (!showSelectedTag && value) {
-      return <span>{displayDateStr}</span>;
+      return <span className="text-truncate">{displayDateStr || value}</span>;
     }
-    return <span>{placeholder}</span>;
+    return <span className="text-truncate">{placeholder}</span>;
   };
 
   return (
     <div
       ref={containerRef}
-      className={`d-inline-flex align-items-center position-relative ${className}`}
-      style={{ gap: "8px" }}
+      className={`${fullWidth ? "d-flex w-100" : "d-inline-flex"} align-items-center position-relative ${className}`.trim()}
+      style={{ gap: "8px", minWidth: 0 }}
     >
       {/* Nút mở hộp chọn lịch */}
       <button
         type="button"
         className={`btn btn-${size} ${
           hasValue ? "btn-outline-primary fw-semibold" : "btn-outline-secondary"
-        } d-inline-flex align-items-center justify-content-center text-nowrap`}
+        } ${fullWidth ? "w-100 justify-content-between" : "justify-content-center"} d-inline-flex align-items-center text-nowrap`}
         onClick={() => setShowCalendar(!showCalendar)}
         style={{
           backgroundColor: "var(--surface-2)",
           borderColor: hasValue ? "var(--primary)" : "var(--border)",
-          color: hasValue ? "var(--primary)" : "var(--text)",
-          padding: "5px 12px",
+          color: hasValue ? "var(--primary-text)" : "var(--text)",
+          padding: fullWidth ? "7px 12px" : "5px 12px",
+          minHeight: fullWidth ? "38px" : undefined,
           gap: "8px",
-          lineHeight: "1.4"
+          lineHeight: "1.4",
+          minWidth: 0,
+          overflow: "hidden"
         }}
         title="Mở hộp chọn lịch"
       >
-        <i className="bi bi-calendar3" style={{ fontSize: "13px", flexShrink: 0 }} />
-        {renderButtonContent()}
+        <span className="d-inline-flex align-items-center gap-2 min-w-0 overflow-hidden">
+          <i className="bi bi-calendar3" style={{ fontSize: "13px", flexShrink: 0 }} />
+          {renderButtonContent()}
+        </span>
         <i
           className="bi bi-chevron-down"
           style={{ fontSize: "10px", opacity: 0.7, flexShrink: 0, marginLeft: "4px" }}

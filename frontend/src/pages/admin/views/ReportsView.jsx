@@ -10,6 +10,7 @@ import Form from "react-bootstrap/Form";
 import Dropdown from "react-bootstrap/Dropdown";
 import ReportDetailModal from "../components/ReportDetailModal";
 import CustomThreeDotsToggle from "../../../components/common/CustomThreeDotsToggle";
+import TableBulkHeader from "../../../components/common/TableBulkHeader";
 import { useToast } from "../../../context/ToastContext";
 import { mockStore } from "../../../services/mockStore";
 
@@ -167,64 +168,38 @@ export default function ReportsView({ reports = [], setReports }) {
         ))}
       </div>
 
-      {/* Bulk Action Banner */}
-      {selectedIds.length > 0 && (
-        <div
-          className="alert d-flex flex-wrap justify-content-between align-items-center py-2 px-3 mb-3 rounded-3 border"
-          style={{ backgroundColor: "var(--primary-soft)", borderColor: "var(--primary)", color: "var(--text)" }}
-        >
-          <div className="d-flex align-items-center gap-2 small fw-semibold">
-            <i className="bi bi-check2-circle fs-5 text-success"></i>
-            <span>Đã chọn <strong className="text-success">{selectedIds.length}</strong> báo cáo vi phạm</span>
-          </div>
-          <div className="d-flex gap-2 align-items-center flex-wrap">
-            <Button
-              variant="outline-success"
-              size="sm"
-              className="rounded-pill"
-              onClick={handleBulkResolve}
-            >
-              <i className="bi bi-check2-all me-1"></i>Đánh dấu đã xử lý
-            </Button>
-            <Button
-              variant="link"
-              size="sm"
-              className="text-decoration-none text-muted p-0 ms-2 small"
-              onClick={() => setSelectedReportIds([])}
-            >
-              Bỏ chọn
-            </Button>
-          </div>
-        </div>
-      )}
-
       {/* Reports Table */}
       <div className="table-responsive">
         <Table hover className="matcha-table align-middle mb-0">
-          <thead>
-            <tr>
-              <th style={{ width: "48px", textAlign: "center" }}>
-                <Form.Check
-                  className="matcha-checkbox-wrap"
-                  type="checkbox"
-                  checked={isAllSelected}
-                  ref={(input) => {
-                    if (input) input.indeterminate = isPartiallySelected;
-                  }}
-                  onChange={handleSelectAll}
-                  aria-label="Chọn tất cả báo cáo"
-                />
-              </th>
-              <th className="text-center text-nowrap" style={{ width: "100px" }}>Mã báo cáo</th>
-              <th className="text-start text-nowrap">Tiêu đề phản ánh</th>
-              <th className="text-start text-nowrap">Đối tượng bị báo cáo</th>
-              <th className="text-start text-nowrap">Người báo cáo</th>
-              <th className="text-center text-nowrap">Mức độ</th>
-              <th className="text-center text-nowrap">Thời gian</th>
-              <th className="text-center text-nowrap">Trạng thái</th>
-              <th className="text-center text-nowrap" style={{ width: "80px" }}>Thao tác</th>
-            </tr>
-          </thead>
+          <TableBulkHeader
+            selectedCount={selectedIds.length}
+            colSpan={8}
+            isAllSelected={isAllSelected}
+            isPartiallySelected={isPartiallySelected}
+            onSelectAll={handleSelectAll}
+            onClearSelection={() => setSelectedReportIds([])}
+            selectAllAriaLabel="Chọn tất cả báo cáo"
+            actions={
+              <Button
+                variant="outline-success"
+                size="sm"
+                className="rounded-pill"
+                onClick={handleBulkResolve}
+                title="Đánh dấu các báo cáo đã chọn là đã xử lý"
+              >
+                <i className="bi bi-check2-all me-1" aria-hidden="true"></i>Đánh dấu đã xử lý
+              </Button>
+            }
+          >
+            <th className="text-center text-nowrap" style={{ width: "100px" }}>Mã báo cáo</th>
+            <th className="text-start text-nowrap">Tiêu đề phản ánh</th>
+            <th className="text-start text-nowrap">Đối tượng bị báo cáo</th>
+            <th className="text-start text-nowrap">Người báo cáo</th>
+            <th className="text-center text-nowrap">Mức độ</th>
+            <th className="text-center text-nowrap">Thời gian</th>
+            <th className="text-center text-nowrap">Trạng thái</th>
+            <th className="text-center text-nowrap" style={{ width: "80px" }}>Thao tác</th>
+          </TableBulkHeader>
           <tbody>
             {filteredReports.length === 0 ? (
               <tr>

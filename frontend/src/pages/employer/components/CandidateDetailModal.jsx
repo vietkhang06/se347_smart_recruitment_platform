@@ -63,9 +63,11 @@ export default function CandidateDetailModal({
 
   if (!candidate) {
     return (
-      <Modal show={show} onHide={onHide}>
+      <Modal show={show} onHide={onHide} contentClassName="emp-modal-scope">
         <Modal.Header closeButton>
-          Hồ sơ không còn khả dụng
+          <Modal.Title as="h3" className="fs-5 mb-0">
+            Hồ sơ không còn khả dụng
+          </Modal.Title>
         </Modal.Header>
         <Modal.Body>
           Kiểm tra lại tài khoản và danh sách hồ sơ.
@@ -130,17 +132,18 @@ export default function CandidateDetailModal({
       size="lg"
       centered
       scrollable
+      contentClassName="emp-modal-scope"
     >
       <Modal.Header closeButton={!saving && !busy}>
         <div className="d-flex align-items-center gap-3">
           <div
-            className="rounded-circle d-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0 shadow-sm"
-            style={{ width: 52, height: 52, backgroundColor: "var(--primary)" }}
+            className="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0 shadow-sm"
+            style={{ width: 52, height: 52, backgroundColor: "var(--primary)", color: "var(--on-primary)" }}
           >
             {candidate.initials || candidate.candidateInitials || displayName.slice(0, 2).toUpperCase()}
           </div>
           <div>
-            <Modal.Title className="fs-5">
+            <Modal.Title as="h3" className="fs-5">
               {displayName}
             </Modal.Title>
             <small className="text-muted">
@@ -203,12 +206,12 @@ export default function CandidateDetailModal({
                 href={candidate.cvSnapshotUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="btn btn-sm btn-outline-success bg-white text-decoration-none"
+                className="btn btn-sm btn-outline-success bg-surface text-decoration-none"
               >
                 <i className="bi bi-file-earmark-pdf me-1"></i>Xem CV nộp kèm
               </a>
             ) : (
-              <span className="badge bg-white text-success border">
+              <span className="badge bg-surface text-success border">
                 <i className="bi bi-file-earmark-pdf me-1"></i>
                 {String(candidate.cvSnapshotUrl).split("/").pop()}
               </span>
@@ -238,7 +241,7 @@ export default function CandidateDetailModal({
           ))}
         </Row>
 
-        <h6>Kỹ năng chuyên môn</h6>
+        <h4 className="h6">Kỹ năng chuyên môn</h4>
         <div className="d-flex flex-wrap gap-1 mb-4">
           {Array.isArray(candidate.skills) && candidate.skills.length ? (
             candidate.skills.map((skill, index) => (
@@ -253,7 +256,7 @@ export default function CandidateDetailModal({
 
         {Array.isArray(candidate.workHistory) && candidate.workHistory.length > 0 && (
           <>
-            <h6>Kinh nghiệm làm việc</h6>
+            <h4 className="h6">Kinh nghiệm làm việc</h4>
             {candidate.workHistory.map((work, index) => (
               <div className="border rounded p-3 mb-2 bg-surface" key={index}>
                 <strong>{work.period} · {work.role}</strong>
@@ -265,7 +268,7 @@ export default function CandidateDetailModal({
 
         {(candidate.coverLetter || app?.coverLetter) && (
           <div className="mb-4">
-            <h6>Thư giới thiệu ứng viên (Cover Letter)</h6>
+            <h4 className="h6">Thư giới thiệu ứng viên (Cover Letter)</h4>
             <div
               className="small p-3 rounded border bg-surface-2"
               style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
@@ -277,9 +280,9 @@ export default function CandidateDetailModal({
 
         {history.length > 0 && (
           <div className="mb-4">
-            <h6 className="fw-bold mb-2 small text-uppercase text-muted">
+            <h4 className="h6 fw-bold mb-2 small text-uppercase text-muted">
               <i className="bi bi-clock-history me-1"></i>Lịch sử trạng thái ứng tuyển
-            </h6>
+            </h4>
             <div className="border rounded p-2 bg-surface small">
               {history.map((h, idx) => (
                 <div key={h.id || idx} className="d-flex justify-content-between py-1 border-bottom last-border-0">

@@ -371,7 +371,7 @@ export default function Header() {
                   }`}
                   onClick={() => handleEmployerTabClick("overview")}
                 >
-                  <i className="bi bi-speedometer2 tab-icon"></i>
+                  <i className="bi bi-speedometer2 tab-icon" aria-hidden="true"></i>
                   <span>Tổng quan</span>
                 </button>
 
@@ -384,11 +384,12 @@ export default function Header() {
                     }`}
                     onClick={() => handleEmployerTabClick("jobs")}
                   >
-                    <i className="bi bi-briefcase tab-icon"></i>
+                    <i className="bi bi-briefcase tab-icon" aria-hidden="true"></i>
                     <span>Tuyển dụng</span>
                     <i
                       className="bi bi-chevron-down ms-1 dropdown-arrow"
                       style={{ fontSize: "11px" }}
+                      aria-hidden="true"
                     ></i>
                   </button>
 
@@ -421,11 +422,12 @@ export default function Header() {
                     }`}
                     onClick={() => handleEmployerTabClick("profile")}
                   >
-                    <i className="bi bi-file-earmark-person tab-icon"></i>
+                    <i className="bi bi-file-earmark-person tab-icon" aria-hidden="true"></i>
                     <span>Hồ sơ</span>
                     <i
                       className="bi bi-chevron-down ms-1 dropdown-arrow"
                       style={{ fontSize: "11px" }}
+                      aria-hidden="true"
                     ></i>
                   </button>
 
@@ -461,7 +463,7 @@ export default function Header() {
                   }`}
                   onClick={() => handleAdminTabClick("overview")}
                 >
-                  <i className="bi bi-speedometer2 tab-icon"></i>
+                  <i className="bi bi-speedometer2 tab-icon" aria-hidden="true"></i>
                   <span>Tổng quan</span>
                 </button>
 
@@ -474,11 +476,12 @@ export default function Header() {
                     }`}
                     onClick={() => handleAdminTabClick("moderation")}
                   >
-                    <i className="bi bi-shield-check tab-icon"></i>
+                    <i className="bi bi-shield-check tab-icon" aria-hidden="true"></i>
                     <span>Quản lý</span>
                     <i
                       className="bi bi-chevron-down ms-1 dropdown-arrow"
                       style={{ fontSize: "11px" }}
+                      aria-hidden="true"
                     ></i>
                   </button>
 
@@ -511,11 +514,12 @@ export default function Header() {
                     }`}
                     onClick={() => handleAdminTabClick("categories")}
                   >
-                    <i className="bi bi-sliders tab-icon"></i>
+                    <i className="bi bi-sliders tab-icon" aria-hidden="true"></i>
                     <span>Hệ thống</span>
                     <i
                       className="bi bi-chevron-down ms-1 dropdown-arrow"
                       style={{ fontSize: "11px" }}
+                      aria-hidden="true"
                     ></i>
                   </button>
 
@@ -549,7 +553,7 @@ export default function Header() {
                   }`}
                   onClick={() => handleAdminTabClick("profile")}
                 >
-                  <i className="bi bi-person-badge tab-icon"></i>
+                  <i className="bi bi-person-badge tab-icon" aria-hidden="true"></i>
                   <span>Hồ sơ</span>
                 </button>
               </>
@@ -563,7 +567,7 @@ export default function Header() {
                     className={`header-nav-tab ${isActive ? "active" : ""}`}
                     onClick={closeNav}
                   >
-                    <i className={`bi ${tab.icon} tab-icon`}></i>
+                    <i className={`bi ${tab.icon} tab-icon`} aria-hidden="true"></i>
                     <span>{tab.label}</span>
                   </Link>
                 );

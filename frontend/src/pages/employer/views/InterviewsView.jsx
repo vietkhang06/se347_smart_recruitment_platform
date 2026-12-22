@@ -16,6 +16,16 @@ import {
 import { interviewService } from "../../../services";
 import MatchaDatePicker from "../../../components/common/MatchaDatePicker";
 import MatchaSelect from "../../../components/common/MatchaSelect";
+import TableBulkHeader from "../../../components/common/TableBulkHeader";
+import ConfirmItemsModal from "../../../components/common/ConfirmItemsModal";
+
+const INTERVIEW_TYPE_OPTIONS = [
+  "Google Meet (Trực tuyến)",
+  "Zoom (Trực tuyến)",
+  "Microsoft Teams (Trực tuyến)",
+  "Trực tiếp tại văn phòng",
+  "Phỏng vấn qua điện thoại"
+];
 
 // Nút 3 chấm thao tác tùy biến đồng bộ với JobsView và CandidatesView
 const CustomThreeDotsToggle = forwardRef(({ onClick, disabled }, ref) => (
@@ -129,6 +139,7 @@ export default function InterviewsView({
 
   // Multi-row selection
   const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkCancelItems, setBulkCancelItems] = useState([]);
 
   // Modals state
   const [editing, setEditing] = useState(null);
@@ -232,26 +243,36 @@ export default function InterviewsView({
     }
   };
 
-  const handleBulkCancel = async () => {
-    if (
-      window.confirm(
-        `Xác nhận hủy ${selectedIds.length} lịch phỏng vấn đã chọn?`
-      )
-    ) {
-      try {
-        setIsSubmitting(true);
-        for (const id of selectedIds) {
-          await interviewService.cancelInterview(id, "Hủy hàng loạt bởi Nhà tuyển dụng");
-        }
-        const refreshed = await interviewService.getInterviews();
-        setInterviews(refreshed);
-        showToast(`Đã hủy ${selectedIds.length} lịch phỏng vấn đã chọn.`);
-        setSelectedIds([]);
-      } catch (err) {
-        showToast(err.message || "Không thể hủy lịch.", "danger");
-      } finally {
-        setIsSubmitting(false);
+  const handleBulkCancel = () => {
+    const items = selectedIds
+      .map((id) => interviews.find((item) => item.id === id))
+      .filter(Boolean)
+      .map((item) => ({
+        id: item.id,
+        title: `${item.candidate}${item.role ? ` — ${item.role}` : ""}`,
+        meta: `${item.candidate} · ${item.time || "Chưa rõ giờ"}${item.date ? ` (${item.date})` : ""}`
+      }));
+    if (items.length > 0) {
+      setBulkCancelItems(items);
+    }
+  };
+
+  const handleConfirmBulkCancel = async (ids) => {
+    try {
+      setIsSubmitting(true);
+      for (const id of ids) {
+        await interviewService.cancelInterview(id, "Hủy hàng loạt bởi Nhà tuyển dụng");
       }
+      const refreshed = await interviewService.getInterviews();
+      setInterviews(refreshed);
+      showToast(`Đã hủy ${ids.length} lịch phỏng vấn đã chọn.`);
+      setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+      return true;
+    } catch (err) {
+      showToast(err.message || "Không thể hủy lịch.", "danger");
+      throw err;
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -269,16 +290,31 @@ export default function InterviewsView({
 
   // Mở modal điều chỉnh
   const openEditModal = (item) => {
+    const existingType = String(item.type || "").trim();
     setEditing({
       ...item,
       date: /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : item.date || "",
       meetingLink: item.meetingLink || "",
       note: item.note || "",
       people: item.people || "",
-      type: item.type || "Google Meet (Trực tuyến)"
+      originalType: existingType,
+      type: existingType || "Google Meet (Trực tuyến)"
     });
     setModalError("");
   };
+
+  const editTypeOptions = (() => {
+    const opts = [...INTERVIEW_TYPE_OPTIONS];
+    const extras = [editing?.originalType, editing?.type]
+      .map((val) => String(val || "").trim())
+      .filter(Boolean);
+    for (const extra of extras) {
+      if (!opts.includes(extra)) {
+        opts.unshift(extra);
+      }
+    }
+    return opts;
+  })();
 
   // Lưu chỉnh sửa lịch
   const handleSaveEdit = async (event) => {
@@ -576,82 +612,69 @@ export default function InterviewsView({
           </div>
         )}
 
-        {/* Bulk Action Banner khi chọn nhiều dòng */}
-        {selectedIds.length > 0 && (
-          <div className="p-3 mb-3 rounded-3 bg-surface-2 border d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div className="small">
-              Đã chọn <strong>{selectedIds.length}</strong> cuộc phỏng vấn
-            </div>
-
-            <div className="d-flex gap-2 align-items-center flex-wrap">
-              <Button
-                variant="outline-success"
-                size="sm"
-                className="rounded-pill"
-                onClick={() => handleBulkUpdateStatus("Đã xác nhận")}
-              >
-                <i className="bi bi-check2 me-1" />
-                Đánh dấu Xác nhận
-              </Button>
-
-              <Button
-                variant="outline-info"
-                size="sm"
-                className="rounded-pill"
-                onClick={() => handleBulkUpdateStatus("Hoàn tất")}
-              >
-                <i className="bi bi-check-all me-1" />
-                Đánh dấu Hoàn tất
-              </Button>
-
-              <Button
-                variant="outline-danger"
-                size="sm"
-                className="rounded-pill"
-                onClick={handleBulkCancel}
-              >
-                <i className="bi bi-trash me-1" />
-                Hủy đã chọn
-              </Button>
-
-              <Button
-                variant="link"
-                size="sm"
-                className="text-decoration-none text-muted p-0 ms-2 small"
-                onClick={() => setSelectedIds([])}
-              >
-                Bỏ chọn
-              </Button>
-            </div>
-          </div>
-        )}
-
         {/* Bảng dữ liệu phỏng vấn: Thiết kế đồng bộ hoàn toàn với JobsView và CandidatesView */}
         <div className="table-responsive">
           <Table hover className="matcha-table align-middle mb-0">
-            <thead>
-              <tr>
-                <th style={{ width: 48, textAlign: "center" }}>
-                  <Form.Check
-                    className="matcha-checkbox-wrap"
-                    type="checkbox"
-                    checked={isAllSelected}
-                    ref={(input) => {
-                      if (input) input.indeterminate = isPartiallySelected;
-                    }}
-                    onChange={handleSelectAll}
-                    aria-label="Chọn tất cả cuộc phỏng vấn trang này"
-                  />
-                </th>
-                <th className="text-center text-nowrap" style={{ minWidth: 110 }}>Thời gian</th>
-                <th className="text-start text-nowrap" style={{ minWidth: 160 }}>Ứng viên</th>
-                <th className="text-start text-nowrap" style={{ minWidth: 170 }}>Vị trí ứng tuyển</th>
-                <th className="text-start text-nowrap" style={{ minWidth: 150 }}>Hình thức</th>
-                <th className="text-start text-nowrap" style={{ minWidth: 150 }}>Hội đồng</th>
-                <th className="text-center text-nowrap" style={{ minWidth: 160 }}>Trạng thái & Phản hồi</th>
-                <th className="text-center text-nowrap" style={{ width: 85, minWidth: 80 }}>Thao tác</th>
-              </tr>
-            </thead>
+            <TableBulkHeader
+              selectedCount={selectedIds.length}
+              colSpan={7}
+              isAllSelected={isAllSelected}
+              isPartiallySelected={isPartiallySelected}
+              onSelectAll={handleSelectAll}
+              onClearSelection={() => setSelectedIds([])}
+              selectAllAriaLabel="Chọn tất cả cuộc phỏng vấn trang này"
+              disabled={isSubmitting}
+              actions={
+                <>
+                  <Button
+                    variant="outline-success"
+                    size="sm"
+                    className="rounded-pill"
+                    disabled={isSubmitting}
+                    onClick={() => handleBulkUpdateStatus("Đã xác nhận")}
+                    title="Đánh dấu Xác nhận"
+                    aria-label="Đánh dấu Xác nhận các lịch phỏng vấn đã chọn"
+                  >
+                    <i className="bi bi-check2 me-1" aria-hidden="true" />
+                    Xác nhận
+                  </Button>
+
+                  <Button
+                    variant="outline-info"
+                    size="sm"
+                    className="rounded-pill"
+                    disabled={isSubmitting}
+                    onClick={() => handleBulkUpdateStatus("Hoàn tất")}
+                    title="Đánh dấu Hoàn tất"
+                    aria-label="Đánh dấu Hoàn tất các lịch phỏng vấn đã chọn"
+                  >
+                    <i className="bi bi-check-all me-1" aria-hidden="true" />
+                    Hoàn tất
+                  </Button>
+
+                  <Button
+                    variant="outline-danger"
+                    size="sm"
+                    className="rounded-pill"
+                    disabled={isSubmitting}
+                    onClick={handleBulkCancel}
+                    title="Hủy các lịch phỏng vấn đã chọn"
+                    aria-label="Hủy các lịch phỏng vấn đã chọn"
+                  >
+                    <i className="bi bi-calendar-x me-1" aria-hidden="true" />
+                    Hủy lịch
+                  </Button>
+                </>
+              }
+            >
+              <th className="text-center text-nowrap" style={{ minWidth: 110 }}>Thời gian</th>
+              <th className="text-start text-nowrap" style={{ minWidth: 160 }}>Ứng viên</th>
+              <th className="text-start text-nowrap" style={{ minWidth: 170 }}>Vị trí ứng tuyển</th>
+              <th className="text-start text-nowrap" style={{ minWidth: 150 }}>Hình thức</th>
+              <th className="text-start text-nowrap" style={{ minWidth: 150 }}>Hội đồng</th>
+              <th className="text-center text-nowrap" style={{ minWidth: 160 }}>Trạng thái & Phản hồi</th>
+              <th className="text-center text-nowrap" style={{ width: 85, minWidth: 80 }}>Thao tác</th>
+            </TableBulkHeader>
 
             <tbody>
               {filteredInterviews.length === 0 ? (
@@ -902,15 +925,14 @@ export default function InterviewsView({
                 <div className="col-md-6">
                   <Form.Group>
                     <Form.Label className="small fw-semibold">Ngày phỏng vấn *</Form.Label>
-                    <div>
-                      <MatchaDatePicker
-                        value={editing.date || ""}
-                        onChange={(d) => setEditing({ ...editing, date: d })}
-                        placeholder="Chọn ngày phỏng vấn"
-                        showSelectedTag={true}
-                        outputFormat="YYYY-MM-DD"
-                      />
-                    </div>
+                    <MatchaDatePicker
+                      value={editing.date || ""}
+                      onChange={(d) => setEditing({ ...editing, date: d })}
+                      placeholder="Chọn ngày phỏng vấn"
+                      showSelectedTag={false}
+                      fullWidth={true}
+                      outputFormat="YYYY-MM-DD"
+                    />
                   </Form.Group>
                 </div>
 
@@ -939,13 +961,7 @@ export default function InterviewsView({
                 onChange={(nextType) =>
                   setEditing({ ...editing, type: nextType })
                 }
-                options={[
-                  "Google Meet (Trực tuyến)",
-                  "Zoom (Trực tuyến)",
-                  "Microsoft Teams (Trực tuyến)",
-                  "Trực tiếp tại văn phòng",
-                  "Phỏng vấn qua điện thoại"
-                ]}
+                options={editTypeOptions}
               />
 
               <Form.Group className="mb-3">
@@ -1093,6 +1109,17 @@ export default function InterviewsView({
           </Form>
         )}
       </Modal>
+      <ConfirmItemsModal
+        show={bulkCancelItems.length > 0}
+        items={bulkCancelItems}
+        itemNoun="lịch phỏng vấn"
+        confirmLabel="Hủy lịch"
+        actionVerb="Hủy"
+        warningText="Các buổi phỏng vấn đã chọn sẽ chuyển sang trạng thái Đã hủy và gửi thông báo đến ứng viên."
+        danger={true}
+        onConfirm={handleConfirmBulkCancel}
+        onHide={() => setBulkCancelItems([])}
+      />
     </div>
   );
 }

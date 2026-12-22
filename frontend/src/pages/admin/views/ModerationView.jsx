@@ -7,6 +7,7 @@ import Form from "react-bootstrap/Form";
 import Dropdown from "react-bootstrap/Dropdown";
 import ModerationModal from "../components/ModerationModal";
 import CustomThreeDotsToggle from "../../../components/common/CustomThreeDotsToggle";
+import TableBulkHeader from "../../../components/common/TableBulkHeader";
 import { useToast } from "../../../context/ToastContext";
 import { mockStore } from "../../../services/mockStore";
 
@@ -123,71 +124,48 @@ export default function ModerationView({ reviews, setReviews }) {
         </button>
       </div>
 
-      {/* Bulk Action Banner */}
-      {selectedReviewIds.length > 0 && (
-        <div
-          className="alert d-flex flex-wrap justify-content-between align-items-center py-2 px-3 mb-3 rounded-3 border"
-          style={{ backgroundColor: "var(--primary-soft)", borderColor: "var(--primary)", color: "var(--text)" }}
-        >
-          <div className="d-flex align-items-center gap-2 small fw-semibold">
-            <i className="bi bi-check2-circle fs-5 text-success"></i>
-            <span>Đã chọn <strong className="text-success">{selectedReviewIds.length}</strong> hồ sơ kiểm duyệt</span>
-          </div>
-          <div className="d-flex gap-2 align-items-center flex-wrap">
-            <Button
-              variant="outline-success"
-              size="sm"
-              className="rounded-pill"
-              onClick={handleBulkApprove}
-            >
-              <i className="bi bi-check2-all me-1"></i>Duyệt tất cả đã chọn
-            </Button>
-            <Button
-              variant="outline-danger"
-              size="sm"
-              className="rounded-pill"
-              onClick={handleBulkReject}
-            >
-              <i className="bi bi-x-circle me-1"></i>Từ chối đã chọn
-            </Button>
-            <Button
-              variant="link"
-              size="sm"
-              className="text-decoration-none text-muted p-0 ms-2 small"
-              onClick={() => setSelectedReviewIds([])}
-            >
-              Bỏ chọn
-            </Button>
-          </div>
-        </div>
-      )}
-
       {/* Review Queue Table */}
       <div className="table-responsive">
         <Table hover className="matcha-table align-middle mb-0">
-          <thead>
-            <tr>
-              <th style={{ width: "48px", textAlign: "center" }}>
-                <Form.Check
-                  className="matcha-checkbox-wrap"
-                  type="checkbox"
-                  checked={isAllSelected}
-                  ref={(input) => {
-                    if (input) input.indeterminate = isPartiallySelected;
-                  }}
-                  onChange={handleSelectAll}
-                  aria-label="Chọn tất cả hồ sơ"
-                />
-              </th>
-              <th className="text-center text-nowrap" style={{ width: "110px" }}>Mã đối soát</th>
-              <th className="text-start text-nowrap">Tiêu đề / Đối tượng</th>
-              <th className="text-start text-nowrap">Đơn vị gửi duyệt</th>
-              <th className="text-center text-nowrap">Đánh giá rủi ro AI</th>
-              <th className="text-center text-nowrap">Thời gian nộp</th>
-              <th className="text-center text-nowrap">Trạng thái</th>
-              <th className="text-center text-nowrap" style={{ width: "80px" }}>Thao tác</th>
-            </tr>
-          </thead>
+          <TableBulkHeader
+            selectedCount={selectedReviewIds.length}
+            colSpan={7}
+            isAllSelected={isAllSelected}
+            isPartiallySelected={isPartiallySelected}
+            onSelectAll={handleSelectAll}
+            onClearSelection={() => setSelectedReviewIds([])}
+            selectAllAriaLabel="Chọn tất cả hồ sơ"
+            actions={
+              <>
+                <Button
+                  variant="outline-success"
+                  size="sm"
+                  className="rounded-pill"
+                  onClick={handleBulkApprove}
+                  title="Phê duyệt tất cả hồ sơ đã chọn"
+                >
+                  <i className="bi bi-check2-all me-1" aria-hidden="true"></i>Duyệt tất cả đã chọn
+                </Button>
+                <Button
+                  variant="outline-danger"
+                  size="sm"
+                  className="rounded-pill"
+                  onClick={handleBulkReject}
+                  title="Từ chối các hồ sơ đã chọn"
+                >
+                  <i className="bi bi-x-circle me-1" aria-hidden="true"></i>Từ chối đã chọn
+                </Button>
+              </>
+            }
+          >
+            <th className="text-center text-nowrap" style={{ width: "110px" }}>Mã đối soát</th>
+            <th className="text-start text-nowrap">Tiêu đề / Đối tượng</th>
+            <th className="text-start text-nowrap">Đơn vị gửi duyệt</th>
+            <th className="text-center text-nowrap">Đánh giá rủi ro AI</th>
+            <th className="text-center text-nowrap">Thời gian nộp</th>
+            <th className="text-center text-nowrap">Trạng thái</th>
+            <th className="text-center text-nowrap" style={{ width: "80px" }}>Thao tác</th>
+          </TableBulkHeader>
           <tbody>
             {filteredReviews.length === 0 ? (
               <tr>

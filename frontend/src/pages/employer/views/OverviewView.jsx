@@ -22,6 +22,7 @@ export default function OverviewView({ employerData, onOpenCandidate, onNavigate
 
   return (
     <div data-aos="fade-up">
+      <h3 className="visually-hidden">Tổng quan</h3>
       {/* 4 Metric KPI Cards */}
       <Row className="g-3 mb-4">
         {metrics.map((m, idx) => (
@@ -46,7 +47,7 @@ export default function OverviewView({ employerData, onOpenCandidate, onNavigate
           <Card className="matcha-card p-4 border-0 shadow-sm h-100">
             <div className="d-flex justify-content-between align-items-center mb-3">
               <div>
-                <h5 className="fw-bold mb-0">Hiệu suất tuyển dụng 7 ngày gần nhất</h5>
+                <h4 className="h5 fw-bold mb-0">Hiệu suất tuyển dụng 7 ngày gần nhất</h4>
                 <p className="text-muted small mb-0">Lượt nộp hồ sơ & lượt xem tin tương tác</p>
               </div>
               <span className="badge bg-success bg-opacity-10 text-success p-2">Dữ liệu hệ thống</span>
@@ -65,7 +66,7 @@ export default function OverviewView({ employerData, onOpenCandidate, onNavigate
         <Col lg={4}>
           <Card className="matcha-card p-4 border-0 shadow-sm h-100 d-flex flex-column">
             <div className="d-flex justify-content-between align-items-center mb-3">
-              <h5 className="fw-bold mb-0">Lịch phỏng vấn</h5>
+              <h4 className="h5 fw-bold mb-0">Lịch phỏng vấn</h4>
               <button
                 type="button"
                 className="btn btn-link btn-sm text-success p-0 text-decoration-none fw-semibold"
@@ -94,7 +95,7 @@ export default function OverviewView({ employerData, onOpenCandidate, onNavigate
               )}
             </div>
 
-            <h6 className="fw-bold mb-2">Hoạt động mới nhất</h6>
+            <h5 className="h6 fw-bold mb-2">Hoạt động mới nhất</h5>
             <div className="d-flex flex-column gap-2 small text-muted mt-auto">
               {activity.length === 0 ? (
                 <div className="text-muted small">Chưa có hoạt động tuyển dụng gần đây.</div>
@@ -115,7 +116,7 @@ export default function OverviewView({ employerData, onOpenCandidate, onNavigate
       <Card className="matcha-card p-4 border-0 shadow-sm">
         <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
           <div>
-            <h5 className="fw-bold mb-0">Ứng viên phù hợp nhất (AI Matching)</h5>
+            <h4 className="h5 fw-bold mb-0">Ứng viên phù hợp nhất (AI Matching)</h4>
             <p className="text-muted small mb-0">Được sắp xếp theo độ tương thích với các vị trí đang mở</p>
           </div>
           <div className="d-flex gap-2">
@@ -146,8 +147,8 @@ export default function OverviewView({ employerData, onOpenCandidate, onNavigate
                     <div className="d-flex justify-content-between align-items-start mb-2">
                       <div className="d-flex align-items-center gap-2 overflow-hidden">
                         <div
-                          className="rounded-circle d-flex align-items-center justify-content-center fw-bold text-white shadow-sm flex-shrink-0"
-                          style={{ width: "36px", height: "36px", backgroundColor: "var(--primary)", fontSize: "12px" }}
+                          className="rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm flex-shrink-0"
+                          style={{ width: "36px", height: "36px", backgroundColor: "var(--primary)", color: "var(--on-primary)", fontSize: "12px" }}
                         >
                           {c.initials || c.candidateInitials || "UV"}
                         </div>

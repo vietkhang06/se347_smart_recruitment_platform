@@ -12,6 +12,7 @@ import Dropdown from "react-bootstrap/Dropdown";
 import UserDetailModal from "../components/UserDetailModal";
 import UserCreateModal from "../components/UserCreateModal";
 import CustomThreeDotsToggle from "../../../components/common/CustomThreeDotsToggle";
+import TableBulkHeader from "../../../components/common/TableBulkHeader";
 import { useToast } from "../../../context/ToastContext";
 
 function exportUsers(users) {
@@ -263,79 +264,61 @@ export default function UsersView({ users = [], setUsers, onRefresh }) {
         </div>
       </div>
 
-      {/* Bulk Action Banner */}
-      {selectedIds.length > 0 && (
-        <div
-          className="alert d-flex flex-wrap justify-content-between align-items-center py-2 px-3 mb-3 rounded-3 border"
-          style={{ backgroundColor: "var(--primary-soft)", borderColor: "var(--primary)", color: "var(--text)" }}
-        >
-          <div className="d-flex align-items-center gap-2 small fw-semibold">
-            <i className="bi bi-check2-circle fs-5 text-success"></i>
-            <span>Đã chọn <strong className="text-success">{selectedIds.length}</strong> tài khoản người dùng</span>
-          </div>
-          <div className="d-flex gap-2 align-items-center flex-wrap">
-            <Button
-              variant="outline-success"
-              size="sm"
-              className="rounded-pill"
-              onClick={handleBulkActivate}
-            >
-              <i className="bi bi-unlock me-1"></i>Kích hoạt đã chọn
-            </Button>
-            <Button
-              variant="outline-warning"
-              size="sm"
-              className="rounded-pill"
-              onClick={handleBulkLock}
-            >
-              <i className="bi bi-lock me-1"></i>Tạm khóa đã chọn
-            </Button>
-            <Button
-              variant="outline-danger"
-              size="sm"
-              className="rounded-pill"
-              onClick={handleBulkDelete}
-            >
-              <i className="bi bi-trash me-1"></i>Xóa đã chọn
-            </Button>
-            <Button
-              variant="link"
-              size="sm"
-              className="text-decoration-none text-muted p-0 ms-2 small"
-              onClick={() => setSelectedUserIds([])}
-            >
-              Bỏ chọn
-            </Button>
-          </div>
-        </div>
-      )}
-
       {/* Users Table */}
       <div className="table-responsive">
         <Table hover className="matcha-table align-middle mb-0">
-          <thead>
-            <tr>
-              <th style={{ width: "48px", textAlign: "center" }}>
-                <Form.Check
-                  className="matcha-checkbox-wrap"
-                  type="checkbox"
-                  checked={isAllSelected}
-                  ref={(input) => {
-                    if (input) input.indeterminate = isPartiallySelected;
-                  }}
-                  onChange={handleSelectAll}
-                  aria-label="Chọn tất cả người dùng"
-                />
-              </th>
-              <th className="text-center text-nowrap" style={{ width: "110px" }}>Mã người dùng</th>
-              <th className="text-start text-nowrap">Họ và tên / Doanh nghiệp</th>
-              <th className="text-start text-nowrap">Email liên hệ</th>
-              <th className="text-center text-nowrap">Vai trò</th>
-              <th className="text-center text-nowrap">Ngày tham gia</th>
-              <th className="text-center text-nowrap">Trạng thái</th>
-              <th className="text-center text-nowrap" style={{ width: "80px" }}>Thao tác</th>
-            </tr>
-          </thead>
+          <TableBulkHeader
+            selectedCount={selectedIds.length}
+            colSpan={7}
+            isAllSelected={isAllSelected}
+            isPartiallySelected={isPartiallySelected}
+            onSelectAll={handleSelectAll}
+            onClearSelection={() => setSelectedUserIds([])}
+            selectAllAriaLabel="Chọn tất cả người dùng"
+            disabled={busy}
+            actions={
+              <>
+                <Button
+                  variant="outline-success"
+                  size="sm"
+                  className="rounded-pill"
+                  disabled={busy}
+                  onClick={handleBulkActivate}
+                  title="Kích hoạt các tài khoản đã chọn"
+                >
+                  <i className="bi bi-unlock me-1" aria-hidden="true"></i>Kích hoạt đã chọn
+                </Button>
+                <Button
+                  variant="outline-warning"
+                  size="sm"
+                  className="rounded-pill"
+                  disabled={busy}
+                  onClick={handleBulkLock}
+                  title="Tạm khóa các tài khoản đã chọn"
+                >
+                  <i className="bi bi-lock me-1" aria-hidden="true"></i>Tạm khóa đã chọn
+                </Button>
+                <Button
+                  variant="outline-danger"
+                  size="sm"
+                  className="rounded-pill"
+                  disabled={busy}
+                  onClick={handleBulkDelete}
+                  title="Xóa các tài khoản đã chọn"
+                >
+                  <i className="bi bi-trash me-1" aria-hidden="true"></i>Xóa đã chọn
+                </Button>
+              </>
+            }
+          >
+            <th className="text-center text-nowrap" style={{ width: "110px" }}>Mã người dùng</th>
+            <th className="text-start text-nowrap">Họ và tên / Doanh nghiệp</th>
+            <th className="text-start text-nowrap">Email liên hệ</th>
+            <th className="text-center text-nowrap">Vai trò</th>
+            <th className="text-center text-nowrap">Ngày tham gia</th>
+            <th className="text-center text-nowrap">Trạng thái</th>
+            <th className="text-center text-nowrap" style={{ width: "80px" }}>Thao tác</th>
+          </TableBulkHeader>
           <tbody>
             {filteredUsers.length === 0 ? (
               <tr>
@@ -369,12 +352,13 @@ export default function UsersView({ users = [], setUsers, onRefresh }) {
                     <td className="text-start fw-semibold">
                       <div className="d-flex align-items-center gap-2">
                         <div
-                          className="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow-sm flex-shrink-0"
+                          className="rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm flex-shrink-0"
                           style={{
                             width: "32px",
                             height: "32px",
                             fontSize: "12px",
-                            backgroundColor: isRoleEmployer ? "var(--primary)" : isRoleAdmin ? "#0f172a" : "var(--purple)"
+                            backgroundColor: isRoleEmployer ? "var(--primary)" : isRoleAdmin ? "#0f172a" : "var(--purple)",
+                            color: isRoleEmployer ? "var(--on-primary)" : "#ffffff"
                           }}
                         >
                           {typeof u.avatar === "string" && /^(https?:|data:image\/|blob:|\/)/i.test(u.avatar) ? <img src={u.avatar} alt={u.name || "Ảnh người dùng"} className="rounded-circle w-100 h-100" style={{objectFit: "cover"}} /> : String(u.avatar || u.name || u.fullName || "US").slice(0, 2).toUpperCase()}
