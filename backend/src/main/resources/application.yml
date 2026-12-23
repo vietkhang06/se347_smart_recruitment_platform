@@ -30,6 +30,10 @@ spring:
     multipart:
       max-file-size: ${MATCHAJOB_CV_MAX_FILE_SIZE:10MB}
       max-request-size: ${MATCHAJOB_CV_MAX_REQUEST_SIZE:11MB}
+  task:
+    scheduling:
+      pool:
+        size: ${MATCHAJOB_SCHEDULER_POOL_SIZE:4}
 
 matchajob:
   upload-dir: ${MATCHAJOB_UPLOAD_DIR:target/uploads/cv}
@@ -47,11 +51,15 @@ matchajob:
     max-file-size: ${MATCHAJOB_CV_MAX_FILE_SIZE:10MB}
     processing:
       enabled: ${MATCHAJOB_CV_PROCESSING_ENABLED:true}
-      poll-delay-ms: ${MATCHAJOB_CV_PROCESSING_POLL_DELAY_MS:2000}
+      poll-delay-ms: ${MATCHAJOB_CV_PROCESSING_POLL_DELAY_MS:1000}
+      concurrency: ${MATCHAJOB_CV_CONCURRENCY:2}
+      batch-size: ${MATCHAJOB_CV_BATCH_SIZE:10}
   matching:
     processing:
       enabled: ${MATCHAJOB_MATCHING_PROCESSING_ENABLED:true}
-      poll-delay-ms: ${MATCHAJOB_MATCHING_PROCESSING_POLL_DELAY_MS:3000}
+      poll-delay-ms: ${MATCHAJOB_MATCHING_PROCESSING_POLL_DELAY_MS:1000}
+      concurrency: ${MATCHAJOB_MATCHING_CONCURRENCY:4}
+      batch-size: ${MATCHAJOB_MATCHING_BATCH_SIZE:10}
     scoring:
       config-version: ${MATCHAJOB_SCORING_CONFIG_VERSION:v1.0-hybrid-60-40}
       algorithm-id: ${MATCHAJOB_SCORING_ALGORITHM_ID:hybrid-rule-semantic-v1}
