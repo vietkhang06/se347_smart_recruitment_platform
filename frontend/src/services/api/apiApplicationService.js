@@ -38,6 +38,9 @@ export const apiApplicationService = {
   async triggerMatchingEvaluation(applicationId, options = {}) {
     return validateMatchingResult(await httpClient.post(`/v1/applications/${path(applicationId)}/match`, undefined, options), applicationId);
   },
+  async reanalyzeMatching(applicationId, options = {}) {
+    return validateMatchingResult(await httpClient.post(`/v1/applications/${path(applicationId)}/match/reanalyze`, undefined, options), applicationId);
+  },
   async getApplicationMatchScore(applicationId) {
     const result = await this.getMatchingResult(applicationId);
     return { ...result, rationale: result.explanation };

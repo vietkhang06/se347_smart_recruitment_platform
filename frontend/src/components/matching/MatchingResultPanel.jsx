@@ -31,19 +31,23 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
   useEffect(() => { loaded.current = onResultLoaded; }, [onResultLoaded]);
   const polls = useRef(0);
   const lastCompleted = useRef("");
-  const load = useCallback(async (trigger = false, background = false) => {
+  const load = useCallback(async (mode = "get", background = false) => {
     if (!active || !applicationId || !IS_API || request.current.busy) return;
+    const effectiveMode = mode === true ? "trigger" : mode === false ? "get" : mode;
+    const isMutation = effectiveMode === "trigger" || effectiveMode === "reanalyze";
     const sequence = ++request.current.sequence;
     const controller = new AbortController();
     request.current.controller = controller;
     request.current.busy = true;
     if (!background) setState(previous => ({ ...previous, id: applicationId, loading: true, error: null }));
     try {
-      const result = trigger
-        ? await apiApplicationService.triggerMatchingEvaluation(applicationId, { signal: controller.signal })
-        : await apiApplicationService.getMatchingResult(applicationId, { signal: controller.signal });
+      const result = effectiveMode === "reanalyze"
+        ? await apiApplicationService.reanalyzeMatching(applicationId, { signal: controller.signal })
+        : effectiveMode === "trigger"
+          ? await apiApplicationService.triggerMatchingEvaluation(applicationId, { signal: controller.signal })
+          : await apiApplicationService.getMatchingResult(applicationId, { signal: controller.signal });
       if (sequence !== request.current.sequence || controller.signal.aborted) return;
-      if (trigger) polls.current = 0;
+      if (isMutation) polls.current = 0;
       setState({ id: applicationId, result, error: null, loading: false, refreshRequired: false, pollingStopped: polls.current >= MAX_POLLS });
       loaded.current?.(result);
       const key = `${applicationId}:${result.evaluatedAt}`;
@@ -61,7 +65,7 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
         result: accessDenied ? null : previous.result,
         error,
         loading: false,
-        refreshRequired: !accessDenied && (trigger || previous.refreshRequired)
+        refreshRequired: !accessDenied && (isMutation || previous.refreshRequired)
       }));
     } finally {
       if (sequence === request.current.sequence) request.current.busy = false;
@@ -239,8 +243,13 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
       {!accessError && (
         <div className="d-flex flex-wrap gap-2 mt-3">
           {canRun && (
-            <Button size="sm" disabled={current.loading || wait > 0} onClick={() => load(true)}>
+            <Button size="sm" disabled={current.loading || wait > 0} onClick={() => load("trigger")}>
               {wait > 0 ? `Thử lại sau ${wait}s` : "Chạy đối sánh"}
+            </Button>
+          )}
+          {result?.status === "FAILED" && !current.error && (
+            <Button size="sm" variant="primary" disabled={current.loading} onClick={() => { polls.current = 0; void load("reanalyze"); }}>
+              Phân tích lại
             </Button>
           )}
           <Button size="sm" variant="outline-secondary" disabled={current.loading} onClick={() => { polls.current = 0; void load(); }}>
