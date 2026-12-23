@@ -6,6 +6,7 @@ import com.matchajob.matching.service.MatchingResultMapper;
 import com.matchajob.matching.service.MatchingService;
 import com.matchajob.matching.service.MatchingException;
 import com.matchajob.processing.model.ProcessingJob;
+import com.matchajob.processing.service.ProcessingJobConflictException;
 import com.matchajob.processing.service.ProcessingJobService;
 import com.matchajob.security.ResourceOwnershipService;
 import com.matchajob.security.SecurityUtils;
@@ -89,6 +90,40 @@ public class MatchController {
         return ResponseEntity.accepted().body(response);
     }
 
+    @PostMapping("/{applicationId}/match/reanalyze")
+    @Operation(
+            summary = "Re-queue CV-JD matching for a failed or retry-exhausted application",
+            description = "Resets a failed or retry-exhausted matching job back to PENDING and returns 202 Accepted with the updated status snapshot.",
+            responses = {
+                    @ApiResponse(responseCode = "202", description = "Matching re-queued", content = @Content(schema = @Schema(implementation = MatchingResultResponse.class))),
+                    @ApiResponse(responseCode = "401", description = "Authentication required"),
+                    @ApiResponse(responseCode = "403", description = "User cannot access this application"),
+                    @ApiResponse(responseCode = "404", description = "Application not found"),
+                    @ApiResponse(responseCode = "409", description = "Matching already completed or currently in progress")
+            })
+    public ResponseEntity<MatchingResultResponse> reanalyzeMatch(
+            @Parameter(description = "Application ID whose saved CV snapshot should be re-evaluated")
+            @PathVariable UUID applicationId,
+            Authentication authentication) {
+
+        checkApplicationAccess(applicationId, authentication);
+        if (matchingService.getMatchResult(applicationId).isPresent()) {
+            throw new MatchingException(
+                    HttpStatus.CONFLICT,
+                    "MATCHING_ALREADY_COMPLETED",
+                    "Matching has already completed for this application.",
+                    false,
+                    null
+            );
+        }
+        String idempotencyKey = "app_match_" + applicationId;
+        processingJobService.requeueForReanalysis(
+                "APPLICATION_MATCHING", "application", applicationId, idempotencyKey);
+
+        MatchingResultResponse response = matchingService.getMatchResultStatus(applicationId);
+        return ResponseEntity.accepted().body(response);
+    }
+
     /**
      * Read result/status for an application. When no score has been saved yet, this endpoint
      * returns 200 with a PENDING/PROCESSING/FAILED/NOT_STARTED state and null scores.
@@ -126,6 +161,17 @@ public class MatchController {
         problem.setProperty("retryable", exception.isRetryable());
         problem.setProperty("retryAfter", exception.getRetryAfter());
         return ResponseEntity.status(exception.getStatus()).contentType(org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+    }
+
+    @ExceptionHandler(ProcessingJobConflictException.class)
+    public ResponseEntity<ProblemDetail> handleJobConflict(ProcessingJobConflictException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setTitle("Matching is currently in progress");
+        problem.setType(URI.create("https://matchajob.com/errors/matching-in-progress"));
+        problem.setProperty("code", "MATCHING_IN_PROGRESS");
+        problem.setProperty("retryable", false);
+        problem.setProperty("retryAfter", null);
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON).body(problem);
     }
 
     private void checkApplicationAccess(UUID applicationId, Authentication authentication) {

@@ -1,14 +1,21 @@
-
 package com.matchajob.matching.service;
 
 import com.matchajob.processing.model.ProcessingJob;
 import com.matchajob.processing.service.ProcessingJobService;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
+
+import java.util.Optional;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Semaphore;
 
 /**
  * Background scheduler that polls PENDING APPLICATION_MATCHING jobs
@@ -32,17 +39,62 @@ public class MatchingScheduler {
 
     private final ProcessingJobService processingJobService;
     private final MatchingService matchingService;
+    private final int batchSize;
+    private final Semaphore permits;
+    private final Executor workerExecutor;
+    private final ThreadPoolTaskExecutor managedExecutor;
 
+    /**
+     * Synchronous inline constructor preserved for unit tests.
+     */
     public MatchingScheduler(
             ProcessingJobService processingJobService,
             MatchingService matchingService
     ) {
         this.processingJobService = processingJobService;
         this.matchingService = matchingService;
+        this.batchSize = 1;
+        this.permits = new Semaphore(1);
+        this.workerExecutor = Runnable::run;
+        this.managedExecutor = null;
+    }
+
+    @Autowired
+    public MatchingScheduler(
+            ProcessingJobService processingJobService,
+            MatchingService matchingService,
+            @Value("${matchajob.matching.processing.concurrency:4}") int concurrency,
+            @Value("${matchajob.matching.processing.batch-size:10}") int batchSize
+    ) {
+        this.processingJobService = processingJobService;
+        this.matchingService = matchingService;
+        int safeConcurrency = Math.max(1, concurrency);
+        this.batchSize = Math.max(1, batchSize);
+        this.permits = new Semaphore(safeConcurrency);
+
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(safeConcurrency);
+        executor.setMaxPoolSize(safeConcurrency);
+        executor.setQueueCapacity(safeConcurrency * 2);
+        executor.setThreadNamePrefix("matching-worker-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        executor.initialize();
+
+        this.managedExecutor = executor;
+        this.workerExecutor = executor;
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        if (managedExecutor != null) {
+            managedExecutor.shutdown();
+        }
     }
 
     /**
-     * Polls the matching queue.
+     * Polls the matching queue, recovers expired leases, sweeps exhausted retries,
+     * and dispatches up to {@code batchSize} jobs bounded by {@code concurrency}.
      *
      * ProcessingJobService is the single owner of queue acquisition.
      * MatchingService receives the exact claimed job and its lease token
@@ -50,15 +102,42 @@ public class MatchingScheduler {
      */
     @Scheduled(
             fixedDelayString =
-                    "${matchajob.matching.processing.poll-delay-ms:3000}"
+                    "${matchajob.matching.processing.poll-delay-ms:1000}"
     )
     public void poll() {
         try {
             processingJobService.recoverExpiredMatchingLeases();
+            processingJobService.failExhaustedPendingJobs();
 
-            processingJobService.claimNextMatchingJob()
-                    .ifPresent(this::processClaimedJob);
-
+            for (int i = 0; i < batchSize; i++) {
+                if (!permits.tryAcquire()) {
+                    break;
+                }
+                Optional<ProcessingJob> claimed;
+                try {
+                    claimed = processingJobService.claimNextMatchingJob();
+                } catch (RuntimeException e) {
+                    permits.release();
+                    throw e;
+                }
+                if (claimed.isEmpty()) {
+                    permits.release();
+                    break;
+                }
+                ProcessingJob job = claimed.get();
+                try {
+                    workerExecutor.execute(() -> {
+                        try {
+                            processClaimedJob(job);
+                        } finally {
+                            permits.release();
+                        }
+                    });
+                } catch (RuntimeException e) {
+                    permits.release();
+                    throw e;
+                }
+            }
         } catch (Exception e) {
             log.warn(
                     "Matching queue poll failed; cause={}",

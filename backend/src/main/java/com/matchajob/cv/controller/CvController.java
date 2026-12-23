@@ -8,7 +8,12 @@ import com.matchajob.cv.service.CvProcessingOrchestrator;
 import com.matchajob.cv.service.CvRegistrationService;
 import com.matchajob.cv.service.CvStorageService;
 import com.matchajob.cv.service.CvAccessAuditService;
+import com.matchajob.processing.dto.ProcessingJobResponse;
+import com.matchajob.processing.model.ProcessingJob;
+import com.matchajob.processing.service.ProcessingJobConflictException;
 import org.springframework.core.io.Resource;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import com.matchajob.security.ResourceOwnershipService;
 import com.matchajob.security.SecurityUtils;
 import org.slf4j.Logger;
@@ -110,6 +115,24 @@ public class CvController {
         CvVersion cv = findCandidateCv(candidateId, cvVersionId);
         auditAdmin(authentication, userId, cvVersionId, "VIEW_CV_METADATA");
         return CvVersionResponse.from(cv);
+    }
+
+    @PostMapping("/{candidateId}/cv/{cvVersionId}/reprocess")
+    public ResponseEntity<ProcessingJobResponse> reprocessCv(
+            @PathVariable UUID candidateId,
+            @PathVariable UUID cvVersionId,
+            Authentication authentication) {
+        UUID userId = SecurityUtils.extractUserId(authentication);
+        checkReadAccess(authentication, userId, candidateId, cvVersionId);
+        ProcessingJob job = registrationService.reprocess(candidateId, cvVersionId);
+        return ResponseEntity.accepted().body(ProcessingJobResponse.from(job));
+    }
+
+    @ExceptionHandler(ProcessingJobConflictException.class)
+    public ResponseEntity<ProblemDetail> handleJobConflict(ProcessingJobConflictException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("CV reprocessing conflict");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
     }
 
     @GetMapping("/{candidateId}/cv/active")
