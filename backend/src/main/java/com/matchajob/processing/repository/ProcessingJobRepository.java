@@ -41,11 +41,7 @@ public interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UU
     @Query(value = """
         UPDATE processing_jobs
         SET status = CASE WHEN attempt_count < max_attempts THEN 'PENDING' ELSE 'FAILED' END,
-            lease_token = NULL, lease_expires_at = NULL,
-            retry_after = CASE WHEN attempt_count < max_attempts
-                THEN CAST(:now AS timestamptz) + (LEAST(300, 2 * POWER(2, attempt_count)) * INTERVAL '1 second')
-                ELSE CAST(:now AS timestamptz) END,
-            updated_at = :now
+            lease_token = NULL, lease_expires_at = NULL, retry_after = :now, updated_at = :now
         WHERE status = 'PROCESSING'
           AND lease_expires_at < :now
         """, nativeQuery = true)
@@ -69,10 +65,7 @@ public interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UU
     @Query(value = """
         UPDATE processing_jobs
         SET status = CASE WHEN attempt_count < max_attempts THEN 'PENDING' ELSE 'FAILED' END,
-            lease_token = NULL, lease_expires_at = NULL,
-            retry_after = CASE WHEN attempt_count < max_attempts
-                THEN CAST(:now AS timestamptz) + (LEAST(300, 2 * POWER(2, attempt_count)) * INTERVAL '1 second')
-                ELSE CAST(:now AS timestamptz) END,
+            lease_token = NULL, lease_expires_at = NULL, retry_after = :now,
             last_error = 'CV processing lease expired.', updated_at = :now
         WHERE job_type = 'CV_TEXT_EXTRACTION' AND entity_type = 'cv_version'
           AND status = 'PROCESSING' AND lease_expires_at < :now
@@ -92,10 +85,7 @@ public interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UU
     @Query(value = """
         UPDATE processing_jobs
         SET status = CASE WHEN attempt_count < max_attempts THEN 'PENDING' ELSE 'FAILED' END,
-            lease_token = NULL, lease_expires_at = NULL,
-            retry_after = CASE WHEN attempt_count < max_attempts
-                THEN CAST(:now AS timestamptz) + (LEAST(300, 2 * POWER(2, attempt_count)) * INTERVAL '1 second')
-                ELSE CAST(:now AS timestamptz) END,
+            lease_token = NULL, lease_expires_at = NULL, retry_after = :now,
             last_error = 'Matching processing lease expired.', updated_at = :now
         WHERE job_type = 'APPLICATION_MATCHING' AND entity_type = 'application'
           AND status = 'PROCESSING' AND lease_expires_at < :now
