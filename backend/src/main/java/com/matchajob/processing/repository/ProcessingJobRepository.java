@@ -1,6 +1,7 @@
 package com.matchajob.processing.repository;
 
 import com.matchajob.processing.model.ProcessingJob;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -37,13 +38,13 @@ public interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UU
     Optional<ProcessingJob> claimNextPendingJob(@Param("now") Instant now);
 
     @Modifying
-    @Query("""
-        UPDATE ProcessingJob p 
-        SET p.status = CASE WHEN p.attemptCount < p.maxAttempts THEN 'PENDING' ELSE 'FAILED' END,
-            p.leaseToken = null, p.leaseExpiresAt = null, p.retryAfter = :now, p.updatedAt = :now
-        WHERE p.status = 'PROCESSING' 
-          AND p.leaseExpiresAt < :now
-        """)
+    @Query(value = """
+        UPDATE processing_jobs
+        SET status = CASE WHEN attempt_count < max_attempts THEN 'PENDING' ELSE 'FAILED' END,
+            lease_token = NULL, lease_expires_at = NULL, retry_after = :now, updated_at = :now
+        WHERE status = 'PROCESSING'
+          AND lease_expires_at < :now
+        """, nativeQuery = true)
     int recoverExpiredLeases(@Param("now") Instant now);
 
     List<ProcessingJob> findByEntityId(UUID entityId);
@@ -90,4 +91,21 @@ public interface ProcessingJobRepository extends JpaRepository<ProcessingJob, UU
           AND status = 'PROCESSING' AND lease_expires_at < :now
         """, nativeQuery = true)
     int recoverExpiredMatchingLeases(@Param("now") Instant now);
+
+    @Modifying
+    @Query(value = """
+        UPDATE processing_jobs
+        SET status = 'FAILED',
+            last_error = COALESCE(last_error, 'Retry limit exhausted.'),
+            lease_token = NULL,
+            lease_expires_at = NULL,
+            updated_at = :now
+        WHERE status = 'PENDING'
+          AND attempt_count >= max_attempts
+        """, nativeQuery = true)
+    int failExhaustedPendingJobs(@Param("now") Instant now);
+
+    List<ProcessingJob> findByStatusAndJobTypeOrderByUpdatedAtDesc(String status, String jobType, Pageable pageable);
+
+    List<ProcessingJob> findByStatusOrderByUpdatedAtDesc(String status, Pageable pageable);
 }

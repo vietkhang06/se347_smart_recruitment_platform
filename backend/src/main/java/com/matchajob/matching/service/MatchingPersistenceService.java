@@ -174,8 +174,9 @@ public class MatchingPersistenceService {
         }
 
         boolean retry = retryable && job.getAttemptCount() < job.getMaxAttempts();
+        long backoffSeconds = retry ? Math.min(300L, (1L << Math.min(job.getAttemptCount(), 10)) * 2L) : 0L;
         job.setStatus(retry ? "PENDING" : "FAILED");
-        job.setRetryAfter(now.plusSeconds(retry ? (1L << job.getAttemptCount()) * 2 : 0));
+        job.setRetryAfter(now.plusSeconds(backoffSeconds));
         job.setLastError(safeError);
         job.setUpdatedAt(now);
         job.setLeaseToken(null);
