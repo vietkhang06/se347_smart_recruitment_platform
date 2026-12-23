@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -113,6 +115,19 @@ public class MediaService {
         return object;
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public MediaObject resolveOwnedBinding(UUID id, UUID owner, String purpose) {
+        MediaObject object = find(id, true);
+        requireOwner(object, owner);
+        if (!object.purpose().equals(purpose)) bad("Media purpose mismatch: expected " + purpose);
+        try {
+            content(object);
+        } catch (IOException e) {
+            throw new MediaException(HttpStatus.NOT_FOUND, "Media content is unavailable");
+        }
+        return object;
+    }
+
     public Resource content(UUID id) throws IOException {
         return content(find(id, false));
     }
@@ -134,16 +149,38 @@ public class MediaService {
 
     public void delete(UUID id, UUID owner) {
         transactions.executeWithoutResult(status -> {
-            MediaObject object = find(id, true);
-            requireOwner(object, owner);
-            String url = object.url();
-            // shortcut: suffix lookup supports existing absolute URLs; index media IDs when bindings are modelled explicitly.
-            Integer references = jdbc.queryForObject("SELECT (SELECT count(*) FROM users WHERE avatar_url LIKE ?) + (SELECT count(*) FROM companies WHERE logo_url LIKE ? OR cover_image_url LIKE ?)", Integer.class, "%"+url, "%"+url, "%"+url);
-            if (references != null && references > 0) throw new MediaException(HttpStatus.CONFLICT, "Media is still referenced; clear the profile/company binding first");
-            // Keep bytes until offline garbage collection, so a failed bind/replace never destroys the previous image.
+            var owners = jdbc.query("SELECT owner_id, deleted_at IS NOT NULL AS deleted FROM media_objects WHERE id=? FOR UPDATE",
+                    (rs, row) -> new DeletionTarget(rs.getObject("owner_id", UUID.class), rs.getBoolean("deleted")), id);
+            if (owners.isEmpty()) throw new MediaException(HttpStatus.NOT_FOUND, "Media object was not found");
+            DeletionTarget object = owners.get(0);
+            if (!owner.equals(object.owner())) {
+                throw new MediaException(object.deleted() ? HttpStatus.NOT_FOUND : HttpStatus.FORBIDDEN,
+                        object.deleted() ? "Media object was not found" : "Media belongs to another account");
+            }
+            if (object.deleted()) return;
+            requireUnreferenced(jdbc, null, "/api/v1/media/" + id + "/content");
             jdbc.update("UPDATE media_objects SET deleted_at=now() WHERE id=?", id);
         });
     }
+
+    public static void requireUnreferenced(JdbcTemplate jdbc, UUID assetId, String url) {
+        if (isReferenced(jdbc, assetId, url)) {
+            throw new MediaException(HttpStatus.CONFLICT, "Media is still referenced; clear the profile/company binding first");
+        }
+    }
+
+    public static boolean isReferenced(JdbcTemplate jdbc, UUID assetId, String url) {
+        String path = "%" + url;
+        Boolean referenced = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM users WHERE avatar_media_id = ? OR split_part(split_part(avatar_url, '?', 1), '#', 1) ILIKE ?)
+                    OR EXISTS (SELECT 1 FROM companies WHERE logo_media_id = ? OR cover_media_id = ?
+                        OR split_part(split_part(logo_url, '?', 1), '#', 1) ILIKE ?
+                        OR split_part(split_part(cover_image_url, '?', 1), '#', 1) ILIKE ?)
+                """, Boolean.class, assetId, path, assetId, assetId, path, path);
+        return Boolean.TRUE.equals(referenced);
+    }
+
+    private record DeletionTarget(UUID owner, boolean deleted) {}
 
     private void requireOwner(MediaObject object, UUID owner) {
         if (!object.ownerId().equals(owner)) throw new MediaException(HttpStatus.FORBIDDEN, "Media belongs to another account");

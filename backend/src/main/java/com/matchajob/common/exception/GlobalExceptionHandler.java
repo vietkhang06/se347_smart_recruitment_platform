@@ -3,6 +3,7 @@ package com.matchajob.common.exception;
 import com.matchajob.auth.exception.AuthException;
 import com.matchajob.auth.exception.RateLimitExceededException;
 import com.matchajob.billing.exception.BillingOperationException;
+import com.matchajob.media.MediaException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -74,6 +75,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "forbidden");
         problem.setProperty("code", "FORBIDDEN");
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(problem);
+    }
+
+    @ExceptionHandler(MediaException.class)
+    public ProblemDetail handleMediaException(MediaException ex) {
+        ProblemDetail problem = problem(ex.status(), ex.status().getReasonPhrase(), ex.getMessage(), "media-error");
+        problem.setProperty("code", "MEDIA_" + ex.status().name());
+        return problem;
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

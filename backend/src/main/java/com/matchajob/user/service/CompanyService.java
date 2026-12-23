@@ -1,8 +1,8 @@
 package com.matchajob.user.service;
 
 import com.matchajob.auth.exception.AccountSuspendedException;
-import com.matchajob.media.model.MediaAsset;
 import com.matchajob.media.service.MediaService;
+import com.matchajob.media.service.MediaService.ImageBinding;
 import com.matchajob.security.ResourceOwnershipService;
 import com.matchajob.user.dto.CompanyResponse;
 import com.matchajob.user.dto.CompanySummaryResponse;
@@ -147,7 +147,7 @@ public class CompanyService {
         }
         resourceOwnershipService.checkEmployerCompanyOwnership(userId, companyId);
 
-        Company company = companyRepository.findById(companyId)
+        Company company = companyRepository.findForProfileUpdateById(companyId)
                 .orElseThrow(() -> new IllegalArgumentException("Company not found with id: " + companyId));
 
         if (company.getDeletedAt() != null) {
@@ -202,70 +202,37 @@ public class CompanyService {
             company.setAbout(request.resolveAbout());
         }
 
-        UUID previousLogoMediaId = company.getLogoMediaId();
-        UUID replacedLogoToDelete = null;
-        if (request.hasField("logo_media_id") && request.getLogoMediaId() != null) {
-            if (mediaService == null) {
-                throw new IllegalStateException("Media service is not configured");
-            }
-            MediaAsset asset = mediaService.resolveOwnedCompanyMedia(
-                    userId, companyId, request.getLogoMediaId(), MediaService.TYPE_COMPANY_LOGO);
-            if (previousLogoMediaId != null && !previousLogoMediaId.equals(asset.getId())) {
-                replacedLogoToDelete = previousLogoMediaId;
-            }
-            company.setLogoMediaId(asset.getId());
-            company.setLogoUrl(asset.getPublicUrl());
-        } else if (request.hasField("logo_url") || (!partial && request.getLogoUrl() != null)) {
-            if (previousLogoMediaId != null) {
-                replacedLogoToDelete = previousLogoMediaId;
-            }
-            company.setLogoUrl(trimToNull(request.getLogoUrl()));
-            company.setLogoMediaId(null);
-        } else if (request.hasField("logo_media_id")) {
-            if (previousLogoMediaId != null) {
-                replacedLogoToDelete = previousLogoMediaId;
-            }
-            company.setLogoMediaId(null);
-            company.setLogoUrl(null);
+        ImageBinding previousLogo = new ImageBinding(company.getLogoMediaId(), company.getLogoUrl());
+        ImageBinding previousCover = new ImageBinding(company.getCoverMediaId(), company.getCoverImageUrl());
+        ImageBinding requestedLogo = request.hasField("logo_media_id") || request.hasField("logo_url")
+                || (!partial && request.getLogoUrl() != null)
+                ? new ImageBinding(request.getLogoMediaId(), trimToNull(request.getLogoUrl())) : previousLogo;
+        ImageBinding requestedCover = request.hasField("cover_media_id") || request.hasField("cover_image_url")
+                || (!partial && request.getCoverImageUrl() != null)
+                ? new ImageBinding(request.getCoverMediaId(), trimToNull(request.getCoverImageUrl())) : previousCover;
+        boolean changeLogo = !requestedLogo.keeps(previousLogo);
+        boolean changeCover = !requestedCover.keeps(previousCover);
+        if (mediaService != null && (changeLogo || changeCover)) {
+            mediaService.lockBindingChanges(changeLogo ? previousLogo : null, changeLogo ? requestedLogo : null,
+                    changeCover ? previousCover : null, changeCover ? requestedCover : null);
         }
 
-        UUID previousCoverMediaId = company.getCoverMediaId();
-        UUID replacedCoverToDelete = null;
-        if (request.hasField("cover_media_id") && request.getCoverMediaId() != null) {
-            if (mediaService == null) {
-                throw new IllegalStateException("Media service is not configured");
-            }
-            MediaAsset asset = mediaService.resolveOwnedCompanyMedia(
-                    userId, companyId, request.getCoverMediaId(), MediaService.TYPE_COMPANY_COVER);
-            if (previousCoverMediaId != null && !previousCoverMediaId.equals(asset.getId())) {
-                replacedCoverToDelete = previousCoverMediaId;
-            }
-            company.setCoverMediaId(asset.getId());
-            company.setCoverImageUrl(asset.getPublicUrl());
-        } else if (request.hasField("cover_image_url") || (!partial && request.getCoverImageUrl() != null)) {
-            if (previousCoverMediaId != null) {
-                replacedCoverToDelete = previousCoverMediaId;
-            }
-            company.setCoverImageUrl(trimToNull(request.getCoverImageUrl()));
-            company.setCoverMediaId(null);
-        } else if (request.hasField("cover_media_id")) {
-            if (previousCoverMediaId != null) {
-                replacedCoverToDelete = previousCoverMediaId;
-            }
-            company.setCoverMediaId(null);
-            company.setCoverImageUrl(null);
-        }
-
-        if (replacedLogoToDelete != null && mediaService != null) {
-            mediaService.softDeleteMedia(replacedLogoToDelete);
-        }
-        if (replacedCoverToDelete != null && mediaService != null) {
-            mediaService.softDeleteMedia(replacedCoverToDelete);
-        }
+        ImageBinding logo = changeLogo
+                ? resolveImage(userId, companyId, MediaService.TYPE_COMPANY_LOGO, requestedLogo) : previousLogo;
+        ImageBinding cover = changeCover
+                ? resolveImage(userId, companyId, MediaService.TYPE_COMPANY_COVER, requestedCover) : previousCover;
+        company.setLogoMediaId(logo.assetId());
+        company.setLogoUrl(logo.url());
+        company.setCoverMediaId(cover.assetId());
+        company.setCoverImageUrl(cover.url());
 
         company.setUpdatedAt(Instant.now());
 
         Company savedCompany = companyRepository.saveAndFlush(company);
+        if (mediaService != null) {
+            if (changeLogo) mediaService.retireReplacedImage(userId, companyId, previousLogo, logo);
+            if (changeCover) mediaService.retireReplacedImage(userId, companyId, previousCover, cover);
+        }
 
         if ((!partial && request.getPerks() != null) || (partial && request.hasField("perks") && request.getPerks() != null)) {
             jdbcClient.sql("DELETE FROM company_perks WHERE company_id = ?")
@@ -317,12 +284,17 @@ public class CompanyService {
             throw new DuplicateTaxCodeException("Company with tax code " + taxCode + " already exists");
         }
 
+        ImageBinding requestedLogo = new ImageBinding(null, trimToNull(request.getLogoUrl()));
+        ImageBinding requestedCover = new ImageBinding(null, trimToNull(request.getCoverImageUrl()));
+        if (mediaService != null) mediaService.lockBindingChanges(requestedLogo, requestedCover);
+        ImageBinding logo = resolveImage(userId, null, MediaService.TYPE_COMPANY_LOGO, requestedLogo);
+        ImageBinding cover = resolveImage(userId, null, MediaService.TYPE_COMPANY_COVER, requestedCover);
         Company company = Company.builder()
                 .ownerId(userId)
                 .name(request.getName().trim())
                 .shortName(trimToNull(request.getShortName()))
-                .logoUrl(trimToNull(request.getLogoUrl()))
-                .coverImageUrl(trimToNull(request.getCoverImageUrl()))
+                .logoUrl(logo.url())
+                .coverImageUrl(cover.url())
                 .industry(trimToNull(request.getIndustry()))
                 .size(trimToNull(request.getSize()))
                 .location(trimToNull(request.getLocation()))
@@ -357,6 +329,14 @@ public class CompanyService {
         log.info("Created company {} with owner membership for user {}", savedCompany.getId(), userId);
 
         return CompanyResponse.fromEntity(savedCompany);
+    }
+
+    private ImageBinding resolveImage(UUID userId, UUID companyId, String type, ImageBinding requested) {
+        if (mediaService != null) {
+            return mediaService.resolveBinding(userId, companyId, type, requested.assetId(), requested.url());
+        }
+        if (requested.assetId() != null) throw new IllegalStateException("Media service is not configured");
+        return requested;
     }
 
     private boolean isTaxCodeUniqueViolation(DataIntegrityViolationException ex) {

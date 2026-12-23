@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -32,12 +33,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -70,6 +73,9 @@ class EmailVerificationOtpIT {
     @Autowired
     private AuthRateLimiter rateLimiter;
 
+    @Autowired
+    private TransactionTemplate transactions;
+
     @MockBean
     private AuthMailSender authMailSender;
 
@@ -93,7 +99,7 @@ class EmailVerificationOtpIT {
         rateLimiter.reset();
     }
 
-    private String registerAndCaptureOtp(String email) throws Exception {
+    private void registerPendingAccount(String email) throws Exception {
         mockMvc.perform(post("/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -105,10 +111,34 @@ class EmailVerificationOtpIT {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("pending_verification"))
                 .andExpect(jsonPath("$.is_verified").value(false));
+    }
 
+    private String registerAndCaptureOtp(String email) throws Exception {
+        registerPendingAccount(email);
         ArgumentCaptor<String> otpCaptor = ArgumentCaptor.forClass(String.class);
         verify(authMailSender, atLeastOnce()).sendVerificationOtp(eq(email), anyString(), otpCaptor.capture(), anyInt());
         return otpCaptor.getValue();
+    }
+
+    @Test
+    void registrationDispatchesOtpOnlyAfterCommit() {
+        String rolledBackEmail = testEmailPrefix + ".rollback@example.com";
+        transactions.executeWithoutResult(transaction -> {
+            assertDoesNotThrow(() -> registerPendingAccount(rolledBackEmail));
+            assertThat(userRepository.findByEmail(rolledBackEmail)).isPresent();
+            verifyNoInteractions(authMailSender);
+            transaction.setRollbackOnly();
+        });
+        assertThat(userRepository.findByEmail(rolledBackEmail)).isEmpty();
+        verifyNoInteractions(authMailSender);
+
+        String committedEmail = testEmailPrefix + ".commit@example.com";
+        transactions.executeWithoutResult(transaction -> {
+            assertDoesNotThrow(() -> registerPendingAccount(committedEmail));
+            verifyNoInteractions(authMailSender);
+        });
+        assertThat(userRepository.findByEmail(committedEmail)).isPresent();
+        verify(authMailSender).sendVerificationOtp(eq(committedEmail), anyString(), anyString(), eq(10));
     }
 
     @Test
@@ -241,14 +271,11 @@ class EmailVerificationOtpIT {
         verify(authMailSender).sendVerificationOtp(eq(email), anyString(), newOtpCaptor.capture(), anyInt());
         String secondOtp = newOtpCaptor.getValue();
 
-        // Old OTP must fail if different from new OTP
-        if (!firstOtp.equals(secondOtp)) {
-            mockMvc.perform(post("/v1/auth/verify-email")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(Map.of("email", email, "otp", firstOtp))))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("OTP_INVALID"));
-        }
+        mockMvc.perform(post("/v1/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email, "otp", firstOtp))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("OTP_INVALID"));
 
         // New OTP succeeds
         mockMvc.perform(post("/v1/auth/verify-email")

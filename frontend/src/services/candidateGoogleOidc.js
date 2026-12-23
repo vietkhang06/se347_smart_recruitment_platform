@@ -1,7 +1,7 @@
 import { IS_API } from "./dataMode";
 import { authService } from "./authService";
 
-const PENDING_KEY = "matchajob_candidate_google_pkce";
+export const PENDING_KEY = "matchajob_candidate_google_pkce";
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const CALLBACK_PATH = "/auth/google/callback";
 

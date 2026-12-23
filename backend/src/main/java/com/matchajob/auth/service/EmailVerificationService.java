@@ -71,14 +71,22 @@ public class EmailVerificationService {
             return;
         }
         Instant now = Instant.now();
+        String normalizedEmail = AuthService.normalizeEmail(user.getEmail());
+        String previousHash = otpRepository.findTopByEmailOrderByCreatedAtDesc(normalizedEmail)
+                .map(EmailVerificationOtp::getOtpHash)
+                .orElse(null);
         otpRepository.invalidateActiveOtpsForUser(user.getId(), now);
 
-        String rawOtp = generateSixDigitOtp();
-        String otpHash = sha256Hex(rawOtp);
+        String rawOtp;
+        String otpHash;
+        do {
+            rawOtp = generateSixDigitOtp();
+            otpHash = sha256Hex(rawOtp);
+        } while (otpHash.equals(previousHash));
 
         EmailVerificationOtp otp = EmailVerificationOtp.builder()
                 .userId(user.getId())
-                .email(AuthService.normalizeEmail(user.getEmail()))
+                .email(normalizedEmail)
                 .otpHash(otpHash)
                 .expiresAt(now.plus(Duration.ofMinutes(otpTtlMinutes)))
                 .attemptCount(0)

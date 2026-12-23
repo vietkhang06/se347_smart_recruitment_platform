@@ -102,7 +102,7 @@ function readConfiguredAuthPath(envKey) {
   return raw.startsWith("/") ? raw : "";
 }
 
-const GOOGLE_PKCE_STORAGE_KEY = "matchajob_google_pkce_state";
+export const GOOGLE_PKCE_STORAGE_KEY = "matchajob_google_pkce_state";
 let inflightGoogleCallback = { key: "", promise: null };
 
 function randomBase64Url(byteLength = 32) {
@@ -335,11 +335,12 @@ export const authService = {
 
     if (code || state) {
       inflightGoogleCallback = { key: callbackKey, promise: runPromise };
-      runPromise.finally(() => {
+      const clearCallback = () => {
         if (inflightGoogleCallback.promise === runPromise) {
           inflightGoogleCallback = { key: "", promise: null };
         }
-      });
+      };
+      runPromise.then(clearCallback, clearCallback);
     }
 
     return runPromise;

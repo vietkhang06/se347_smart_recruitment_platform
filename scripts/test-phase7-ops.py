@@ -11,6 +11,50 @@ from urllib.error import HTTPError
 from phase7_ops import Ops,inspect_archive,verify_references,canonical_schema_definition,read_env
 
 class OpsTests(unittest.TestCase):
+    def test_media_gc_includes_tombstoned_assets_and_keeps_existing_storage_guards(self):
+        ops = Ops.__new__(Ops)
+        legacy_id = '10000000-0000-0000-0000-000000000001'
+        asset_id = '10000000-0000-0000-0000-000000000002'
+        legacy_path = f'{legacy_id}/{legacy_id}.png'
+        asset_path = f'user_avatar/{asset_id}.jpg'
+        candidates = [
+            {'id': legacy_id, 'path': legacy_path},
+            {'id': asset_id, 'path': asset_path, 'source': 'media_assets'},
+        ]
+        responses = [json.dumps(candidates[:1]), 't', json.dumps(candidates[1:])]
+        ops.require_database = Mock()
+        ops.sql = Mock(side_effect=responses)
+        ops.cc = Mock(return_value=b'')
+        ops.backup = Mock()
+        ops.volume = Mock(return_value='qa_media_storage')
+        ops.run = Mock()
+        self.assertEqual(ops.gc_media()['candidates'], candidates)
+        asset_query = ops.sql.call_args.args[0]
+        for condition in ('a.deleted_at <', 'u.avatar_media_id=a.id', 'c.logo_media_id=a.id', 'c.cover_media_id=a.id', 'a.public_url'):
+            self.assertIn(condition, asset_query)
+        ops.backup.assert_not_called()
+        ops.run.assert_not_called()
+
+        events = Mock()
+        events.attach_mock(ops.backup, 'backup')
+        events.attach_mock(ops.sql, 'sql')
+        events.attach_mock(ops.run, 'run')
+        ops.sql.side_effect = [*responses, '']
+        self.assertEqual(ops.gc_media(apply=True)['deleted'], 2)
+        self.assertEqual([call[0] for call in events.mock_calls], ['sql', 'sql', 'sql', 'backup', 'sql', 'run'])
+        self.assertIn(f"DELETE FROM media_objects WHERE id IN ('{legacy_id}')", ops.sql.call_args.args[0])
+        self.assertIn(f"DELETE FROM media_assets WHERE id IN ('{asset_id}')", ops.sql.call_args.args[0])
+        self.assertEqual(ops.run.call_args.args[0][-2:], [legacy_path, asset_path])
+
+        ops.backup.reset_mock()
+        ops.run.reset_mock()
+        unsafe = dict(candidates[1], path='../user_avatar/' + asset_id + '.jpg')
+        ops.sql.side_effect = [responses[0], 't', json.dumps([unsafe])]
+        with self.assertRaisesRegex(ValueError, 'Unsafe GC object key'):
+            ops.gc_media(apply=True)
+        ops.backup.assert_not_called()
+        ops.run.assert_not_called()
+
     def test_restore_legacy_format2_with_media_assets(self):
         ops, directory, _ = self.backup_fixture(running=False)
         ops.backup(directory)

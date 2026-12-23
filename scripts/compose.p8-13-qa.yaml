@@ -1,0 +1,24 @@
+# Layer over compose.yaml in an isolated QA project with the qa-mail profile.
+services:
+  backend:
+    ports: !override
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8081}:${BACKEND_CONTAINER_PORT:-8080}"
+    depends_on: !override
+      database:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    environment:
+      # Auth QA runs without the AI worker.
+      MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: readinessState,db,pgVector
+      REQUIRE_EMAIL_VERIFICATION: 'true'
+      EXPOSE_DEV_RESET_TOKEN: 'false'
+      APP_MAIL_ENABLED: 'true'
+      APP_MAIL_FROM: no-reply@matchajob.test
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: '1025'
+      SPRING_MAIL_USERNAME: ''
+      SPRING_MAIL_PASSWORD: ''
+      SMTP_AUTH: 'false'
+      SMTP_STARTTLS: 'false'
+      APP_FRONTEND_BASE_URL: ${MAIL_FRONTEND_BASE_URL:-http://localhost:5173}

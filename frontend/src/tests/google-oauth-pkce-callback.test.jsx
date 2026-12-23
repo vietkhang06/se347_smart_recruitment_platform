@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const { postMock, getMock, assignMock } = vi.hoisted(() => ({
@@ -23,11 +23,37 @@ vi.mock("../services/httpClient", () => ({
   }
 }));
 
+import { AuthProvider } from "../context/AuthContext";
+import { ToastProvider } from "../context/ToastContext";
+import RequireRole from "../components/auth/RequireRole";
 import GoogleCallbackPage from "../pages/auth/GoogleCallbackPage";
 import RegisterPage, { PENDING_EMPLOYER_ONBOARDING_KEY } from "../pages/auth/RegisterPage";
 
 describe("Google OAuth PKCE StrictMode & Employer Register", () => {
   const originalLocation = window.location;
+  const pkceKey = "matchajob_google_pkce_state";
+  const candidatePkceKey = "matchajob_candidate_google_pkce";
+
+  function renderCallback(query) {
+    render(
+      <MemoryRouter initialEntries={["/auth/google/callback?" + query]}>
+        <Routes>
+          <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
+          <Route path="/login" element={<div>Login Destination</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  function storePendingCallback() {
+    sessionStorage.setItem(pkceKey, JSON.stringify({
+      codeVerifier: "test-verifier",
+      state: "saved-state",
+      nonce: "test-nonce",
+      role: "CANDIDATE",
+      redirectUri: "http://localhost:5173/auth/google/callback"
+    }));
+  }
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,6 +74,71 @@ describe("Google OAuth PKCE StrictMode & Employer Register", () => {
       configurable: true,
       value: originalLocation
     });
+  });
+
+  it.each([
+    ["authorization was canceled", "error=access_denied&state=saved-state", /bị hủy hoặc thất bại/],
+    ["state is incorrect", "code=test-code&state=other-state", /state Google OAuth không khớp/]
+  ])("does not create a session when %s", async (_, query, message) => {
+    storePendingCallback();
+    if (query.startsWith("error=")) sessionStorage.setItem(candidatePkceKey, "{}");
+    renderCallback(query);
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(message);
+    expect(postMock).not.toHaveBeenCalled();
+    expect(getMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem("matchajob_access_token")).toBeNull();
+    expect(sessionStorage.getItem(pkceKey)).toBeNull();
+    expect(sessionStorage.getItem(candidatePkceKey)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Quay lại trang đăng nhập" }));
+    expect(await screen.findByText("Login Destination")).toBeTruthy();
+  });
+
+  it("shows an email conflict without persisting a session", async () => {
+    storePendingCallback();
+    postMock.mockRejectedValueOnce(Object.assign(new Error("Email đã có tài khoản"), {
+      status: 409,
+      code: "GOOGLE_EMAIL_COLLISION"
+    }));
+    renderCallback("code=test-code&state=saved-state");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Email đã có tài khoản");
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(getMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem("matchajob_access_token")).toBeNull();
+  });
+
+  it("keeps a verified Candidate on the protected profile while context refresh is pending", async () => {
+    storePendingCallback();
+    const account = { id: "qa-candidate", role: "CANDIDATE", full_name: "QA Candidate" };
+    const background = Promise.withResolvers();
+    postMock.mockResolvedValueOnce({ access_token: "qa-candidate-session" });
+    getMock.mockResolvedValueOnce(account).mockReturnValueOnce(background.promise);
+
+    render(
+      <React.StrictMode>
+        <MemoryRouter initialEntries={["/auth/google/callback?code=test-code&state=saved-state"]}>
+          <ToastProvider>
+            <AuthProvider>
+              <Routes>
+                <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
+                <Route path="/login" element={<div>Login Destination</div>} />
+                <Route element={<RequireRole role="candidate" />}>
+                  <Route path="/candidate/profile" element={<div>Candidate Profile Destination</div>} />
+                </Route>
+              </Routes>
+            </AuthProvider>
+          </ToastProvider>
+        </MemoryRouter>
+      </React.StrictMode>
+    );
+
+    try {
+      expect((await screen.findByText(/Candidate Profile Destination|Login Destination/)).textContent).toBe("Candidate Profile Destination");
+      expect(postMock).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => background.resolve(account));
+    }
   });
 
   it("deduplicates /auth/google/callback under React.StrictMode and routes EMPLOYER to /employer", async () => {
