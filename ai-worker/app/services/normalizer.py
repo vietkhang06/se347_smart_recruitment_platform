@@ -8,6 +8,7 @@ Provides decoupled, deterministic text normalization for:
 - Human languages and proficiency levels
 """
 
+from datetime import date
 import re
 import unicodedata
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -25,7 +26,7 @@ from app.schemas.ai import (
 # Canonical Skill Taxonomy & Aliases
 # =============================================================================
 
-NORMALIZER_VERSION = "normalizer-v1.1.0"
+NORMALIZER_VERSION = "normalizer-v1.2.0"
 
 CANONICAL_SKILL_MAP: Dict[str, str] = {
     # Languages
@@ -183,10 +184,24 @@ _CLAUSE_BOUNDARY = re.compile(
     r"(?:(?<!\d),\s*(?=\S)|,\s+(?=\S)|\b(?:and|và|va|mà|ma)\s+)(?=[\"“']?(?:"
     r"(?:i\s+|tôi\s+|toi\s+)?(?:have|has|use[ds]?|using|worked|work|know|built|"
     r"no|not|without|never|lack\w*|experience|experienced|familiar|skilled|proficient|"
+    r"strong|solid|expert|"
     r"có|co|dùng|dung|sử dụng|su dung|đã|da|làm|lam|không|khong|chưa|chua|"
-    r"kinh nghiệm|kinh nghiem|thành thạo|thanh thao)\b|"
+    r"kinh nghiệm|kinh nghiem|thành thạo|thanh thao|vững|vung|giỏi|gioi|rành|ranh)\b|"
     r"\d+(?:[.,]\d+)?(?:\s*[-–—]\s*\d+(?:[.,]\d+)?|\s+(?:to|đến|den)\s+\d+(?:[.,]\d+)?)?\s*\+?\s*-?\s*"
     r"(?:years?|yrs?|months?|mos?|năm|nam|tháng|thang)\b))",
+    re.IGNORECASE,
+)
+
+_POSTFIX_NEG_COMMA = re.compile(
+    r"(\b(?:not\s+experienced|not\s+required|not\s+needed|not\s+used|not\s+supported|not\s+known|"
+    r"no\s+(?:prior\s+)?(?:hands[- ]on\s+)?(?:experience|exp|knowledge)|"
+    r"không\s+sử\s+dụng|khong\s+su\s+dung|không\s+dùng|khong\s+dung|"
+    r"không\s+bắt\s+buộc|khong\s+bat\s+buoc|không\s+cần|khong\s+can|không\s+yêu\s+cầu|khong\s+yeu\s+cau|"
+    r"chưa\s+dùng|chua\s+dung|chưa\s+sử\s+dụng|chua\s+su\s+dung|chưa\s+biết|chua\s+biet|"
+    r"chưa\s+có\s+kinh\s+nghiệm|chua\s+co\s+kinh\s+nghiem|"
+    r"không\s+có\s+kinh\s+nghiệm|khong\s+co\s+kinh\s+nghiem|"
+    r"0\s+năm\s+kinh\s+nghiệm|0\s+nam\s+kinh\s+nghiem|"
+    r"0\s+years?\s+of\s+experience)\s*\)?)\s*,\s*(?=\S)",
     re.IGNORECASE,
 )
 
@@ -229,16 +244,21 @@ _NEGATION_BRIDGE_TERM = re.compile(
 )
 
 _POSTFIX_NEGATION = re.compile(
-    r"^\s*(?::\s*|[-(]\s*)?(?:is\s+|are\s+)?(?:"
-    r"not\s+(?:required|needed|used|supported|known)|"
-    r"(?:không|khong)\s+(?:bắt buộc|bat buoc|cần|can|yêu cầu|yeu cau)|"
-    r"(?:chưa|chua)\s+(?:dùng|dung|sử dụng|su dung|biết|biet))\b",
+    r"^\s*(?::\s*|[-(–—]\s*)?(?:is\s+|are\s+)?(?:"
+    r"not\s+(?:required|needed|used|supported|known|experienced)|"
+    r"no\s+(?:prior\s+)?(?:hands[- ]on\s+)?(?:experience|exp|knowledge)|"
+    r"(?:0|zero)\s*(?:years?|yrs?|months?|mos?)(?:\s+(?:of\s+)?(?:experience|exp))?|"
+    r"none\b|"
+    r"(?:không|khong)\s+(?:bắt buộc|bat buoc|cần|can|yêu cầu|yeu cau|dùng|dung|sử dụng|su dung|biết|biet|có\s+kinh nghiệm|co\s+kinh nghiem)|"
+    r"(?:chưa|chua)\s+(?:dùng|dung|sử dụng|su dung|biết|biet|từng\s+(?:dùng|dung|sử dụng|su dung)|có\s+kinh nghiệm|co\s+kinh nghiem|làm việc|lam viec)|"
+    r"0\s*(?:năm|nam|tháng|thang)(?:\s+(?:kinh nghiệm|kinh nghiem))?)\b",
 )
 
 
 def split_skill_clauses(text: str) -> List[str]:
     """Split text into local skill/experience evidence clauses, retaining skill lists."""
     normalized = unicodedata.normalize("NFKC", text or "")
+    normalized = _POSTFIX_NEG_COMMA.sub(r"\1\n", normalized)
     return [part.strip(" ,:\t") for part in _CLAUSE_BOUNDARY.split(normalized)
             if part.strip(" ,:\t")]
 
@@ -517,10 +537,16 @@ _DURATION = (
     r"(?P<unit>năm|nam|years?|yrs?|tháng|thang|months?|mos?)\b\s*\+?"
 )
 _DURATION_PATTERNS = (
-    re.compile(rf"\b{_EXPERIENCE_LABEL}\b[\s:]+(?:at least\s+|tối thiểu\s+|toi thieu\s+)?{_DURATION}"),
     re.compile(
-        rf"(?<![\w.,\-–—]){_DURATION}\s+(?:of\s+)?"
-        rf"(?:(?:hands[- ]on|professional|relevant|prior|previous|thực tế|thuc te)\s+)*"
+        rf"\b{_EXPERIENCE_LABEL}\b[\s:]+(?:(?:at least|over|more than|minimum|min\.?|>=|≥|"
+        rf"tối thiểu|toi thieu|ít nhất|it nhat|hơn|hon|trên|tren|từ|tu)\s+)?{_DURATION}"
+        rf"(?:\s+(?:trở lên|tro len))?"
+    ),
+    re.compile(
+        rf"(?<![\w.,\-–—]){_DURATION}\s+(?:(?:trở lên|tro len|of)\s+)?"
+        rf"(?:(?:hands[- ]on|professional|relevant|prior|previous|practical|production|commercial|"
+        rf"industry|software|backend|frontend|fullstack|devops|data|web|mobile|engineering|development|"
+        rf"thực tế|thuc te|thực chiến|thuc chien|làm việc|lam viec|đi làm|di lam)\s+)*"
         rf"{_EXPERIENCE_LABEL}\b"
     ),
 )
@@ -535,12 +561,14 @@ _ZERO_EXPERIENCE = re.compile(
 def extract_experience_years(text: str) -> Optional[int]:
     """Return an explicit duration, 0 for explicit absence, or None if unknown.
 
-    A positive duration in a separate clause wins over a negative claim, which
-    may describe another skill. Calendar dates and date ranges (e.g. 2020-2024)
-    are not durations; explicit duration ranges (e.g. 3-5 years) use the
-    conservative lower bound.
+    When multiple positive durations appear across clauses, returns the maximum
+    rather than summing or stopping at the first claim. A positive duration wins
+    over a negative claim, which may describe another skill. Calendar dates and
+    date ranges (e.g. 2020-2024) are not durations; explicit duration ranges
+    (e.g. 3-5 years) use the conservative lower bound.
     """
     explicit_zero = False
+    positive_durations: List[int] = []
     for clause in split_skill_clauses(text):
         clean_text = _normalize_text_for_search(clause)
         for pattern in _DURATION_PATTERNS:
@@ -554,50 +582,270 @@ def extract_experience_years(text: str) -> Optional[int]:
                 if 0 < value <= 40:
                     rounded = round(value)
                     if rounded > 0:
-                        return rounded
-                    explicit_zero = True
+                        positive_durations.append(rounded)
+                    else:
+                        explicit_zero = True
                 explicit_zero |= value == 0
         explicit_zero |= bool(_ZERO_EXPERIENCE.search(clean_text))
+    if positive_durations:
+        return max(positive_durations)
     return 0 if explicit_zero else None
 
 
+_MONTH_NAME_MAP: Dict[str, int] = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+
+_DATE_TOKEN = (
+    r"(?:(?:tháng|thang|t)\s*\d{1,2}/\d{4}"
+    r"|\d{1,2}/\d{4}"
+    r"|\d{4}[-/]\d{1,2}"
+    r"|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
+    r"aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4}"
+    r"|\d{4}"
+    r"|present|current|now|hiện tại|hien tai|nay)"
+)
+
+_WORK_DATE_RANGE_PAT = re.compile(
+    rf"(?P<start>{_DATE_TOKEN})(?:\s*[-–—]\s*|\s+(?:to|đến|den)\s+)(?P<end>{_DATE_TOKEN})",
+    re.IGNORECASE,
+)
+
+_EDUCATION_SECTION_HEADER = re.compile(
+    r"^(?:education|academic|học vấn|hoc van|trình độ học vấn|trinh do hoc van)\b[:\s]*$",
+    re.IGNORECASE,
+)
+_WORK_SECTION_HEADER = re.compile(
+    r"^(?:work\s+experience|experience|employment(?:\s+history)?|professional\s+experience|"
+    r"kinh nghiệm(?:\s+làm việc)?|kinh nghiem(?:\s+lam viec)?|quá trình làm việc|qua trinh lam viec)\b[:\s]*$",
+    re.IGNORECASE,
+)
+_OTHER_SECTION_HEADER = re.compile(
+    r"^(?:skills?|technical\s+skills?|kỹ năng|ky nang|languages?|ngoại ngữ|ngoai ngu|"
+    r"summary|tóm tắt|tom tat|projects?|dự án|du an|certifications?|chứng chỉ|chung chi|"
+    r"awards?|giải thưởng|giai thuong|references?)\b[:\s]*$",
+    re.IGNORECASE,
+)
+_EDUCATION_LINE_HINT = re.compile(
+    r"\b(?:university|đại học|dai hoc|college|học viện|hoc vien|bachelor|master|"
+    r"cử nhân|cu nhan|kỹ sư công nghệ|tốt nghiệp|tot nghiep|graduated|gpa)\b",
+    re.IGNORECASE,
+)
+_PRESENT_TOKEN = re.compile(r"^(?:present|current|now|hiện tại|hien tai|nay)$", re.IGNORECASE)
+
+
+def _is_month_precise_date(token: str) -> bool:
+    t = (token or "").strip().lower()
+    if not t or _PRESENT_TOKEN.fullmatch(t):
+        return False
+    return not bool(re.fullmatch(r"\d{4}", t))
+
+
+def _parse_single_date(token: str, *, is_end: bool, reference_date: date) -> Optional[Tuple[int, bool]]:
+    """Return (month_index, has_month_precision). month_index is year * 12 + (month - 1)."""
+    t = (token or "").strip().lower()
+    if not t:
+        return None
+    if _PRESENT_TOKEN.fullmatch(t):
+        return reference_date.year * 12 + (reference_date.month - 1), True
+
+    # Vietnamese: Tháng 01/2021 or T1/2021
+    m = re.fullmatch(r"(?:tháng|thang|t)\s*(\d{1,2})/(\d{4})", t)
+    if m:
+        month, year = int(m.group(1)), int(m.group(2))
+        if 1 <= month <= 12 and 1950 <= year <= 2100:
+            return year * 12 + (month - 1), True
+        return None
+
+    # MM/YYYY
+    m = re.fullmatch(r"(\d{1,2})/(\d{4})", t)
+    if m:
+        month, year = int(m.group(1)), int(m.group(2))
+        if 1 <= month <= 12 and 1950 <= year <= 2100:
+            return year * 12 + (month - 1), True
+        return None
+
+    # YYYY-MM or YYYY/MM
+    m = re.fullmatch(r"(\d{4})[-/](\d{1,2})", t)
+    if m:
+        year, month = int(m.group(1)), int(m.group(2))
+        if 1 <= month <= 12 and 1950 <= year <= 2100:
+            return year * 12 + (month - 1), True
+        return None
+
+    # Month name YYYY
+    m = re.fullmatch(r"([a-z]+)\s+(\d{4})", t)
+    if m and m.group(1) in _MONTH_NAME_MAP:
+        month, year = _MONTH_NAME_MAP[m.group(1)], int(m.group(2))
+        if 1950 <= year <= 2100:
+            return year * 12 + (month - 1), True
+        return None
+
+    # Year-only YYYY: [y1*12, y2*12 - 1] so 2020-2022 = 24 months
+    m = re.fullmatch(r"(\d{4})", t)
+    if m:
+        year = int(m.group(1))
+        if 1950 <= year <= 2100:
+            return (year * 12 - 1 if is_end else year * 12), False
+    return None
+
+
+def parse_work_interval(
+    start_date: Optional[str],
+    end_date: Optional[str],
+    reference_date: Optional[date] = None,
+) -> Optional[Tuple[int, int]]:
+    """Parse start/end date strings into inclusive month indices (start_idx, end_idx)."""
+    if not start_date or not end_date:
+        return None
+    ref = reference_date or date.today()
+    start_parsed = _parse_single_date(start_date, is_end=False, reference_date=ref)
+    end_parsed = _parse_single_date(end_date, is_end=True, reference_date=ref)
+    if not start_parsed or not end_parsed:
+        return None
+    start_idx, _ = start_parsed
+    end_idx, _ = end_parsed
+    months = end_idx - start_idx + 1
+    if months <= 0 or months > 480:
+        return None
+    return start_idx, end_idx
+
+
+def merge_experience_intervals(intervals: List[Tuple[int, int]]) -> int:
+    """Merge inclusive month intervals and return total non-overlapping months."""
+    valid = sorted((s, e) for s, e in intervals if s <= e)
+    if not valid:
+        return 0
+    cur_start, cur_end = valid[0]
+    total_months = 0
+    for start, end in valid[1:]:
+        if start <= cur_end + 1:
+            if end > cur_end:
+                cur_end = end
+        else:
+            total_months += cur_end - cur_start + 1
+            cur_start, cur_end = start, end
+    total_months += cur_end - cur_start + 1
+    return total_months
+
+
+def compute_non_overlapping_work_years(
+    work_items: List[WorkExperienceItem],
+    *,
+    reference_date: Optional[date] = None,
+    require_structured: bool = True,
+) -> Optional[int]:
+    """Compute rounded non-overlapping years from structured work history items."""
+    if not work_items:
+        return None
+    ref = reference_date or date.today()
+    intervals: List[Tuple[int, int]] = []
+    has_month_precision = False
+    for item in work_items:
+        interval = parse_work_interval(item.start_date, item.end_date, reference_date=ref)
+        if interval is None:
+            continue
+        intervals.append(interval)
+        if _is_month_precise_date(item.start_date or "") or _is_month_precise_date(item.end_date or ""):
+            has_month_precision = True
+    if not intervals:
+        return None
+    if require_structured and not has_month_precision and len(intervals) < 2:
+        return None
+    merged_months = merge_experience_intervals(intervals)
+    if merged_months <= 0:
+        return None
+    return int(merged_months / 12.0 + 0.5)
+
+
 def extract_work_history(text: str) -> List[WorkExperienceItem]:
-    """Extract structured work experience entries if discernable from text."""
+    """Extract structured work experience entries excluding education sections."""
     if not text:
         return []
 
     experiences: List[WorkExperienceItem] = []
     lines = [line.strip() for line in text.splitlines() if line.strip()]
+    section = "unknown"
+    current_entry_lines: List[str] = []
+    current_item: Optional[WorkExperienceItem] = None
 
-    date_range_pat = re.compile(
-        r"((?:(?:\d{1,2}/)?\d{4})|(?:present|hiện tại|hien tai))\s*[-–—tođến]+\s*((?:(?:\d{1,2}/)?\d{4})|(?:present|hiện tại|hien tai))",
-        re.IGNORECASE
-    )
+    def _finalize_current() -> None:
+        nonlocal current_item, current_entry_lines
+        if current_item is not None:
+            combined = "\n".join(current_entry_lines)
+            current_item.skills = extract_skills_from_text(combined)
+            if len(current_entry_lines) > 1:
+                current_item.description = "\n".join(current_entry_lines[1:])
+            experiences.append(current_item)
+            current_item = None
+            current_entry_lines = []
 
     for i, line in enumerate(lines):
-        match = date_range_pat.search(line)
+        if _EDUCATION_SECTION_HEADER.match(line):
+            _finalize_current()
+            section = "education"
+            continue
+        if _WORK_SECTION_HEADER.match(line):
+            _finalize_current()
+            section = "work"
+            continue
+        if _OTHER_SECTION_HEADER.match(line):
+            _finalize_current()
+            section = "other"
+            continue
+
+        if section == "education":
+            continue
+
+        match = _WORK_DATE_RANGE_PAT.search(line)
         if match:
-            start_date = match.group(1).strip()
-            end_date = match.group(2).strip()
+            if _EDUCATION_LINE_HINT.search(line):
+                _finalize_current()
+                continue
+            start_date = match.group("start").strip()
+            end_date = match.group("end").strip()
+            interval = parse_work_interval(start_date, end_date)
+            if interval is None:
+                continue
 
+            _finalize_current()
+
+            prefix = line[:match.start()].strip(" |(,-–—")
             candidate_title = None
-            company = None
-
-            prefix = line[:match.start()].strip(" |,-")
             if prefix and len(prefix) > 3:
                 candidate_title = prefix
-            elif i > 0 and len(lines[i - 1]) < 80:
+            elif i > 0 and len(lines[i - 1]) < 80 and not _WORK_SECTION_HEADER.match(lines[i - 1]):
                 candidate_title = lines[i - 1]
 
-            item = WorkExperienceItem(
+            months = interval[1] - interval[0] + 1
+            current_item = WorkExperienceItem(
                 job_title=candidate_title,
-                company=company,
+                company=None,
+                duration_years=round(months / 12.0, 2),
                 start_date=start_date,
                 end_date=end_date,
-                skills=extract_skills_from_text(line)
+                skills=[],
             )
-            experiences.append(item)
+            current_entry_lines = [line]
+        elif current_item is not None and section in {"work", "unknown"}:
+            # Stop collecting continuation lines when hitting a new labeled heading
+            if re.match(r"^[A-ZÀ-Ỹ][^\n:]{1,40}:\s*$", line):
+                _finalize_current()
+            else:
+                current_entry_lines.append(line)
 
+    _finalize_current()
     return experiences
 
 
@@ -729,6 +977,8 @@ def normalize_cv(raw_text: str) -> ParsedCVData:
     languages = extract_languages_from_text(raw_text)
     exp_years = extract_experience_years(raw_text)
     work_exp = extract_work_history(raw_text)
+    if exp_years is None:
+        exp_years = compute_non_overlapping_work_years(work_exp)
     edu_summary, edu_details = extract_education(raw_text)
 
     job_titles: List[str] = []
@@ -774,9 +1024,13 @@ def normalize_jd(
     if not required_skills:
         required_skills = extract_skills_from_text(combined_body)
 
-    # Look for preferred / nice-to-have section
+    # Look for preferred / nice-to-have section without swallowing subsequent major sections
     preferred_skills: List[str] = []
-    preferred_match = re.search(r"(?:preferred|nice to have|ưu tiên|uu tien|plus)[:\s]+([^\n]+(?:\n[^\n]+){0,4})", combined_body, re.IGNORECASE)
+    preferred_match = re.search(
+        r"(?:preferred|nice to have|ưu tiên|uu tien|plus)[:\s]+([^\n]+(?:\n(?!\s*(?:required|requirements?|yêu cầu|yeu cau|bắt buộc|bat buoc|responsibilities|mô tả|mo ta|benefits|quyền lợi|quyen loi)\b)[^\n]+){0,4})",
+        combined_body,
+        re.IGNORECASE,
+    )
     if preferred_match:
         preferred_skills = extract_skills_from_text(preferred_match.group(1))
         # Ensure preferred skills are not treated as missing mandatory requirements

@@ -1,0 +1,628 @@
+{
+  "dataset_version": "1.0.0-p8-22-locked",
+  "owner": "Khải Vạn (Zikenic)",
+  "scope": "P8-22 labeled synthetic CV/JD/corrupt-file parser evaluation covering negated skills, 4+ years expressions, overlapping work periods, missing data vs explicit zero, and corrupt/invalid CVs.",
+  "data_policy": "Synthetic test data only. No real CVs, PII, or API keys.",
+  "cases": [
+    {
+      "id": "neg-01",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN prefix negation with contrast 'but' and 4+ years positive skill",
+      "input": {
+        "cv_text": "No experience with Java but 4+ years of experience with Python."
+      },
+      "expected": {
+        "skills": ["Python"],
+        "negated_skills": ["Java"],
+        "experience_years": 4
+      }
+    },
+    {
+      "id": "neg-02",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI prefix negation with contrast 'nhưng' and 4+ năm positive skills",
+      "input": {
+        "cv_text": "Chưa có kinh nghiệm với Kubernetes nhưng 4+ năm kinh nghiệm với Docker và Python."
+      },
+      "expected": {
+        "skills": ["Docker", "Python"],
+        "negated_skills": ["Kubernetes"],
+        "experience_years": 4
+      }
+    },
+    {
+      "id": "neg-03",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI postfix parenthetical negation '(không sử dụng)'",
+      "input": {
+        "cv_text": "Docker (không sử dụng), Java, PostgreSQL"
+      },
+      "expected": {
+        "skills": ["Java", "PostgreSQL"],
+        "negated_skills": ["Docker"]
+      }
+    },
+    {
+      "id": "neg-04",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI colon postfix negation and 0 năm kinh nghiệm per skill",
+      "input": {
+        "cv_text": "Kafka: chưa có kinh nghiệm; Redis: 0 năm kinh nghiệm; Python"
+      },
+      "expected": {
+        "skills": ["Python"],
+        "negated_skills": ["Kafka", "Redis"]
+      }
+    },
+    {
+      "id": "neg-05",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN postfix parenthetical negation '(not experienced)'",
+      "input": {
+        "cv_text": "AWS (not experienced), Spring Boot"
+      },
+      "expected": {
+        "skills": ["Spring Boot"],
+        "negated_skills": ["AWS"]
+      }
+    },
+    {
+      "id": "neg-06",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI dash postfix negation paired with positive 4+ năm skill",
+      "input": {
+        "cv_text": "Java - chưa có kinh nghiệm, Python - 4+ năm kinh nghiệm"
+      },
+      "expected": {
+        "skills": ["Python"],
+        "negated_skills": ["Java"],
+        "experience_years": 4
+      }
+    },
+    {
+      "id": "neg-07",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN comma-contrast with positive 'strong in'",
+      "input": {
+        "cv_text": "No experience with Java, strong in Python and PostgreSQL."
+      },
+      "expected": {
+        "skills": ["PostgreSQL", "Python"],
+        "negated_skills": ["Java"]
+      }
+    },
+    {
+      "id": "neg-08",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI comma-contrast with positive 'thành thạo'",
+      "input": {
+        "cv_text": "Chưa dùng Docker, thành thạo Kubernetes và AWS."
+      },
+      "expected": {
+        "skills": ["AWS", "Kubernetes"],
+        "negated_skills": ["Docker"]
+      }
+    },
+    {
+      "id": "neg-09",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN non-negated prepositional phrase 'without downtime'",
+      "input": {
+        "cv_text": "Built REST APIs without downtime using Docker and Kubernetes."
+      },
+      "expected": {
+        "skills": ["Docker", "Kubernetes", "REST API"],
+        "negated_skills": []
+      }
+    },
+    {
+      "id": "neg-10",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI non-negated prepositional phrase 'không gián đoạn'",
+      "input": {
+        "cv_text": "Vận hành hệ thống không gián đoạn với Kubernetes và Docker."
+      },
+      "expected": {
+        "skills": ["Docker", "Kubernetes"],
+        "negated_skills": []
+      }
+    },
+    {
+      "id": "neg-11",
+      "category": "negated_skills",
+      "kind": "jd",
+      "language": "vi",
+      "description": "VI JD with prefix and postfix negated skills excluded from required_skills",
+      "input": {
+        "job_title": "Backend Engineer",
+        "job_description": "",
+        "job_requirements": "Yêu cầu: Python, FastAPI. Không yêu cầu Java. AWS không bắt buộc."
+      },
+      "expected": {
+        "required_skills": ["FastAPI", "Python"]
+      }
+    },
+    {
+      "id": "neg-12",
+      "category": "negated_skills",
+      "kind": "jd",
+      "language": "en",
+      "description": "JD with Preferred section appearing before Required section must not swallow mandatory skills",
+      "input": {
+        "job_title": "Backend Developer",
+        "job_description": "Preferred: Kafka\nRequired: Java, Spring Boot",
+        "job_requirements": ""
+      },
+      "expected": {
+        "required_skills": ["Java", "Spring Boot"],
+        "preferred_skills": ["Kafka"]
+      }
+    },
+    {
+      "id": "exp-01",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI standard '4+ năm kinh nghiệm'",
+      "input": {
+        "cv_text": "4+ năm kinh nghiệm với Java và Spring Boot."
+      },
+      "expected": {
+        "skills": ["Java", "Spring Boot"],
+        "experience_years": 4
+      }
+    },
+    {
+      "id": "exp-02",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI 'từ 4+ năm trở lên'",
+      "input": {
+        "cv_text": "Kinh nghiệm: từ 4+ năm trở lên với Java, PostgreSQL."
+      },
+      "expected": {
+        "skills": ["Java", "PostgreSQL"],
+        "experience_years": 4
+      }
+    },
+    {
+      "id": "exp-03",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI 'hơn 4 năm làm việc'",
+      "input": {
+        "cv_text": "Kinh nghiệm: hơn 4 năm làm việc với Python, FastAPI."
+      },
+      "expected": {
+        "skills": ["FastAPI", "Python"],
+        "experience_years": 4
+      }
+    },
+    {
+      "id": "exp-04",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN '4+ years of backend experience'",
+      "input": {
+        "cv_text": "4+ years of backend experience with Java, Spring Boot, and Docker."
+      },
+      "expected": {
+        "skills": ["Docker", "Java", "Spring Boot"],
+        "experience_years": 4
+      }
+    },
+    {
+      "id": "exp-05",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN '4+ years of production experience'",
+      "input": {
+        "cv_text": "4+ years of production experience in Kubernetes and Terraform."
+      },
+      "expected": {
+        "skills": ["Kubernetes", "Terraform"],
+        "experience_years": 4
+      }
+    },
+    {
+      "id": "exp-06",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "en",
+      "description": "Multiple durations must take max (4), not first (1) or sum (5)",
+      "input": {
+        "cv_text": "1 year of experience with Docker. 4+ years of experience with Java and Spring Boot."
+      },
+      "expected": {
+        "skills": ["Docker", "Java", "Spring Boot"],
+        "experience_years": 4
+      }
+    },
+    {
+      "id": "exp-07",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "vi",
+      "description": "Duration range '3-5 năm' uses conservative lower bound (3)",
+      "input": {
+        "cv_text": "3-5 năm kinh nghiệm lập trình Java."
+      },
+      "expected": {
+        "skills": ["Java"],
+        "experience_years": 3
+      }
+    },
+    {
+      "id": "ovl-01",
+      "category": "overlapping_work_periods",
+      "kind": "match",
+      "language": "en",
+      "description": "100% overlapping concurrent job (36m union vs 60m naive sum)",
+      "input": {
+        "job_title": "Senior Backend Developer",
+        "job_description": "Build Java backend services.",
+        "job_requirements": "4+ years of experience with Java, Spring Boot, PostgreSQL, Docker.",
+        "cv_text": "Work Experience:\nSenior Backend Developer - AlphaTech (01/2021 - 12/2023)\n- Java, Spring Boot, PostgreSQL\nPart-time Consultant - BetaLab (01/2022 - 12/2023)\n- Java, Docker"
+      },
+      "expected": {
+        "experience_years": 3,
+        "work_experience_count": 2,
+        "skills": ["Docker", "Java", "PostgreSQL", "Spring Boot"],
+        "credited_experience_years": 3,
+        "skills_score": 100,
+        "experience_score": 75,
+        "overall_score": 90
+      }
+    },
+    {
+      "id": "ovl-02",
+      "category": "overlapping_work_periods",
+      "kind": "cv",
+      "language": "vi",
+      "description": "Partial overlap exact year boundary (01/2021-12/2022 + 01/2022-12/2023 -> union 36m = 3 yrs, NOT 4 yrs)",
+      "input": {
+        "cv_text": "Kinh nghiệm làm việc:\nBackend Developer - Công ty A (01/2021 - 12/2022): Java, Spring Boot\nFreelance Developer - Công ty B (01/2022 - 12/2023): Java, PostgreSQL"
+      },
+      "expected": {
+        "experience_years": 3,
+        "work_experience_count": 2,
+        "skills": ["Java", "PostgreSQL", "Spring Boot"]
+      }
+    },
+    {
+      "id": "ovl-03",
+      "category": "overlapping_work_periods",
+      "kind": "match",
+      "language": "en",
+      "description": "Adjacent non-overlapping jobs merge cleanly to 48m = 4 years",
+      "input": {
+        "job_title": "Senior Backend Developer",
+        "job_description": "Build Java backend services.",
+        "job_requirements": "4+ years of experience with Java, Spring Boot, PostgreSQL.",
+        "cv_text": "Work Experience:\nBackend Dev - Corp A (01/2020 - 12/2021): Java, Spring Boot\nBackend Dev - Corp B (01/2022 - 12/2023): Java, PostgreSQL"
+      },
+      "expected": {
+        "experience_years": 4,
+        "work_experience_count": 2,
+        "skills": ["Java", "PostgreSQL", "Spring Boot"],
+        "credited_experience_years": 4,
+        "skills_score": 100,
+        "experience_score": 100,
+        "overall_score": 100
+      }
+    },
+    {
+      "id": "ovl-04",
+      "category": "overlapping_work_periods",
+      "kind": "cv",
+      "language": "en",
+      "description": "Education date range (09/2017 - 06/2021) must not be counted as work experience",
+      "input": {
+        "cv_text": "Education:\nUniversity of Technology (09/2017 - 06/2021), Bachelor of Computer Science\nWork Experience:\nBackend Developer - Corp A (01/2021 - 12/2023): Java, Spring Boot"
+      },
+      "expected": {
+        "experience_years": 3,
+        "work_experience_count": 1,
+        "skills": ["Java", "Spring Boot"]
+      }
+    },
+    {
+      "id": "ovl-05",
+      "category": "overlapping_work_periods",
+      "kind": "match",
+      "language": "en",
+      "description": "Relevant role (2 yrs) overlapping unrelated retail role (6 yrs) credits only 2 yrs",
+      "input": {
+        "job_title": "Senior Backend Developer",
+        "job_description": "Backend engineering.",
+        "job_requirements": "4+ years of experience with Java, Spring Boot.",
+        "cv_text": "Work Experience:\nRetail Store Manager - ShopMart (01/2018 - 12/2023): Customer service\nBackend Developer - TechCorp (01/2022 - 12/2023): Java, Spring Boot"
+      },
+      "expected": {
+        "experience_years": 6,
+        "work_experience_count": 2,
+        "skills": ["Java", "Spring Boot"],
+        "credited_experience_years": 2,
+        "experience_gated": true,
+        "skills_score": 100,
+        "experience_score": 50,
+        "overall_score": 80
+      }
+    },
+    {
+      "id": "mvz-01",
+      "category": "missing_vs_zero",
+      "kind": "cv",
+      "language": "vi",
+      "description": "Minimal CV leaves missing fields as null/empty, never invents 0 or dummy values",
+      "input": {
+        "cv_text": "Trần Văn Minh\nEmail: minh.tv@example.test"
+      },
+      "expected": {
+        "skills": [],
+        "experience_years": null,
+        "education": null
+      }
+    },
+    {
+      "id": "mvz-02",
+      "category": "missing_vs_zero",
+      "kind": "match",
+      "language": "en",
+      "description": "Skills present, experience duration unknown -> experience_score=null, basis=unknown",
+      "input": {
+        "job_title": "Java Backend Developer",
+        "job_description": "",
+        "job_requirements": "4 years of experience with Java, Spring Boot, PostgreSQL.",
+        "cv_text": "Backend developer skilled in Java, Spring Boot, PostgreSQL."
+      },
+      "expected": {
+        "experience_years": null,
+        "skills_score": 100,
+        "experience_score": null,
+        "experience_basis": "unknown",
+        "overall_score": 60
+      }
+    },
+    {
+      "id": "mvz-03",
+      "category": "missing_vs_zero",
+      "kind": "match",
+      "language": "vi",
+      "description": "Skills present, explicit zero (VI) -> experience_score=0, basis=explicit_zero",
+      "input": {
+        "job_title": "Java Backend Developer",
+        "job_description": "",
+        "job_requirements": "4 years of experience with Java, Spring Boot, PostgreSQL.",
+        "cv_text": "Java, Spring Boot, PostgreSQL. Chưa có kinh nghiệm làm việc."
+      },
+      "expected": {
+        "experience_years": 0,
+        "skills_score": 100,
+        "experience_score": 0,
+        "experience_basis": "explicit_zero",
+        "overall_score": 60
+      }
+    },
+    {
+      "id": "mvz-04",
+      "category": "missing_vs_zero",
+      "kind": "match",
+      "language": "en",
+      "description": "Skills present, explicit zero (EN) -> experience_score=0, basis=explicit_zero",
+      "input": {
+        "job_title": "Java Backend Developer",
+        "job_description": "",
+        "job_requirements": "4 years of experience with Java, Spring Boot, PostgreSQL.",
+        "cv_text": "Java, Spring Boot, PostgreSQL. 0 years of experience."
+      },
+      "expected": {
+        "experience_years": 0,
+        "skills_score": 100,
+        "experience_score": 0,
+        "experience_basis": "explicit_zero",
+        "overall_score": 60
+      }
+    },
+    {
+      "id": "mvz-05",
+      "category": "missing_vs_zero",
+      "kind": "match",
+      "language": "en",
+      "description": "JD with no extractable skills or experience -> skills_score=null, experience_score=null, overall=0",
+      "input": {
+        "job_title": "General Staff",
+        "job_description": "Assist daily office operations.",
+        "job_requirements": "Hardworking and punctual.",
+        "cv_text": "Friendly candidate with good communication."
+      },
+      "expected": {
+        "experience_years": null,
+        "skills_score": null,
+        "experience_score": null,
+        "overall_score": 0
+      }
+    },
+    {
+      "id": "cor-01",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Corrupt PDF fixture (invalid header)",
+      "input": {
+        "source": "fixture",
+        "filename": "corrupt.pdf"
+      },
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      }
+    },
+    {
+      "id": "cor-02",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Corrupt DOCX fixture (invalid PK header)",
+      "input": {
+        "source": "fixture",
+        "filename": "corrupt.docx"
+      },
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      }
+    },
+    {
+      "id": "cor-03",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Truncated PDF body with valid magic header",
+      "input": {
+        "source": "synthetic_bytes",
+        "generator": "truncated_pdf",
+        "filename": "truncated.pdf"
+      },
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      }
+    },
+    {
+      "id": "cor-04",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Truncated DOCX body with valid ZIP magic header",
+      "input": {
+        "source": "synthetic_bytes",
+        "generator": "truncated_docx",
+        "filename": "truncated.docx"
+      },
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      }
+    },
+    {
+      "id": "cor-05",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Blank / scanned PDF with no extractable text layer",
+      "input": {
+        "source": "synthetic_bytes",
+        "generator": "blank_pdf",
+        "filename": "scanned_blank.pdf"
+      },
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_NO_EXTRACTABLE_TEXT_PDF"
+      }
+    },
+    {
+      "id": "cor-06",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Blank DOCX with no extractable text",
+      "input": {
+        "source": "synthetic_bytes",
+        "generator": "blank_docx",
+        "filename": "blank.docx"
+      },
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_NO_EXTRACTABLE_TEXT_DOCX"
+      }
+    },
+    {
+      "id": "cor-07",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Empty 0-byte PDF file",
+      "input": {
+        "source": "synthetic_bytes",
+        "generator": "empty",
+        "filename": "empty.pdf"
+      },
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_FILE_EMPTY"
+      }
+    },
+    {
+      "id": "cor-08",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Unsupported .txt format fixture",
+      "input": {
+        "source": "fixture",
+        "filename": "unsupported.txt"
+      },
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_UNSUPPORTED_FORMAT"
+      }
+    },
+    {
+      "id": "cor-09",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Double extension .exe.pdf rejected",
+      "input": {
+        "source": "synthetic_bytes",
+        "generator": "blank_pdf",
+        "filename": "resume.exe.pdf"
+      },
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_UNSUPPORTED_FORMAT"
+      }
+    },
+    {
+      "id": "cor-10",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Oversized PDF exceeding 10MB limit",
+      "input": {
+        "source": "synthetic_bytes",
+        "generator": "oversized_pdf",
+        "filename": "oversized.pdf"
+      },
+      "expected": {
+        "status_code": 413,
+        "error_code": "CV_FILE_TOO_LARGE"
+      }
+    }
+  ]
+}

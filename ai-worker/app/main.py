@@ -11,7 +11,11 @@ from app.core.config import get_settings
 from app.core.logging import logger, setup_logging
 from app.schemas.errors import ProblemDetail
 from app.services.extractor import CVExtractionError
-from app.services.providers import ProviderConfigurationError, get_ai_provider
+from app.services.providers import (
+    EmbeddingUnavailableError,
+    ProviderConfigurationError,
+    get_ai_provider,
+)
 
 
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -79,6 +83,23 @@ def create_application() -> FastAPI:
             title="Provider Configuration Error",
             code="PROVIDER_CONFIGURATION_ERROR",
             retryable=False,
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+            instance=str(request.url.path),
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=problem.model_dump(),
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(EmbeddingUnavailableError)
+    async def embedding_unavailable_exception_handler(request: Request, exc: EmbeddingUnavailableError):
+        problem = ProblemDetail(
+            type="https://matchajob.internal/errors/embedding-unavailable",
+            title="Embedding Unavailable",
+            code=exc.code,
+            retryable=exc.retryable,
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
             instance=str(request.url.path),

@@ -121,7 +121,7 @@ def test_experience_years_does_not_invent_duration():
 def test_bilingual_normalizer_snapshot(text, skills, negated, years):
     cv = normalize_cv(text)
     assert (NORMALIZER_VERSION, cv.skills, extract_negated_skills_from_text(text), cv.experience_years) == (
-        "normalizer-v1.1.0", skills, negated, years,
+        "normalizer-v1.2.0", skills, negated, years,
     )
 
 
@@ -317,3 +317,45 @@ def test_normalize_cv_on_minimal_text_does_not_invent_data():
     assert parsed.education is None
     assert parsed.work_experience == []
     assert parsed.languages == []
+
+
+def test_p8_22_postfix_negation_and_contrast_splitting():
+    assert extract_skills_from_text("Docker (không sử dụng), Java, PostgreSQL") == ["Java", "PostgreSQL"]
+    assert extract_negated_skills_from_text("Docker (không sử dụng), Java, PostgreSQL") == {"Docker"}
+    assert extract_skills_from_text("AWS (not experienced), Spring Boot") == ["Spring Boot"]
+    assert extract_negated_skills_from_text("AWS (not experienced), Spring Boot") == {"AWS"}
+    assert extract_skills_from_text("Java - chưa có kinh nghiệm, Python - 4+ năm kinh nghiệm") == ["Python"]
+    assert extract_negated_skills_from_text("Java - chưa có kinh nghiệm, Python - 4+ năm kinh nghiệm") == {"Java"}
+    assert extract_experience_years("Java - chưa có kinh nghiệm, Python - 4+ năm kinh nghiệm") == 4
+    assert extract_skills_from_text("No experience with Java, strong in Python and PostgreSQL.") == ["PostgreSQL", "Python"]
+    assert extract_negated_skills_from_text("No experience with Java, strong in Python and PostgreSQL.") == {"Java"}
+
+
+def test_p8_22_extended_4plus_and_max_duration():
+    assert extract_experience_years("Kinh nghiệm: từ 4+ năm trở lên với Java, PostgreSQL.") == 4
+    assert extract_experience_years("Yêu cầu: từ 3+ năm trở lên kinh nghiệm làm việc với React, TypeScript.") == 3
+    assert extract_experience_years("4+ years of backend experience with Java, Spring Boot, and Docker.") == 4
+    assert extract_experience_years("4+ years of production experience in Kubernetes and Terraform.") == 4
+    assert extract_experience_years("1 year of experience with Docker. 4+ years of experience with Java and Spring Boot.") == 4
+
+
+def test_p8_22_overlapping_work_periods_and_education_exclusion():
+    text = (
+        "Education:\n"
+        "University of Technology (09/2017 - 06/2021), Bachelor of Computer Science\n"
+        "Work Experience:\n"
+        "Senior Backend Developer - AlphaTech (01/2021 - 12/2023)\n"
+        "- Java, Spring Boot, PostgreSQL\n"
+        "Part-time Consultant - BetaLab (01/2022 - 12/2023)\n"
+        "- Java, Docker\n"
+    )
+    parsed = normalize_cv(text)
+    assert len(parsed.work_experience) == 2
+    assert parsed.experience_years == 3
+    assert parsed.skills == ["Docker", "Java", "PostgreSQL", "Spring Boot"]
+
+
+def test_p8_22_jd_preferred_before_required_does_not_swallow_mandatory():
+    parsed = normalize_jd("Backend Developer", "Preferred: Kafka\nRequired: Java, Spring Boot", "")
+    assert parsed.required_skills == ["Java", "Spring Boot"]
+    assert parsed.preferred_skills == ["Kafka"]

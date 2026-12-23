@@ -30,7 +30,7 @@ DETERMINISTIC_EMBEDDING_MODEL = _DETERMINISTIC_EMBEDDING_MODEL_FORMAT.format(dim
 DETERMINISTIC_EMBEDDING_FALLBACK_MODEL = f"{DETERMINISTIC_EMBEDDING_MODEL}-fallback"
 # No whitespace, controls, or ':' (the vector-space delimiter) in a model ID.
 _OPENAI_EMBEDDING_MODEL_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
-RULE_ALGORITHM_VERSION = "baseline-rule-v1.1.0"
+RULE_ALGORITHM_VERSION = "baseline-rule-v1.2.0"
 RULE_SKILLS_WEIGHT = 0.60
 RULE_EXPERIENCE_WEIGHT = 0.40
 
@@ -41,6 +41,11 @@ class ProviderConfigurationError(RuntimeError):
 
 class EmbeddingUnavailableError(RuntimeError):
     """No embeddings are available under the configured fallback policy."""
+
+    def __init__(self, message: str, code: str = "EMBEDDING_UNAVAILABLE", retryable: bool = True):
+        super().__init__(message)
+        self.code = code
+        self.retryable = retryable
 
 
 def _validate_dimension(dimension: int) -> None:
@@ -183,7 +188,9 @@ class DeterministicTestProvider(AIProvider):
         experience_basis = "not_required"
         if experience_required:
             if skills_required:
-                credit_years, experience_basis = experience_credit(request.cv_text, candidate_exp, required_matched)
+                credit_years, experience_basis = experience_credit(
+                    request.cv_text, candidate_exp, required_matched, parsed_cv.work_experience
+                )
             else:
                 credit_years = candidate_exp
                 experience_basis = "reported_duration" if candidate_exp is not None else "unknown"
@@ -247,13 +254,13 @@ class DeterministicTestProvider(AIProvider):
                 if missing_skills:
                     rationale = (
                         f"Candidate matches {len(required_matched)} of {len(required_skills)} required skill(s) "
-                        f"with {candidate_exp} of {required_exp} required year(s) of experience. "
+                        f"with {credit_years} of {required_exp} required year(s) of experience. "
                         f"Missing skills: {', '.join(missing_skills)}."
                     )
                 else:
                     rationale = (
                         f"Candidate matches all {len(required_skills)} required skill(s) "
-                        f"with {candidate_exp} of {required_exp} required year(s) of experience."
+                        f"with {credit_years} of {required_exp} required year(s) of experience."
                     )
             else:
                 # Skills evaluated, experience required by JD but unspecified in CV
@@ -383,11 +390,16 @@ class OpenAIProvider(AIProvider):
             # Preserve the legacy model ID for the offline/no-key case, but label the fallback.
             return self._fallback_embeddings_response(texts, missing_key=True)
         if not _is_openai_model_id(self.embedding_model):
-            raise EmbeddingUnavailableError("Invalid configured OpenAI embedding model.")
+            raise EmbeddingUnavailableError(
+                "Invalid configured OpenAI embedding model.",
+                code="EMBEDDING_CONFIG_INVALID",
+                retryable=False,
+            )
         if not texts:
             # The HTTP API rejects empty batches. Retain the zero-network library behavior.
             return self._external_embeddings_response([], self.embedding_model)
 
+        invalid_upstream = False
         try:
             resp = httpx.post(
                 "https://api.openai.com/v1/embeddings",
@@ -405,20 +417,36 @@ class OpenAIProvider(AIProvider):
             if resp.status_code == 200:
                 return self._parse_embeddings_batch(resp.json(), len(texts))
             logger.warning("OpenAI embeddings HTTP status=%d.", resp.status_code)
-        except (httpx.HTTPError, OSError, ValueError, OverflowError) as e:
+        except (ValueError, OverflowError) as e:
+            # Invalid JSON, wrong dimension, wrong model, bad index, or non-finite value.
+            invalid_upstream = True
+            logger.warning("OpenAI embeddings call failed (%s).", type(e).__name__)
+        except (httpx.HTTPError, OSError) as e:
             # Never log the response body, request data, or key; log the exception class only.
             logger.warning("OpenAI embeddings call failed (%s).", type(e).__name__)
 
-        return self._fallback_embeddings_response(texts)
+        return self._fallback_embeddings_response(texts, invalid_upstream=invalid_upstream)
 
     def _fallback_embeddings_response(
-        self, texts: List[str], *, missing_key: bool = False,
+        self, texts: List[str], *, missing_key: bool = False, invalid_upstream: bool = False,
     ) -> EmbeddingsResponse:
         if not self.allow_fallback:
             if missing_key:
-                raise EmbeddingUnavailableError("OpenAI embedding credentials are missing and fallback is disabled.")
+                raise EmbeddingUnavailableError(
+                    "OpenAI embedding credentials are missing and fallback is disabled.",
+                    code="EMBEDDING_CREDENTIALS_MISSING",
+                    retryable=False,
+                )
+            if invalid_upstream:
+                raise EmbeddingUnavailableError(
+                    "Upstream OpenAI embeddings unavailable and fallback is disabled to prevent vector-space mixing.",
+                    code="EMBEDDING_UPSTREAM_INVALID",
+                    retryable=True,
+                )
             raise EmbeddingUnavailableError(
-                "Upstream OpenAI embeddings unavailable and fallback is disabled to prevent vector-space mixing."
+                "Upstream OpenAI embeddings unavailable and fallback is disabled to prevent vector-space mixing.",
+                code="EMBEDDING_UNAVAILABLE",
+                retryable=True,
             )
 
         response = self.fallback.generate_embeddings_with_provenance(texts)

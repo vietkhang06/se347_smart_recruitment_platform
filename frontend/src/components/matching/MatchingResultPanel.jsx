@@ -113,12 +113,30 @@ export default function MatchingResultPanel({ applicationId, active = true, onCo
   const provenance = result?.status === "COMPLETED" && !current.error ? getMatchingProvenance(result.breakdown || {}) : null;
   const breakdown = result?.breakdown || {};
   const isValidMetric = value => typeof value === "number" && Number.isFinite(value);
+  const isRealSemantic = provenance?.embeddingState === "EXTERNAL";
+  const semanticScoreLabel = isRealSemantic
+    ? "Điểm semantic"
+    : provenance?.isFallback
+      ? "Điểm vector giả lập"
+      : "Điểm vector (chưa rõ nguồn)";
+  const semanticSimilarityLabel = isRealSemantic
+    ? "Độ tương đồng ngữ nghĩa"
+    : provenance?.isFallback
+      ? "Độ tương đồng vector giả lập"
+      : "Độ tương đồng vector (chưa rõ nguồn)";
   const breakdownMetrics = [
     isValidMetric(breakdown.rule_score) ? ["Điểm rule-based", `${breakdown.rule_score}%`] : null,
-    isValidMetric(breakdown.semantic_score) ? ["Điểm semantic", `${breakdown.semantic_score}%`] : null,
-    isValidMetric(breakdown.semantic_similarity) ? ["Độ tương đồng ngữ nghĩa", `${breakdown.semantic_similarity}%`] : null,
+    isValidMetric(breakdown.semantic_score) ? [semanticScoreLabel, `${breakdown.semantic_score}%`] : null,
+    isValidMetric(breakdown.semantic_similarity) ? [semanticSimilarityLabel, `${breakdown.semantic_similarity}%`] : null,
     isValidMetric(breakdown.required_experience_years) ? ["Kinh nghiệm yêu cầu", `${breakdown.required_experience_years} năm`] : null,
-    isValidMetric(breakdown.candidate_experience_years) ? ["Kinh nghiệm trong CV", `${breakdown.candidate_experience_years} năm`] : null,
+    isValidMetric(breakdown.candidate_experience_years)
+      ? ["Kinh nghiệm trong CV", `${breakdown.candidate_experience_years} năm`]
+      : (isValidMetric(breakdown.required_experience_years) && breakdown.required_experience_years > 0 && result.experienceScore === null
+        ? ["Kinh nghiệm trong CV", "Chưa rõ"]
+        : null),
+    isValidMetric(breakdown.credited_experience_years) && breakdown.experience_gated
+      ? ["Kinh nghiệm được tính", `${breakdown.credited_experience_years} năm`]
+      : null,
     isValidMetric(breakdown.shortlist_threshold) ? ["Ngưỡng shortlist", `${breakdown.shortlist_threshold}/100`] : null,
     isValidMetric(breakdown.review_threshold) ? ["Ngưỡng review", `${breakdown.review_threshold}/100`] : null
   ].filter(Boolean);
