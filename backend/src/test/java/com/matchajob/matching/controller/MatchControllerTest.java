@@ -2,6 +2,8 @@ package com.matchajob.matching.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.matchajob.matching.dto.MatchingResultResponse;
+import com.matchajob.matching.model.MatchResult;
+import com.matchajob.matching.service.MatchingException;
 import com.matchajob.matching.service.MatchingResultMapper;
 import com.matchajob.matching.service.MatchingService;
 import com.matchajob.processing.model.ProcessingJob;
@@ -15,6 +17,7 @@ import org.springframework.security.core.Authentication;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -162,5 +165,60 @@ class MatchControllerTest {
         assertThat(response.getBody().getMaxAttempts()).isEqualTo(3);
         assertThat(response.getBody().isRetryable()).isFalse();
         assertThat(response.getBody().getMessage()).doesNotContain("retry when available");
+    }
+
+    @Test
+    void reanalyzeMatchRequeuesAndReturnsAcceptedStatus() {
+        UUID applicationId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        MatchingService matchingService = mock(MatchingService.class);
+        ResourceOwnershipService ownershipService = mock(ResourceOwnershipService.class);
+        ProcessingJobService processingJobService = mock(ProcessingJobService.class);
+
+        when(matchingService.getMatchResult(applicationId)).thenReturn(Optional.empty());
+        MatchingResultResponse queued = MatchingResultResponse.builder()
+                .applicationId(applicationId)
+                .status("PENDING")
+                .attemptCount(0)
+                .maxAttempts(3)
+                .build();
+        when(matchingService.getMatchResultStatus(applicationId)).thenReturn(queued);
+
+        MatchController controller = new MatchController(
+                matchingService,
+                new MatchingResultMapper(new ObjectMapper()),
+                ownershipService,
+                processingJobService);
+        Authentication auth = new UsernamePasswordAuthenticationToken(userId, null, List.of());
+
+        var response = controller.reanalyzeMatch(applicationId, auth);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(response.getBody()).isSameAs(queued);
+        verify(processingJobService).requeueForReanalysis(
+                "APPLICATION_MATCHING", "application", applicationId, "app_match_" + applicationId);
+    }
+
+    @Test
+    void reanalyzeMatchRejectsWhenMatchResultAlreadyExists() {
+        UUID applicationId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        MatchingService matchingService = mock(MatchingService.class);
+        ResourceOwnershipService ownershipService = mock(ResourceOwnershipService.class);
+        ProcessingJobService processingJobService = mock(ProcessingJobService.class);
+
+        when(matchingService.getMatchResult(applicationId))
+                .thenReturn(Optional.of(MatchResult.builder().applicationId(applicationId).build()));
+
+        MatchController controller = new MatchController(
+                matchingService,
+                new MatchingResultMapper(new ObjectMapper()),
+                ownershipService,
+                processingJobService);
+        Authentication auth = new UsernamePasswordAuthenticationToken(userId, null, List.of());
+
+        assertThatThrownBy(() -> controller.reanalyzeMatch(applicationId, auth))
+                .isInstanceOf(MatchingException.class);
+        verifyNoInteractions(processingJobService);
     }
 }

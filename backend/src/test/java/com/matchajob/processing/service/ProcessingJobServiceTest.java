@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -135,6 +136,28 @@ class ProcessingJobServiceTest {
         }
 
         @Test
+        @DisplayName("markJobFailed caps exponential backoff at 300 seconds")
+        void markJobFailed_highAttemptCount_capsBackoffAt300Seconds() {
+            UUID jobId = UUID.randomUUID();
+            ProcessingJob job = ProcessingJob.builder()
+                    .id(jobId)
+                    .status("PROCESSING")
+                    .attemptCount(10)
+                    .maxAttempts(20)
+                    .build();
+
+            when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+            when(jobRepository.save(any(ProcessingJob.class))).thenAnswer(i -> i.getArgument(0));
+
+            Instant before = Instant.now();
+            service.markJobFailed(jobId, "AI Worker timeout", true);
+
+            assertThat(job.getStatus()).isEqualTo("PENDING");
+            assertThat(job.getRetryAfter()).isBeforeOrEqualTo(before.plusSeconds(302));
+            assertThat(job.getRetryAfter()).isAfter(before.plusSeconds(295));
+        }
+
+        @Test
         @DisplayName("markJobFailed marks job as FAILED permanently when max attempts reached")
         void markJobFailed_maxAttemptsReached_marksPermanentlyFailed() {
             UUID jobId = UUID.randomUUID();
@@ -169,6 +192,89 @@ class ProcessingJobServiceTest {
 
             assertThat(recovered).isEqualTo(2);
             verify(jobRepository).recoverExpiredMatchingLeases(any(Instant.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Re-analysis & Requeue Tests")
+    class ReanalysisTests {
+
+        @Test
+        @DisplayName("requeueForReanalysis resets a FAILED job back to PENDING with attemptCount 0")
+        void requeueForReanalysis_failedJob_resetsToPending() {
+            UUID entityId = UUID.randomUUID();
+            String key = "app_match_" + entityId;
+            ProcessingJob failedJob = ProcessingJob.builder()
+                    .id(UUID.randomUUID())
+                    .jobType("APPLICATION_MATCHING")
+                    .entityType("application")
+                    .entityId(entityId)
+                    .idempotencyKey(key)
+                    .status("FAILED")
+                    .attemptCount(3)
+                    .maxAttempts(3)
+                    .lastError("AI Worker timeout")
+                    .build();
+
+            when(jobRepository.findByIdempotencyKeyForUpdate(key)).thenReturn(Optional.of(failedJob));
+            when(jobRepository.save(any(ProcessingJob.class))).thenAnswer(i -> i.getArgument(0));
+
+            ProcessingJob result = service.requeueForReanalysis("APPLICATION_MATCHING", "application", entityId, key);
+
+            assertThat(result.getStatus()).isEqualTo("PENDING");
+            assertThat(result.getAttemptCount()).isEqualTo(0);
+            assertThat(result.getLastError()).isNull();
+            assertThat(result.getLeaseToken()).isNull();
+            assertThat(result.getLeaseExpiresAt()).isNull();
+            verify(jobRepository).save(failedJob);
+        }
+
+        @Test
+        @DisplayName("requeueForReanalysis throws ProcessingJobConflictException when live lease is active")
+        void requeueForReanalysis_liveProcessingJob_throwsConflict() {
+            UUID entityId = UUID.randomUUID();
+            String key = "app_match_" + entityId;
+            ProcessingJob liveJob = ProcessingJob.builder()
+                    .id(UUID.randomUUID())
+                    .jobType("APPLICATION_MATCHING")
+                    .entityType("application")
+                    .entityId(entityId)
+                    .idempotencyKey(key)
+                    .status("PROCESSING")
+                    .leaseToken("live-token")
+                    .leaseExpiresAt(Instant.now().plusSeconds(60))
+                    .build();
+
+            when(jobRepository.findByIdempotencyKeyForUpdate(key)).thenReturn(Optional.of(liveJob));
+
+            assertThatThrownBy(() -> service.requeueForReanalysis("APPLICATION_MATCHING", "application", entityId, key))
+                    .isInstanceOf(ProcessingJobConflictException.class);
+            verify(jobRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("requeueForReanalysis is a no-op when job is already PENDING with attempts remaining")
+        void requeueForReanalysis_pendingWithAttemptsLeft_returnsUnchanged() {
+            UUID entityId = UUID.randomUUID();
+            String key = "app_match_" + entityId;
+            ProcessingJob pendingJob = ProcessingJob.builder()
+                    .id(UUID.randomUUID())
+                    .jobType("APPLICATION_MATCHING")
+                    .entityType("application")
+                    .entityId(entityId)
+                    .idempotencyKey(key)
+                    .status("PENDING")
+                    .attemptCount(1)
+                    .maxAttempts(3)
+                    .build();
+
+            when(jobRepository.findByIdempotencyKeyForUpdate(key)).thenReturn(Optional.of(pendingJob));
+
+            ProcessingJob result = service.requeueForReanalysis("APPLICATION_MATCHING", "application", entityId, key);
+
+            assertThat(result).isSameAs(pendingJob);
+            assertThat(result.getAttemptCount()).isEqualTo(1);
+            verify(jobRepository, never()).save(any());
         }
     }
 }
