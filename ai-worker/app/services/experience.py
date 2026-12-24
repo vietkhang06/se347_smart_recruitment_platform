@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Collection
+from datetime import date
 
 from app.services.normalizer import (
     compute_non_overlapping_work_years,
@@ -27,6 +28,7 @@ def experience_credit(
     reported_years: int | None,
     matched_skills: Collection[str],
     work_experience: Collection | None = None,
+    reference_date: date | None = None,
 ) -> tuple[int | None, str]:
     """Return credited duration and its evidence basis, not an inferred employment history."""
     if reported_years == 0:
@@ -66,13 +68,18 @@ def experience_credit(
     work_linked_years: int | None = None
     work_unscoped_years: int | None = None
     if work_experience and matched:
+        ref = reference_date or date.today()
         relevant_items = [item for item in work_experience if set(item.skills or []) & matched]
         if relevant_items:
-            work_linked_years = compute_non_overlapping_work_years(relevant_items, require_structured=True)
+            work_linked_years = compute_non_overlapping_work_years(
+                relevant_items, reference_date=ref, require_structured=True
+            )
         elif len(matched) >= 2:
             unscoped_items = [item for item in work_experience if not item.skills]
             if unscoped_items:
-                work_unscoped_years = compute_non_overlapping_work_years(unscoped_items, require_structured=True)
+                work_unscoped_years = compute_non_overlapping_work_years(
+                    unscoped_items, reference_date=ref, require_structured=True
+                )
 
     if linked and work_linked_years is not None:
         if work_linked_years >= max(linked):

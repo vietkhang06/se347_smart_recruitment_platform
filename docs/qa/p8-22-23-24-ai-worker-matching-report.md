@@ -222,3 +222,47 @@ Note: During benchmark creation, `p8_24_locked` immediately caught a real Vietna
 | Frontend lint & build | `npm run lint; npm run build` | **0 lint errors** (74 pre-existing warnings), build succeeded in 667ms |
 | Secret & hygiene scan | Regex scan across all 35 changed/untracked files | **0 JWTs, 0 real API keys, 0 `.env` files, 0 real CVs** |
 
+## 7. Review Follow-up (RC01–RC05) & Configurable `AI_BASE_URL`
+
+Following review `PRR_kwDOUbP9Dc8AAAABgxUr4g` (`ja-gnahk`), this branch also includes merged `feat/ai-worker-configurable-base-url` (PR #88, commit `9f453c8`, merge `d973659`) plus fixes for RC01–RC03:
+
+### RC01 — Duration before skill name (`normalizer.py`)
+- **Root cause:** `_DURATION_PATTERNS[1]` only allowed a fixed list of adjectives between `N years of` and `experience`, rejecting phrases like `4 years of Python experience.`.
+- **Fix:** Added `_DURATION_SKILL_WORDS` pattern allowing 1–4 non-negated/non-temporal tokens between duration and `experience`/`exp`/`kinh nghiệm`.
+- **Result (Job: `Requires 4 years of experience with Python.`):**
+  - ID `2` (`4 years of Python experience. No experience with Java.`): `60 → 100` (`credited_experience_years=4`, `basis=skill_linked_duration`).
+  - ID `3` (`4 years of experience with Python. No experience with Java.`): `100` (`credited_experience_years=4`, `basis=skill_linked_duration`).
+  - Vietnamese (`4 năm kinh nghiệm Python. Không có kinh nghiệm Java.`): `100` (`credited_experience_years=4`).
+  - Reordered control (`5 years Python` + `2 years Java`): both orders `100` (`credited_experience_years=5`).
+
+### RC02 — Education date ranges counted as work (`normalizer.py`)
+- **Root cause:** `_EDUCATION_SECTION_HEADER` and `_OTHER_SECTION_HEADER` required end-of-line after `:`, so inline lines like `Education: 01/2018 - 01/2022 Computer Science` and `Skills: Python` did not switch sections.
+- **Fix:** Added `_INLINE_EDUCATION_HEADER`, `_INLINE_WORK_HEADER`, and `_INLINE_OTHER_HEADER`, and expanded `_EDUCATION_LINE_HINT` (`computer science`, `khoa học máy tính`, `degree`, `major`, `diploma`, `student`, `sinh viên`).
+- **Result:**
+  - ID `5` (`Education: 01/2018 - 01/2022 Computer Science\nSkills: Python`): `100 (4 yrs) → 60 (credited=None, basis=unknown)`.
+  - ID `5_vi` (`Học vấn: 01/2018 - 01/2022 Khoa học máy tính\nKỹ năng: Python`): `60 (credited=None, basis=unknown)`.
+  - ID `6` (`Skills: Python`): `60 (credited=None, basis=unknown)`.
+  - Concurrent work during education (`01/2020 - 01/2022`): preserved (`2 yrs`, `overall=80`).
+
+### RC03 — Future work intervals (`normalizer.py`, `experience.py`)
+- **Root cause:** `parse_work_interval()` did not reject intervals starting after `reference_date` or cap intervals ending after `reference_date`.
+- **Fix:** In `parse_work_interval()`, rejected `end_idx < start_idx` and `start_idx > ref_idx`, and clamped `end_idx = min(end_idx, ref_idx)` before merging. Threaded optional `reference_date` through `extract_work_history()`, `normalize_cv()`, and `experience_credit()`.
+- **Result (`reference_date=2026-12-24`):**
+  - ID `4` (`Python Developer 01/2028 - 01/2033`): `100 (5 yrs) → 60 (credited=None, basis=unknown)`.
+  - Ongoing (`01/2025 - Present`) & future-ending (`01/2025 - 01/2030`): both capped to `2026-12` (24 months).
+  - Reversed (`01/2025 - 01/2024`): `None`.
+  - Overlapping + future (`01/2024-01/2026`, `01/2025-01/2030`, `01/2028-01/2032`): future entry dropped, overlapping capped to `2026-12` → `3` years.
+
+### RC04 — Live provider status (`BLOCKED` for live embeddings)
+- Configurable `AI_BASE_URL` and router model IDs (`/`) are now merged from PR #88 (`9f453c8`).
+- Tested against local 9router (`http://localhost:20128/v1`, model `cx/gpt-6-luna`, key kept out of Git):
+  - `OpenAIProvider` now calls `http://localhost:20128/v1/embeddings` instead of hardcoded OpenAI.
+  - `POST /v1/embeddings` returned `HTTP 400`: `Provider 'codex' does not support embeddings.` (chat-only model).
+  - `POST /v1/chat/completions` returned `HTTP 200` (`model: "gpt-6-luna"`).
+- **Status:** **BLOCKED** for full Worker → DB → API → FE live external embedding verification until an embedding-capable provider/model key is supplied for QA (owner: Khải Vạn). No secrets committed.
+
+### RC05 — Regression suite & re-verification
+- Added unit/regression tests for RC01, RC02, and RC03 in `ai-worker/tests/test_normalizer.py` (plus PR #88 tests in `ai-worker/tests/test_openai_provider.py`).
+- Full Python suite (`uv run --python 3.12 --no-project --with-requirements ai-worker/requirements.txt --with pytest --with httpx pytest -p no:cacheprovider -q ai-worker/tests evaluation`): **212 passed, 2 warnings** (6.77s).
+
+

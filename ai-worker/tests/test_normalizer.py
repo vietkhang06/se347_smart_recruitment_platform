@@ -359,3 +359,110 @@ def test_p8_22_jd_preferred_before_required_does_not_swallow_mandatory():
     parsed = normalize_jd("Backend Developer", "Preferred: Kafka\nRequired: Java, Spring Boot", "")
     assert parsed.required_skills == ["Java", "Spring Boot"]
     assert parsed.preferred_skills == ["Kafka"]
+
+
+def test_rc01_skill_before_experience_and_negation_scoping():
+    from app.schemas.ai import MatchScoreRequest
+    from app.services.providers import DeterministicTestProvider
+
+    provider = DeterministicTestProvider()
+    job = dict(
+        job_title="Python Developer",
+        job_description="Build backend services in Python.",
+        job_requirements="Requires 4 years of experience with Python.",
+    )
+    for cv_text in (
+        "4 years of Python experience. No experience with Java.",
+        "4 years of Python experience.",
+        "No experience with Java. 4 years of Python experience.",
+        "4 years of experience with Python. No experience with Java.",
+        "4 năm kinh nghiệm Python. Không có kinh nghiệm Java.",
+    ):
+        res = provider.calculate_match(MatchScoreRequest(**job, cv_text=cv_text))
+        assert res.overall_score == 100, (cv_text, res.overall_score, res.rationale)
+        assert res.skills_score == 100
+        assert res.experience_score == 100
+        assert res.breakdown["credited_experience_years"] == 4
+        assert res.breakdown["experience_basis"] == "skill_linked_duration"
+
+    for cv_text in (
+        "5 years of experience with Python. 2 years of experience with Java.",
+        "2 years of experience with Java. 5 years of experience with Python.",
+    ):
+        res = provider.calculate_match(MatchScoreRequest(**job, cv_text=cv_text))
+        assert res.overall_score == 100
+        assert res.breakdown["credited_experience_years"] == 5
+
+    # Ensure non-duration temporal phrases do not produce false duration matches.
+    assert extract_experience_years("4 years ago I got experience with Python.") is None
+
+
+def test_rc02_inline_education_and_skills_headers_excluded():
+    from datetime import date
+    from app.schemas.ai import MatchScoreRequest
+    from app.services.providers import DeterministicTestProvider
+
+    ref = date(2026, 12, 24)
+    provider = DeterministicTestProvider()
+    job = dict(
+        job_title="Python Developer",
+        job_description="Build backend services in Python.",
+        job_requirements="Requires 4 years of experience with Python.",
+    )
+    for cv_text in (
+        "Education: 01/2018 - 01/2022 Computer Science\nSkills: Python",
+        "Học vấn: 01/2018 - 01/2022 Khoa học máy tính\nKỹ năng: Python",
+        "Skills: Python",
+    ):
+        parsed = normalize_cv(cv_text, reference_date=ref)
+        assert parsed.work_experience == [], cv_text
+        assert parsed.experience_years is None, cv_text
+        res = provider.calculate_match(MatchScoreRequest(**job, cv_text=cv_text))
+        assert res.overall_score == 60, (cv_text, res.overall_score, res.rationale)
+        assert res.skills_score == 100
+        assert res.experience_score is None
+        assert res.breakdown["credited_experience_years"] is None
+        assert res.breakdown["experience_basis"] == "unknown"
+
+    # Concurrent valid work experience during education must still be counted.
+    concurrent = (
+        "Education: 01/2018 - 01/2022 Computer Science\n"
+        "Work Experience:\n"
+        "Python Developer 01/2020 - 01/2022\n"
+        "Skills: Python"
+    )
+    parsed_concurrent = normalize_cv(concurrent, reference_date=ref)
+    assert len(parsed_concurrent.work_experience) == 1
+    assert parsed_concurrent.experience_years == 2
+
+
+def test_rc03_future_and_ongoing_work_intervals_respect_reference_date():
+    from datetime import date
+    from app.services.normalizer import (
+        compute_non_overlapping_work_years,
+        extract_work_history,
+        parse_work_interval,
+    )
+
+    ref = date(2026, 12, 24)
+    assert parse_work_interval("01/2028", "01/2033", reference_date=ref) is None
+    assert parse_work_interval("01/2025", "01/2024", reference_date=ref) is None
+    # Ongoing and future-ending jobs are capped at the reference month (2026-12 = 24 months from 2025-01).
+    ongoing = parse_work_interval("01/2025", "Present", reference_date=ref)
+    future_end = parse_work_interval("01/2025", "01/2030", reference_date=ref)
+    assert ongoing == (2025 * 12, 2026 * 12 + 11)
+    assert future_end == ongoing
+
+    # Overlapping + future entry: future entry dropped, overlapping capped at 2026-12 -> 36 months = 3 years.
+    text = (
+        "Python Developer 01/2024 - 01/2026\n"
+        "Backend Engineer 01/2025 - 01/2030\n"
+        "Future Lead 01/2028 - 01/2032\n"
+    )
+    items = extract_work_history(text, reference_date=ref)
+    assert len(items) == 2
+    assert compute_non_overlapping_work_years(items, reference_date=ref) == 3
+
+    future_only = normalize_cv("Python Developer 01/2028 - 01/2033", reference_date=ref)
+    assert future_only.work_experience == []
+    assert future_only.experience_years is None

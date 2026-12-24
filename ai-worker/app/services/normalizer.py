@@ -536,6 +536,16 @@ _DURATION = (
     r"\s*\+?\s*-?\s*"
     r"(?P<unit>năm|nam|years?|yrs?|tháng|thang|months?|mos?)\b\s*\+?"
 )
+_DURATION_INTERVENING_WORDS = (
+    r"(?:(?:hands[- ]on|professional|relevant|prior|previous|practical|production|commercial|"
+    r"industry|software|backend|frontend|fullstack|devops|data|web|mobile|engineering|development|"
+    r"thực tế|thuc te|thực chiến|thuc chien|làm việc|lam viec|đi làm|di lam)\s+)*"
+)
+_DURATION_SKILL_WORDS = (
+    r"(?:(?!(?:no|not|without|zero|never|ago|later|before|after|since|until|when|where|that|which|who|"
+    r"chưa|chua|không|khong|trước|truoc|sau|từ|tu|đến|den|khi)\b)"
+    r"[a-zA-Z0-9à-ỹ+#./_-]+\s+){1,4}"
+)
 _DURATION_PATTERNS = (
     re.compile(
         rf"\b{_EXPERIENCE_LABEL}\b[\s:]+(?:(?:at least|over|more than|minimum|min\.?|>=|≥|"
@@ -544,9 +554,13 @@ _DURATION_PATTERNS = (
     ),
     re.compile(
         rf"(?<![\w.,\-–—]){_DURATION}\s+(?:(?:trở lên|tro len|of)\s+)?"
-        rf"(?:(?:hands[- ]on|professional|relevant|prior|previous|practical|production|commercial|"
-        rf"industry|software|backend|frontend|fullstack|devops|data|web|mobile|engineering|development|"
-        rf"thực tế|thuc te|thực chiến|thuc chien|làm việc|lam viec|đi làm|di lam)\s+)*"
+        rf"{_DURATION_INTERVENING_WORDS}"
+        rf"{_EXPERIENCE_LABEL}\b"
+    ),
+    re.compile(
+        rf"(?<![\w.,\-–—]){_DURATION}\s+(?:of\s+)?"
+        rf"{_DURATION_INTERVENING_WORDS}"
+        rf"{_DURATION_SKILL_WORDS}"
         rf"{_EXPERIENCE_LABEL}\b"
     ),
 )
@@ -626,9 +640,18 @@ _EDUCATION_SECTION_HEADER = re.compile(
     r"^(?:education|academic|học vấn|hoc van|trình độ học vấn|trinh do hoc van)\b[:\s]*$",
     re.IGNORECASE,
 )
+_INLINE_EDUCATION_HEADER = re.compile(
+    r"^(?:education|academic|học vấn|hoc van|trình độ học vấn|trinh do hoc van)\s*:\s*\S",
+    re.IGNORECASE,
+)
 _WORK_SECTION_HEADER = re.compile(
     r"^(?:work\s+experience|experience|employment(?:\s+history)?|professional\s+experience|"
     r"kinh nghiệm(?:\s+làm việc)?|kinh nghiem(?:\s+lam viec)?|quá trình làm việc|qua trinh lam viec)\b[:\s]*$",
+    re.IGNORECASE,
+)
+_INLINE_WORK_HEADER = re.compile(
+    r"^(?:work\s+experience|experience|employment(?:\s+history)?|professional\s+experience|"
+    r"kinh nghiệm(?:\s+làm việc)?|kinh nghiem(?:\s+lam viec)?|quá trình làm việc|qua trinh lam viec)\s*:\s*(?P<rest>\S.*)$",
     re.IGNORECASE,
 )
 _OTHER_SECTION_HEADER = re.compile(
@@ -637,9 +660,17 @@ _OTHER_SECTION_HEADER = re.compile(
     r"awards?|giải thưởng|giai thuong|references?)\b[:\s]*$",
     re.IGNORECASE,
 )
+_INLINE_OTHER_HEADER = re.compile(
+    r"^(?:skills?|technical\s+skills?|kỹ năng|ky nang|languages?|ngoại ngữ|ngoai ngu|"
+    r"summary|tóm tắt|tom tat|projects?|dự án|du an|certifications?|chứng chỉ|chung chi|"
+    r"awards?|giải thưởng|giai thuong|references?)\s*:\s*\S",
+    re.IGNORECASE,
+)
 _EDUCATION_LINE_HINT = re.compile(
     r"\b(?:university|đại học|dai hoc|college|học viện|hoc vien|bachelor|master|"
-    r"cử nhân|cu nhan|kỹ sư công nghệ|tốt nghiệp|tot nghiep|graduated|gpa)\b",
+    r"cử nhân|cu nhan|kỹ sư công nghệ|tốt nghiệp|tot nghiep|graduated|gpa|"
+    r"computer science|khoa học máy tính|khoa hoc may tinh|chuyên ngành|chuyen nganh|"
+    r"degree|major|diploma|student|sinh viên|sinh vien)\b",
     re.IGNORECASE,
 )
 _PRESENT_TOKEN = re.compile(r"^(?:present|current|now|hiện tại|hien tai|nay)$", re.IGNORECASE)
@@ -716,6 +747,15 @@ def parse_work_interval(
         return None
     start_idx, _ = start_parsed
     end_idx, _ = end_parsed
+    if end_idx < start_idx:
+        return None
+    ref_idx = ref.year * 12 + (ref.month - 1)
+    # Exclude intervals that have not started yet as of reference_date.
+    if start_idx > ref_idx:
+        return None
+    # Cap ongoing/future-ending intervals at the reference month before merging.
+    if end_idx > ref_idx:
+        end_idx = ref_idx
     months = end_idx - start_idx + 1
     if months <= 0 or months > 480:
         return None
@@ -769,11 +809,15 @@ def compute_non_overlapping_work_years(
     return int(merged_months / 12.0 + 0.5)
 
 
-def extract_work_history(text: str) -> List[WorkExperienceItem]:
+def extract_work_history(
+    text: str,
+    reference_date: Optional[date] = None,
+) -> List[WorkExperienceItem]:
     """Extract structured work experience entries excluding education sections."""
     if not text:
         return []
 
+    ref = reference_date or date.today()
     experiences: List[WorkExperienceItem] = []
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     section = "unknown"
@@ -792,7 +836,7 @@ def extract_work_history(text: str) -> List[WorkExperienceItem]:
             current_entry_lines = []
 
     for i, line in enumerate(lines):
-        if _EDUCATION_SECTION_HEADER.match(line):
+        if _EDUCATION_SECTION_HEADER.match(line) or _INLINE_EDUCATION_HEADER.match(line):
             _finalize_current()
             section = "education"
             continue
@@ -800,7 +844,12 @@ def extract_work_history(text: str) -> List[WorkExperienceItem]:
             _finalize_current()
             section = "work"
             continue
-        if _OTHER_SECTION_HEADER.match(line):
+        inline_work = _INLINE_WORK_HEADER.match(line)
+        if inline_work:
+            _finalize_current()
+            section = "work"
+            line = inline_work.group("rest").strip()
+        elif _OTHER_SECTION_HEADER.match(line) or _INLINE_OTHER_HEADER.match(line):
             _finalize_current()
             section = "other"
             continue
@@ -815,7 +864,7 @@ def extract_work_history(text: str) -> List[WorkExperienceItem]:
                 continue
             start_date = match.group("start").strip()
             end_date = match.group("end").strip()
-            interval = parse_work_interval(start_date, end_date)
+            interval = parse_work_interval(start_date, end_date, reference_date=ref)
             if interval is None:
                 continue
 
@@ -963,7 +1012,7 @@ def extract_contact_info(text: str) -> Tuple[Optional[str], Optional[str], Optio
 # Unified CV & JD Normalizers
 # =============================================================================
 
-def normalize_cv(raw_text: str) -> ParsedCVData:
+def normalize_cv(raw_text: str, reference_date: Optional[date] = None) -> ParsedCVData:
     """
     Full CV normalization pipeline.
     Transforms raw document text into standardized ParsedCVData.
@@ -972,13 +1021,14 @@ def normalize_cv(raw_text: str) -> ParsedCVData:
     if not raw_text or not raw_text.strip():
         return ParsedCVData()
 
+    ref = reference_date or date.today()
     full_name, email, phone = extract_contact_info(raw_text)
     skills = extract_skills_from_text(raw_text)
     languages = extract_languages_from_text(raw_text)
     exp_years = extract_experience_years(raw_text)
-    work_exp = extract_work_history(raw_text)
+    work_exp = extract_work_history(raw_text, reference_date=ref)
     if exp_years is None:
-        exp_years = compute_non_overlapping_work_years(work_exp)
+        exp_years = compute_non_overlapping_work_years(work_exp, reference_date=ref)
     edu_summary, edu_details = extract_education(raw_text)
 
     job_titles: List[str] = []
