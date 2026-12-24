@@ -246,6 +246,52 @@ class TestOpenAIProvider(unittest.TestCase):
         with self.assertRaisesRegex(ProviderConfigurationError, "AI_BASE_URL"):
             OpenAIProvider(api_key="sk-router-key", base_url="ftp://invalid-host/v1")
 
+    def test_base_url_validation_handles_query_and_rejects_malformed_urls(self):
+        with_query = OpenAIProvider(
+            api_key="sk-router-key",
+            base_url="https://router.example.com/v1?api-version=2024-02-01",
+        )
+        self.assertEqual(
+            with_query.base_url,
+            "https://router.example.com/v1?api-version=2024-02-01",
+        )
+        self.assertEqual(
+            with_query.embeddings_url,
+            "https://router.example.com/v1/embeddings?api-version=2024-02-01",
+        )
+
+        explicit_with_query = OpenAIProvider(
+            api_key="sk-router-key",
+            base_url="https://router.example.com/v1/embeddings/?api-version=1",
+        )
+        self.assertEqual(
+            explicit_with_query.embeddings_url,
+            "https://router.example.com/v1/embeddings?api-version=1",
+        )
+
+        for bad_url in (
+            "http://:20128/v1",
+            "https://router.example.com:99999/v1",
+            "https://router.example.com:abc/v1",
+            "https://router.example.com/v1#fragment",
+            "router.example.com/v1",
+        ):
+            with self.subTest(bad_url=bad_url):
+                with self.assertRaisesRegex(ProviderConfigurationError, "AI_BASE_URL"):
+                    OpenAIProvider(api_key="sk-router-key", base_url=bad_url)
+
+    @patch("app.services.providers.get_settings")
+    def test_factory_rejects_incompatible_embedding_dimension(self, settings):
+        for dim in (768, 1024, 0, -1):
+            with self.subTest(dimension=dim):
+                settings.return_value = Settings(
+                    AI_PROVIDER="openai",
+                    AI_EMBEDDING_DIMENSION=dim,
+                    AI_API_KEY="sk-router",
+                )
+                with self.assertRaisesRegex(ProviderConfigurationError, "AI_EMBEDDING_DIMENSION"):
+                    get_ai_provider()
+
     @patch("app.services.providers.get_settings")
     def test_factory_forwards_base_url(self, settings):
         settings.return_value = Settings(
