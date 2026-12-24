@@ -348,11 +348,6 @@ public class ApplicationService {
             params.add(stageFilter.trim().toLowerCase());
         }
 
-        if (minScore != null) {
-            sql.append(" AND mr.overall_score >= ?");
-            params.add(minScore);
-        }
-
         sql.append(" ORDER BY mr.overall_score DESC NULLS LAST, a.applied_at ASC, a.id ASC");
 
         var query = jdbcClient.sql(sql.toString());
@@ -403,6 +398,9 @@ public class ApplicationService {
 
         List<ApplicationRankingItem> sorted = new ArrayList<>(rawItems);
         sorted.sort(RankingPolicyComparator.COMPARATOR);
+        if (minScore != null) {
+            sorted.removeIf(item -> item.getRankingScore() == null || item.getRankingScore() < minScore);
+        }
         for (int i = 0; i < sorted.size(); i++) {
             sorted.get(i).setRanking(i + 1);
         }

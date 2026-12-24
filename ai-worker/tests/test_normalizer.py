@@ -121,7 +121,7 @@ def test_experience_years_does_not_invent_duration():
 def test_bilingual_normalizer_snapshot(text, skills, negated, years):
     cv = normalize_cv(text)
     assert (NORMALIZER_VERSION, cv.skills, extract_negated_skills_from_text(text), cv.experience_years) == (
-        "normalizer-v1.1.0", skills, negated, years,
+        "normalizer-v1.2.0", skills, negated, years,
     )
 
 
@@ -317,3 +317,232 @@ def test_normalize_cv_on_minimal_text_does_not_invent_data():
     assert parsed.education is None
     assert parsed.work_experience == []
     assert parsed.languages == []
+
+
+def test_p8_22_postfix_negation_and_contrast_splitting():
+    assert extract_skills_from_text("Docker (không sử dụng), Java, PostgreSQL") == ["Java", "PostgreSQL"]
+    assert extract_negated_skills_from_text("Docker (không sử dụng), Java, PostgreSQL") == {"Docker"}
+    assert extract_skills_from_text("AWS (not experienced), Spring Boot") == ["Spring Boot"]
+    assert extract_negated_skills_from_text("AWS (not experienced), Spring Boot") == {"AWS"}
+    assert extract_skills_from_text("Java - chưa có kinh nghiệm, Python - 4+ năm kinh nghiệm") == ["Python"]
+    assert extract_negated_skills_from_text("Java - chưa có kinh nghiệm, Python - 4+ năm kinh nghiệm") == {"Java"}
+    assert extract_experience_years("Java - chưa có kinh nghiệm, Python - 4+ năm kinh nghiệm") == 4
+    assert extract_skills_from_text("No experience with Java, strong in Python and PostgreSQL.") == ["PostgreSQL", "Python"]
+    assert extract_negated_skills_from_text("No experience with Java, strong in Python and PostgreSQL.") == {"Java"}
+
+
+def test_p8_22_extended_4plus_and_max_duration():
+    assert extract_experience_years("Kinh nghiệm: từ 4+ năm trở lên với Java, PostgreSQL.") == 4
+    assert extract_experience_years("Yêu cầu: từ 3+ năm trở lên kinh nghiệm làm việc với React, TypeScript.") == 3
+    assert extract_experience_years("4+ years of backend experience with Java, Spring Boot, and Docker.") == 4
+    assert extract_experience_years("4+ years of production experience in Kubernetes and Terraform.") == 4
+    assert extract_experience_years("1 year of experience with Docker. 4+ years of experience with Java and Spring Boot.") == 4
+
+
+def test_p8_22_overlapping_work_periods_and_education_exclusion():
+    text = (
+        "Education:\n"
+        "University of Technology (09/2017 - 06/2021), Bachelor of Computer Science\n"
+        "Work Experience:\n"
+        "Senior Backend Developer - AlphaTech (01/2021 - 12/2023)\n"
+        "- Java, Spring Boot, PostgreSQL\n"
+        "Part-time Consultant - BetaLab (01/2022 - 12/2023)\n"
+        "- Java, Docker\n"
+    )
+    parsed = normalize_cv(text)
+    assert len(parsed.work_experience) == 2
+    assert parsed.experience_years == 3
+    assert parsed.skills == ["Docker", "Java", "PostgreSQL", "Spring Boot"]
+
+
+def test_p8_22_jd_preferred_before_required_does_not_swallow_mandatory():
+    parsed = normalize_jd("Backend Developer", "Preferred: Kafka\nRequired: Java, Spring Boot", "")
+    assert parsed.required_skills == ["Java", "Spring Boot"]
+    assert parsed.preferred_skills == ["Kafka"]
+
+
+def test_rc01_skill_before_experience_and_negation_scoping():
+    from app.schemas.ai import MatchScoreRequest
+    from app.services.providers import DeterministicTestProvider
+
+    provider = DeterministicTestProvider()
+    job = dict(
+        job_title="Python Developer",
+        job_description="Build backend services in Python.",
+        job_requirements="Requires 4 years of experience with Python.",
+    )
+    for cv_text in (
+        "4 years of Python experience. No experience with Java.",
+        "4 years of Python experience.",
+        "No experience with Java. 4 years of Python experience.",
+        "4 years of experience with Python. No experience with Java.",
+        "4 năm kinh nghiệm Python. Không có kinh nghiệm Java.",
+    ):
+        res = provider.calculate_match(MatchScoreRequest(**job, cv_text=cv_text))
+        assert res.overall_score == 100, (cv_text, res.overall_score, res.rationale)
+        assert res.skills_score == 100
+        assert res.experience_score == 100
+        assert res.breakdown["credited_experience_years"] == 4
+        assert res.breakdown["experience_basis"] == "skill_linked_duration"
+
+    for cv_text in (
+        "5 years of experience with Python. 2 years of experience with Java.",
+        "2 years of experience with Java. 5 years of experience with Python.",
+    ):
+        res = provider.calculate_match(MatchScoreRequest(**job, cv_text=cv_text))
+        assert res.overall_score == 100
+        assert res.breakdown["credited_experience_years"] == 5
+
+    # Ensure non-duration temporal phrases do not produce false duration matches.
+    assert extract_experience_years("4 years ago I got experience with Python.") is None
+
+
+def test_rc02_inline_education_and_skills_headers_excluded():
+    from datetime import date
+    from app.schemas.ai import MatchScoreRequest
+    from app.services.providers import DeterministicTestProvider
+
+    ref = date(2026, 12, 24)
+    provider = DeterministicTestProvider()
+    job = dict(
+        job_title="Python Developer",
+        job_description="Build backend services in Python.",
+        job_requirements="Requires 4 years of experience with Python.",
+    )
+    for cv_text in (
+        "Education: 01/2018 - 01/2022 Computer Science\nSkills: Python",
+        "Học vấn: 01/2018 - 01/2022 Khoa học máy tính\nKỹ năng: Python",
+        "Skills: Python",
+    ):
+        parsed = normalize_cv(cv_text, reference_date=ref)
+        assert parsed.work_experience == [], cv_text
+        assert parsed.experience_years is None, cv_text
+        res = provider.calculate_match(MatchScoreRequest(**job, cv_text=cv_text))
+        assert res.overall_score == 60, (cv_text, res.overall_score, res.rationale)
+        assert res.skills_score == 100
+        assert res.experience_score is None
+        assert res.breakdown["credited_experience_years"] is None
+        assert res.breakdown["experience_basis"] == "unknown"
+
+    # Concurrent valid work experience during education must still be counted.
+    concurrent = (
+        "Education: 01/2018 - 01/2022 Computer Science\n"
+        "Work Experience:\n"
+        "Python Developer 01/2020 - 01/2022\n"
+        "Skills: Python"
+    )
+    parsed_concurrent = normalize_cv(concurrent, reference_date=ref)
+    assert len(parsed_concurrent.work_experience) == 1
+    assert parsed_concurrent.experience_years == 2
+
+
+def test_rc03_future_and_ongoing_work_intervals_respect_reference_date():
+    from datetime import date
+    from app.services.normalizer import (
+        compute_non_overlapping_work_years,
+        extract_work_history,
+        parse_work_interval,
+    )
+
+    ref = date(2026, 12, 24)
+    assert parse_work_interval("01/2028", "01/2033", reference_date=ref) is None
+    assert parse_work_interval("01/2025", "01/2024", reference_date=ref) is None
+    # Ongoing and future-ending jobs are capped at the reference month (2026-12 = 24 months from 2025-01).
+    ongoing = parse_work_interval("01/2025", "Present", reference_date=ref)
+    future_end = parse_work_interval("01/2025", "01/2030", reference_date=ref)
+    assert ongoing == (2025 * 12, 2026 * 12 + 11)
+    assert future_end == ongoing
+
+    # Overlapping + future entry: future entry dropped, overlapping capped at 2026-12 -> 36 months = 3 years.
+    text = (
+        "Python Developer 01/2024 - 01/2026\n"
+        "Backend Engineer 01/2025 - 01/2030\n"
+        "Future Lead 01/2028 - 01/2032\n"
+    )
+    items = extract_work_history(text, reference_date=ref)
+    assert len(items) == 2
+    assert compute_non_overlapping_work_years(items, reference_date=ref) == 3
+
+    future_only = normalize_cv("Python Developer 01/2028 - 01/2033", reference_date=ref)
+    assert future_only.work_experience == []
+    assert future_only.experience_years is None
+
+
+def test_pr86_followup_rank_endpoint_regressions():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    base_job = {
+        "job_id": "qa-phase8-followup",
+        "job_title": "Python Developer",
+        "job_description": "Build backend services in Python.",
+        "job_requirements": "Requires 4 years of experience with Python.",
+    }
+    payload = {
+        **base_job,
+        "candidates": [
+            {
+                "candidate_id": "rc03-future-after-valid",
+                "cv_text": (
+                    "Work Experience\n"
+                    "Java Developer 01/2018 - 01/2022\n"
+                    "Python Developer 01/2028 - 01/2033\n"
+                    "- Built APIs using Python."
+                ),
+            },
+            {
+                "candidate_id": "rc03-reversed-after-valid",
+                "cv_text": (
+                    "Work Experience\n"
+                    "Java Developer 01/2018 - 01/2022\n"
+                    "Python Developer 01/2024 - 01/2023\n"
+                    "- Built APIs using Python."
+                ),
+            },
+            {
+                "candidate_id": "rc02-certifications-dates",
+                "cv_text": (
+                    "Experience\n"
+                    "Java Developer 01/2018 - 01/2022\n"
+                    "Certifications\n"
+                    "Python Certificate 01/2018 - 01/2022"
+                ),
+            },
+            {
+                "candidate_id": "rc02-student-assistant-work",
+                "cv_text": (
+                    "Work Experience\n"
+                    "Python Student Assistant 01/2018 - 01/2022"
+                ),
+            },
+        ],
+    }
+    resp = client.post("/api/v1/match/rank", json=payload)
+    assert resp.status_code == 200, resp.text
+    by_id = {c["candidate_id"]: c for c in resp.json()["ranked_candidates"]}
+
+    # RC03: Invalid/future entries must close the previous job so Python bullets do not leak into Java tenure.
+    # Candidate still has 4 reported Java years, so Python experience credit is gated to 0 (unverified_scope).
+    for cid in ("rc03-future-after-valid", "rc03-reversed-after-valid"):
+        c = by_id[cid]
+        assert c["overall_score"] == 60, (cid, c)
+        assert c["experience_score"] == 0, (cid, c)
+        assert c["breakdown"]["credited_experience_years"] == 0, (cid, c)
+        assert c["breakdown"]["experience_basis"] == "unverified_scope", (cid, c)
+        assert c["breakdown"]["experience_gated"] is True, (cid, c)
+
+    # RC02: Date ranges inside Certifications (section="other") must not become work experience.
+    cert = by_id["rc02-certifications-dates"]
+    assert cert["overall_score"] == 60, cert
+    assert cert["experience_score"] == 0, cert
+    assert cert["breakdown"]["credited_experience_years"] == 0, cert
+    assert cert["breakdown"]["experience_basis"] == "unverified_scope", cert
+    assert cert["breakdown"]["experience_gated"] is True, cert
+
+    # RC02: Valid student job inside Work Experience must still be credited.
+    student = by_id["rc02-student-assistant-work"]
+    assert student["overall_score"] == 100, student
+    assert student["experience_score"] == 100, student
+    assert student["breakdown"]["credited_experience_years"] == 4, student
+    assert student["breakdown"]["experience_basis"] == "work_history_skill_linked", student

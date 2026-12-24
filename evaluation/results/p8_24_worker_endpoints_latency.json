@@ -1,0 +1,38 @@
+{
+  "mode": "worker_http_loopback",
+  "provider": "deterministic",
+  "python": "3.12.14",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "warmup": 5,
+  "iterations": 50,
+  "percentile_method": "nearest rank; ceil(percentile * n)",
+  "endpoints": {
+    "POST /api/v1/cv/extract (DOCX EN 36.9 KB)": {
+      "samples": 50,
+      "mean_ms": 18.254,
+      "p50_ms": 14.696,
+      "p95_ms": 36.193,
+      "p99_ms": 64.21,
+      "min_ms": 10.753,
+      "max_ms": 64.21
+    },
+    "POST /api/v1/embeddings (1 chunk, 1536d SHA-256)": {
+      "samples": 50,
+      "mean_ms": 2.311,
+      "p50_ms": 2.283,
+      "p95_ms": 2.916,
+      "p99_ms": 3.105,
+      "min_ms": 1.709,
+      "max_ms": 3.105
+    },
+    "POST /api/v1/match/score (single pair)": {
+      "samples": 50,
+      "mean_ms": 2.763,
+      "p50_ms": 2.754,
+      "p95_ms": 3.393,
+      "p99_ms": 3.574,
+      "min_ms": 2.138,
+      "max_ms": 3.574
+    }
+  }
+}

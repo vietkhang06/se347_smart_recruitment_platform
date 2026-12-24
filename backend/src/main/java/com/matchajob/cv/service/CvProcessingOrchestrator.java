@@ -130,6 +130,14 @@ public class CvProcessingOrchestrator {
                     return "CV file is corrupted or could not be parsed.";
                 case "PROVIDER_CONFIGURATION_ERROR":
                     return "AI Worker provider configuration is invalid.";
+                case "EMBEDDING_CREDENTIALS_MISSING":
+                    return "AI embedding provider credentials are missing and fallback is disabled.";
+                case "EMBEDDING_CONFIG_INVALID":
+                    return "AI embedding model configuration is invalid.";
+                case "EMBEDDING_UPSTREAM_INVALID":
+                    return "AI embedding provider returned an invalid vector response.";
+                case "EMBEDDING_UNAVAILABLE":
+                    return "AI embedding provider is unavailable and fallback is disabled.";
                 default:
                     break;
             }

@@ -229,6 +229,50 @@ class RankingPolicyComparatorTest {
                 );
     }
 
+    @Test
+    @DisplayName("getJobRankings applies minScore against comparable rankingScore so synthetic80 (rule=100) stays eligible")
+    @SuppressWarnings("unchecked")
+    void getJobRankings_minScoreFiltersOnComparableRankingScore() {
+        JdbcClient jdbc = mock(JdbcClient.class);
+        ApplicationService service = new ApplicationService(
+                mock(ApplicationRepository.class), mock(ApplicationStatusHistoryRepository.class),
+                mock(CvVersionRepository.class), mock(ApplicationCvSnapshotRepository.class),
+                mock(MatchResultRepository.class), mock(ProcessingJobService.class),
+                new ApplicationStateMachine(), jdbc, mock(ResourceOwnershipService.class));
+
+        ApplicationRankingItem synthetic80 = ApplicationRankingItem.builder()
+                .applicationId(UUID.fromString("00000000-0000-0000-0000-000000000002"))
+                .overallScore(80)
+                .skillsScore(100)
+                .experienceScore(100)
+                .appliedAt(Instant.parse("2026-12-04T12:05:00Z"))
+                .scoringMode("hybrid")
+                .scoringSource("deterministic_rule_engine")
+                .fallbackUsed(false)
+                .algorithmVersion("baseline-rule-v1.2.0")
+                .semanticSource("deterministic_sha256_synthetic")
+                .embeddingCompatible(true)
+                .build();
+        RankingPolicyComparator.enrich(synthetic80, Map.of("rule_score", 100));
+
+        ApplicationRankingItem legacy70 = rankedItem("00000000-0000-0000-0000-000000000004", 70);
+        ApplicationRankingItem unscored = rankedItem("00000000-0000-0000-0000-000000000005", null);
+
+        var spec = mock(JdbcClient.StatementSpec.class);
+        var querySpec = mock(JdbcClient.MappedQuerySpec.class);
+        when(jdbc.sql(anyString())).thenReturn(spec);
+        when(spec.param(any())).thenReturn(spec);
+        when(spec.query(any(RowMapper.class))).thenReturn(querySpec);
+        when(querySpec.list()).thenReturn(List.of(legacy70, synthetic80, unscored));
+
+        ApplicationRankingResponse filtered = service.getJobRankings(UUID.randomUUID(), null, null, 85);
+        assertThat(filtered.getTotalCandidates()).isEqualTo(1);
+        assertThat(filtered.getItems()).hasSize(1);
+        assertThat(filtered.getItems().get(0).getApplicationId()).isEqualTo(synthetic80.getApplicationId());
+        assertThat(filtered.getItems().get(0).getRanking()).isEqualTo(1);
+        assertThat(filtered.getItems().get(0).getRankingScore()).isEqualTo(100);
+    }
+
     private ApplicationRankingItem rankedItem(String id, Integer score) {
         ApplicationRankingItem item = ApplicationRankingItem.builder()
                 .applicationId(UUID.fromString(id))

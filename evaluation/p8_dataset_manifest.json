@@ -1,0 +1,41 @@
+{
+  "manifest_version": "1.0.0-p8-locked",
+  "lock_date": "2026-12-23",
+  "owner": "Khải Vạn (Zikenic)",
+  "data_policy": "Synthetic datasets only. Zero real CVs, PII, or API keys committed.",
+  "model_and_config_versions": {
+    "extractor_version": "extractor-v1.1.0",
+    "normalizer_version": "normalizer-v1.2.0",
+    "rule_algorithm_version": "baseline-rule-v1.2.0",
+    "deterministic_embedding_model": "deterministic-sha256-1536d-v1",
+    "configured_embedding_model": "text-embedding-3-small",
+    "configured_embedding_dimension": 1536,
+    "backend_config_version": "v1.0-hybrid-60-40",
+    "backend_algorithm_id": "hybrid-rule-semantic-v1",
+    "ranking_policy_version": "ranking-policy-v1",
+    "shortlist_threshold": 70,
+    "review_threshold": 50
+  },
+  "datasets": {
+    "p8_22_parser_labeled": {
+      "path": "evaluation/datasets/p8_22_parser_labeled_dataset.json",
+      "version": "1.0.0-p8-22-locked",
+      "sha256_lf_normalized": "917d117567c72117ff3a412fcaef2ac7dd5ac7ed60793315156b0cf4eff367db"
+    },
+    "p8_24_locked_cv_jd": {
+      "path": "evaluation/datasets/p8_24_locked_cv_jd_eval_dataset.json",
+      "version": "1.0.0-p8-24-locked",
+      "sha256_lf_normalized": "dd6d30433c6bc3993ff9c010bf0b5a55057bf0127aae778c9d0b2f3a87f4a6bf"
+    },
+    "pilot_cv_jd": {
+      "path": "evaluation/datasets/pilot_cv_jd_eval_dataset.json",
+      "version": "1.1.0-frozen",
+      "sha256_lf_normalized": "a58d24cb9bfb74a20bab4855b75033decc16586136c021cb8d8a974078ae67f9"
+    },
+    "synthetic_holdout_cv_jd": {
+      "path": "evaluation/datasets/synthetic_holdout_cv_jd_eval_dataset.json",
+      "version": "1.0.0-synthetic-holdout",
+      "sha256_lf_normalized": "1357e28f80146612ce25af0121d7cba9f66fec0aaa05febe7f0e75e640643716"
+    }
+  }
+}

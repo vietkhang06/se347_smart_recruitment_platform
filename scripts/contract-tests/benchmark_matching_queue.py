@@ -56,8 +56,8 @@ def measure(args, report):
                 raise ValueError(f"{method} {path}: expected {expected}, got {response.status_code}")
             return response.json()
 
-        def register(role):
-            creds = {"email": f"p7-queue-{run}-{role}@example.test", "password": secrets.token_urlsafe(20)}
+        def register(role, suffix=""):
+            creds = {"email": f"p7-queue-{run}-{role}{suffix}@example.test", "password": secrets.token_urlsafe(20)}
             created = call("POST", "v1/auth/register", expected=201, json={**creds, "role": role})
             if created["status"] != "active":
                 raise ValueError("Dev stack must allow immediate activation of synthetic accounts")
@@ -66,6 +66,7 @@ def measure(args, report):
         call("GET", "actuator/health/readiness")
         employer, candidate = register("employer"), register("candidate")
         company = call("POST", "v1/companies", employer, expected=201, json={"name": f"P7 Queue {run}"})["id"]
+        employer_pool = [(employer, company)]
         profile = call("GET", "v1/candidates/profile", candidate)["id"]
         doc = Document()
         doc.add_paragraph("Synthetic engineer with 4 years of experience with Java, Spring Boot, and PostgreSQL.")
@@ -89,7 +90,7 @@ def measure(args, report):
                 remaining = []
                 for row, start in pending:
                     application_id = row["application_id"]
-                    match = call("GET", f"v1/applications/{application_id}/match", employer)
+                    match = call("GET", f"v1/applications/{application_id}/match", row.get("employer_token", employer))
                     observed = time.perf_counter()
                     row["polls"] += 1
                     row["api_status"] = match["status"]
@@ -123,24 +124,32 @@ def measure(args, report):
                 print(f"{row['ordinal']}/{args.jobs} application observed completed", flush=True)
 
         def prepare_job(index):
-            return call("POST", "v1/employer/jobs", employer, expected=201, json={
-                "companyId": company, "title": f"P7 Queue {run} Role {index}", "status": "active",
+            owner_idx = (index - 1) // 2
+            while len(employer_pool) <= owner_idx:
+                emp_tok = register("employer", f"-{len(employer_pool)}")
+                comp_id = call("POST", "v1/companies", emp_tok, expected=201,
+                               json={"name": f"P7 Queue {run} Co {len(employer_pool)}"})["id"]
+                employer_pool.append((emp_tok, comp_id))
+            emp_tok, comp_id = employer_pool[owner_idx]
+            job_id = call("POST", "v1/employer/jobs", emp_tok, expected=201, json={
+                "companyId": comp_id, "title": f"P7 Queue {run} Role {index}", "status": "active",
                 "workType": "full_time", "level": "junior", "salaryMode": "negotiable",
                 "deadline": str(date.today() + timedelta(days=30)), "description": "Build Java backend services",
                 "requirements": "Java, Spring Boot, PostgreSQL, 3 years experience", "skills": [],
             })["id"]
+            return job_id, emp_tok
 
         pending = []
         prepared_jobs = [prepare_job(i) for i in range(1, args.jobs + 1)] if args.burst else None
         for index in range(1, args.jobs + 1):
-            job_id = prepared_jobs[index - 1] if prepared_jobs is not None else prepare_job(index)
+            job_id, emp_tok = prepared_jobs[index - 1] if prepared_jobs is not None else prepare_job(index)
             cv_version = cv_versions[index - 1 if args.burst else 0]
             start = time.perf_counter()
             application = call("POST", "v1/applications", candidate, expected=201,
                                json={"jobId": job_id, "cvVersionId": cv_version, "coverLetter": "Synthetic P7 queue timing"})
             application_id, processing_id = (str(uuid.UUID(application[key])) for key in ("applicationId", "processingJobId"))
             row = {"ordinal": index, "job_id": job_id, "application_id": application_id,
-                   "processing_job_id": processing_id, "polls": 0}
+                   "processing_job_id": processing_id, "polls": 0, "employer_token": emp_tok}
             row["cv_version_id"] = cv_version
             row["backend_submit_http_ms"] = (time.perf_counter() - start) * 1000
             report["samples"].append(row)
@@ -154,6 +163,8 @@ def measure(args, report):
             await_matches(pending)
             for row in report["samples"]:
                 row.update(queue_timing(args, row["application_id"], row["processing_job_id"]))
+        for row in report["samples"]:
+            row.pop("employer_token", None)
 
 
 def summarize(samples):
@@ -174,8 +185,8 @@ def main():
     parser.add_argument("--env-file", default=".env.example")
     parser.add_argument("--db-user", default="matchajob_user")
     parser.add_argument("--db-name", default="matchajob_db")
-    parser.add_argument("--rule-version", default="baseline-rule-v1.1.0")
-    parser.add_argument("--normalizer-version", default="normalizer-v1.1.0")
+    parser.add_argument("--rule-version", default="baseline-rule-v1.2.0")
+    parser.add_argument("--normalizer-version", default="normalizer-v1.2.0")
     parser.add_argument("--jobs", type=int, default=30)
     parser.add_argument("--burst", action="store_true", help="Enqueue all jobs using distinct synthetic CV versions, then poll")
     parser.add_argument("--poll-seconds", type=float, default=0.25)

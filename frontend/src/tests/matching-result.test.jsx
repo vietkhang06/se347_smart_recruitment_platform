@@ -292,3 +292,49 @@ it("shows explicit fallback and hybrid provenance badges when reported in breakd
   await screen.findByText("Nguồn: Hybrid (Rule + Semantic)");
   expect(screen.getByText("Provider: openai")).toBeTruthy();
 });
+
+it("labels synthetic vector metrics honestly and distinguishes unknown experience from zero", async () => {
+  api.getMatchingResult.mockResolvedValueOnce({
+    ...completed,
+    experienceScore: null,
+    criteriaScores: { skills: 100 },
+    breakdown: {
+      scoring_mode: "hybrid",
+      provider: "deterministic",
+      semantic_source: "deterministic_sha256_synthetic",
+      fallback_used: false,
+      rule_score: 60,
+      semantic_score: 52,
+      semantic_similarity: 52.3,
+      required_experience_years: 4
+    }
+  });
+  const view = render(<MatchingResultPanel applicationId="synthetic-metrics-id" />);
+  const summary = await screen.findByTestId("matching-breakdown-summary");
+  expect(summary.textContent).toContain("Điểm vector giả lập");
+  expect(summary.textContent).toContain("Độ tương đồng vector giả lập");
+  expect(summary.textContent).not.toContain("Điểm semantic");
+  expect(summary.textContent).not.toContain("Độ tương đồng ngữ nghĩa");
+  expect(summary.textContent).toContain("Chưa rõ");
+
+  api.getMatchingResult.mockResolvedValueOnce({
+    ...completed,
+    breakdown: {
+      scoring_mode: "hybrid",
+      provider: "openai",
+      semantic_source: "external_embedding_provider",
+      embedding_source: "external_model",
+      embedding_fallback_used: false,
+      rule_score: 80,
+      semantic_score: 90,
+      semantic_similarity: 90.0,
+      required_experience_years: 4,
+      candidate_experience_years: 4
+    }
+  });
+  view.rerender(<MatchingResultPanel applicationId="external-metrics-id" />);
+  const extSummary = await screen.findByTestId("matching-breakdown-summary");
+  expect(extSummary.textContent).toContain("Điểm semantic");
+  expect(extSummary.textContent).toContain("Độ tương đồng ngữ nghĩa");
+  expect(extSummary.textContent).not.toContain("giả lập");
+});
