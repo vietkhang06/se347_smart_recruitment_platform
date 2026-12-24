@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -48,12 +49,29 @@ class JobSearchExplainBenchmarkIT {
     private EntityManager entityManager;
 
     @Test
-    void benchmark1kAnd10kWithExplainAnalyze() {
+    void benchmark1kWithExplainAnalyze() {
         runSuite("1k", 1_000);
+    }
+
+    @Test
+    void benchmark10kWithExplainAnalyze() {
         runSuite("10k", 10_000);
     }
 
     private void runSuite(String label, int size) {
+        long leftoverBenchRows = jdbcClient.sql("SELECT COUNT(*) FROM jobs WHERE slug LIKE 'p817-%'")
+                .query(Long.class).single();
+        assertThat(leftoverBenchRows)
+                .as("Each benchmark dataset must start without leftover rows from previous suites")
+                .isZero();
+
+        long baselineActive = jdbcClient.sql("""
+                SELECT COUNT(*) FROM jobs
+                WHERE deleted_at IS NULL
+                  AND LOWER(status) = 'active'
+                  AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                """).query(Long.class).single();
+
         List<UUID> categoryIds = jdbcClient.sql("SELECT id FROM categories WHERE deleted_at IS NULL ORDER BY name")
                 .query(UUID.class).list();
         List<UUID> skillIds = jdbcClient.sql("SELECT id FROM skills WHERE deleted_at IS NULL ORDER BY name")
@@ -97,6 +115,16 @@ class JobSearchExplainBenchmarkIT {
                 .params(targetCategory, categoryIds.get(categoryIds.size() - 1), label, label, size, SEEDED_COMPANY_ID)
                 .update();
         assertThat(inserted).isEqualTo(size);
+
+        long totalActiveAfterSeed = jdbcClient.sql("""
+                SELECT COUNT(*) FROM jobs
+                WHERE deleted_at IS NULL
+                  AND LOWER(status) = 'active'
+                  AND (deadline IS NULL OR deadline >= CURRENT_DATE)
+                """).query(Long.class).single();
+        assertThat(totalActiveAfterSeed)
+                .as("Active job count must equal baseline (%d) + seeded (%d)", baselineActive, size)
+                .isEqualTo(baselineActive + size);
 
         jdbcClient.sql("""
                 INSERT INTO job_skills (job_id, skill_id)
@@ -161,6 +189,9 @@ class JobSearchExplainBenchmarkIT {
                 .size(PAGE_SIZE)
                 .build();
         PageResponse<JobSummaryResponse> p0 = jobService.searchJobs(pageCriteria);
+        assertThat(p0.getTotalElements())
+                .as("API totalElements for dataset %s must match seeded size", label)
+                .isEqualTo(size);
         pageCriteria.setPage(1);
         PageResponse<JobSummaryResponse> p1 = jobService.searchJobs(pageCriteria);
         Set<UUID> ids0 = new LinkedHashSet<>(p0.getContent().stream().map(JobSummaryResponse::getId).toList());
@@ -187,6 +218,7 @@ class JobSearchExplainBenchmarkIT {
                 LIMIT 20 OFFSET 0
                 """);
 
+        String keywordPattern = "%bench-" + label.toLowerCase() + "-java%";
         printExplain(label, "EXPLAIN_KEYWORD_SEARCH", """
                 EXPLAIN (ANALYZE, BUFFERS)
                 SELECT j.id, j.title
@@ -195,18 +227,18 @@ class JobSearchExplainBenchmarkIT {
                   AND LOWER(j.status) = 'active'
                   AND (j.deadline IS NULL OR j.deadline >= CURRENT_DATE)
                   AND (
-                      LOWER(j.title) LIKE '%bench-%java%'
-                      OR LOWER(j.location) LIKE '%bench-%java%'
+                      LOWER(j.title) LIKE '%s'
+                      OR LOWER(j.location) LIKE '%s'
                       OR EXISTS (
                           SELECT 1 FROM companies c
                           WHERE c.id = j.company_id
                             AND c.deleted_at IS NULL
-                            AND LOWER(c.name) LIKE '%bench-%java%'
+                            AND LOWER(c.name) LIKE '%s'
                       )
                   )
                 ORDER BY j.title ASC, j.id ASC
                 LIMIT 20 OFFSET 0
-                """);
+                """.formatted(keywordPattern, keywordPattern, keywordPattern));
 
         printExplain(label, "EXPLAIN_COMBINED_SKILL_EXISTS", """
                 EXPLAIN (ANALYZE, BUFFERS)
@@ -255,7 +287,8 @@ class JobSearchExplainBenchmarkIT {
             assertThat(res.getTotalElements()).isEqualTo(first.getTotalElements());
         }
         micros.sort(Long::compareTo);
-        System.out.printf("RESULT dataset=%s scenario=%s total=%d pageSize=%d queries=%d p50=%.2fms p95=%.2fms%n",
+        System.out.printf(Locale.ROOT,
+                "RESULT dataset=%s scenario=%s total=%d pageSize=%d queries=%d p50=%.2fms p95=%.2fms%n",
                 dataset,
                 scenario,
                 first.getTotalElements(),

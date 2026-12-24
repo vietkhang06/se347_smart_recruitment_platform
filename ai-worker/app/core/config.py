@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # Frozen AI & Scoring Configuration
     AI_MODEL_FREEZE_VERSION: str = "1.0.0-demo-freeze"
     AI_PROVIDER: str = "deterministic"
+    AI_BASE_URL: str = "https://api.openai.com/v1"
     AI_MODEL: str = "gpt-4o-mini"
     AI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     AI_EMBEDDING_DIMENSION: int = 1536
