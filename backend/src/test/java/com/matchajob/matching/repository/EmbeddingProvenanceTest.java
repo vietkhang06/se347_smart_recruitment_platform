@@ -4,6 +4,16 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class EmbeddingProvenanceTest {
+    @Test void ollamaRequiresTheSameProviderAndVectorSpace() {
+        var bge = new EmbeddingProvenance("bge-m3:latest", "external_model", "ollama",
+                false, 1536, "ollama:bge-m3:latest:1536");
+        assertThat(bge.isCompatibleWith(bge)).isTrue();
+        var wrong = new EmbeddingProvenance(bge.model(), "external_model", "openai",
+                false, 1536, bge.vectorSpace());
+        assertThat(bge.isCompatibleWith(wrong)).isFalse();
+        assertThat(wrong.isCompatibleWith(wrong)).isFalse();
+    }
+
     @Test void javaStubOnlyRecognizesItsExactVersionedIdentity() {
         var stub = new EmbeddingProvenance("java-stub-sha256-sine-1536d-v1", "java_stub", "java_stub",
                 false, 1536, "java-stub-sha256-sine-1536d-v1");
