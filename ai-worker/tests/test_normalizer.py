@@ -466,3 +466,83 @@ def test_rc03_future_and_ongoing_work_intervals_respect_reference_date():
     future_only = normalize_cv("Python Developer 01/2028 - 01/2033", reference_date=ref)
     assert future_only.work_experience == []
     assert future_only.experience_years is None
+
+
+def test_pr86_followup_rank_endpoint_regressions():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    client = TestClient(app)
+    base_job = {
+        "job_id": "qa-phase8-followup",
+        "job_title": "Python Developer",
+        "job_description": "Build backend services in Python.",
+        "job_requirements": "Requires 4 years of experience with Python.",
+    }
+    payload = {
+        **base_job,
+        "candidates": [
+            {
+                "candidate_id": "rc03-future-after-valid",
+                "cv_text": (
+                    "Work Experience\n"
+                    "Java Developer 01/2018 - 01/2022\n"
+                    "Python Developer 01/2028 - 01/2033\n"
+                    "- Built APIs using Python."
+                ),
+            },
+            {
+                "candidate_id": "rc03-reversed-after-valid",
+                "cv_text": (
+                    "Work Experience\n"
+                    "Java Developer 01/2018 - 01/2022\n"
+                    "Python Developer 01/2024 - 01/2023\n"
+                    "- Built APIs using Python."
+                ),
+            },
+            {
+                "candidate_id": "rc02-certifications-dates",
+                "cv_text": (
+                    "Experience\n"
+                    "Java Developer 01/2018 - 01/2022\n"
+                    "Certifications\n"
+                    "Python Certificate 01/2018 - 01/2022"
+                ),
+            },
+            {
+                "candidate_id": "rc02-student-assistant-work",
+                "cv_text": (
+                    "Work Experience\n"
+                    "Python Student Assistant 01/2018 - 01/2022"
+                ),
+            },
+        ],
+    }
+    resp = client.post("/api/v1/match/rank", json=payload)
+    assert resp.status_code == 200, resp.text
+    by_id = {c["candidate_id"]: c for c in resp.json()["ranked_candidates"]}
+
+    # RC03: Invalid/future entries must close the previous job so Python bullets do not leak into Java tenure.
+    # Candidate still has 4 reported Java years, so Python experience credit is gated to 0 (unverified_scope).
+    for cid in ("rc03-future-after-valid", "rc03-reversed-after-valid"):
+        c = by_id[cid]
+        assert c["overall_score"] == 60, (cid, c)
+        assert c["experience_score"] == 0, (cid, c)
+        assert c["breakdown"]["credited_experience_years"] == 0, (cid, c)
+        assert c["breakdown"]["experience_basis"] == "unverified_scope", (cid, c)
+        assert c["breakdown"]["experience_gated"] is True, (cid, c)
+
+    # RC02: Date ranges inside Certifications (section="other") must not become work experience.
+    cert = by_id["rc02-certifications-dates"]
+    assert cert["overall_score"] == 60, cert
+    assert cert["experience_score"] == 0, cert
+    assert cert["breakdown"]["credited_experience_years"] == 0, cert
+    assert cert["breakdown"]["experience_basis"] == "unverified_scope", cert
+    assert cert["breakdown"]["experience_gated"] is True, cert
+
+    # RC02: Valid student job inside Work Experience must still be credited.
+    student = by_id["rc02-student-assistant-work"]
+    assert student["overall_score"] == 100, student
+    assert student["experience_score"] == 100, student
+    assert student["breakdown"]["credited_experience_years"] == 4, student
+    assert student["breakdown"]["experience_basis"] == "work_history_skill_linked", student

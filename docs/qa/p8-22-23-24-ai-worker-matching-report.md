@@ -263,6 +263,11 @@ Following review `PRR_kwDOUbP9Dc8AAAABgxUr4g` (`ja-gnahk`), this branch also inc
 
 ### RC05 — Regression suite & re-verification
 - Added unit/regression tests for RC01, RC02, and RC03 in `ai-worker/tests/test_normalizer.py` (plus PR #88 tests in `ai-worker/tests/test_openai_provider.py`).
-- Full Python suite (`uv run --python 3.12 --no-project --with-requirements ai-worker/requirements.txt --with pytest --with httpx pytest -p no:cacheprovider -q ai-worker/tests evaluation`): **212 passed, 2 warnings** (6.77s).
+- Addressed follow-up review on `efa5027` in `extract_work_history()` (`ai-worker/app/services/normalizer.py`):
+  1. **[P1 · RC03]** Moved `_finalize_current()` before `if interval is None: continue` so bullets under a future (`01/2028 - 01/2033`) or reversed (`01/2024 - 01/2023`) date entry never attach to the preceding valid job (`rc03-future-after-valid`: `100 → 60`, `rc03-reversed-after-valid`: `100 → 60`).
+  2. **[P1 · RC02]** Skipped `section in {"education", "other"}` so date ranges inside `Certifications` / other non-work sections are never parsed as work experience (`rc02-certifications-dates`: `100 → 60`).
+  3. **[P2 · RC02]** Scoped `_EDUCATION_LINE_HINT` to `section != "work"` so valid student roles under `Work Experience` (e.g. `Python Student Assistant 01/2018 - 01/2022`) are preserved (`rc02-student-assistant-work`: `60 → 100`, `credited_experience_years=4`).
+- Added FastAPI `TestClient` regression test `test_pr86_followup_rank_endpoint_regressions` covering all 4 cases through `POST /api/v1/match/rank` (the 3 cases with a prior Java 2018–2022 job all score `60` with `credited_experience_years=0`, `experience_basis=unverified_scope`, `experience_gated=true`; `rc02-student-assistant-work` scores `100` with `credited_experience_years=4`).
+- Full Python suite (`uv run --python 3.12 --no-project --with-requirements ai-worker/requirements.txt --with pytest --with httpx pytest -p no:cacheprovider -q ai-worker/tests evaluation`): **215 passed, 2 warnings**.
 
 

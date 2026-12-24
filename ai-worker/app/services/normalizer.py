@@ -854,21 +854,21 @@ def extract_work_history(
             section = "other"
             continue
 
-        if section == "education":
+        if section in {"education", "other"}:
             continue
 
         match = _WORK_DATE_RANGE_PAT.search(line)
         if match:
-            if _EDUCATION_LINE_HINT.search(line):
-                _finalize_current()
+            # Always close any prior work entry before handling a new date-ranged entry,
+            # even if the new entry is excluded or has an invalid/future date interval.
+            _finalize_current()
+            if section != "work" and _EDUCATION_LINE_HINT.search(line):
                 continue
             start_date = match.group("start").strip()
             end_date = match.group("end").strip()
             interval = parse_work_interval(start_date, end_date, reference_date=ref)
             if interval is None:
                 continue
-
-            _finalize_current()
 
             prefix = line[:match.start()].strip(" |(,-–—")
             candidate_title = None
