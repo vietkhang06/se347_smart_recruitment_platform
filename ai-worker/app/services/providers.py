@@ -6,6 +6,7 @@ import logging
 import math
 import re
 from typing import Any, Dict, List, Optional, Tuple, cast
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -24,12 +25,14 @@ from app.services.normalizer import (
 
 
 DEFAULT_EMBEDDING_DIMENSION = 1536
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 _MAX_VECTOR_COMPONENT = float.fromhex("0x1.fffffep+127")  # Java Float / pgvector component range.
 _DETERMINISTIC_EMBEDDING_MODEL_FORMAT = "deterministic-sha256-{dimension}d-v1"
 DETERMINISTIC_EMBEDDING_MODEL = _DETERMINISTIC_EMBEDDING_MODEL_FORMAT.format(dimension=DEFAULT_EMBEDDING_DIMENSION)
 DETERMINISTIC_EMBEDDING_FALLBACK_MODEL = f"{DETERMINISTIC_EMBEDDING_MODEL}-fallback"
 # No whitespace, controls, or ':' (the vector-space delimiter) in a model ID.
-_OPENAI_EMBEDDING_MODEL_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
+# Allow '/' for OpenAI-compatible router model IDs (e.g. openai/text-embedding-3-small).
+_OPENAI_EMBEDDING_MODEL_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._/-]*")
 RULE_ALGORITHM_VERSION = "baseline-rule-v1.1.0"
 RULE_SKILLS_WEIGHT = 0.60
 RULE_EXPERIENCE_WEIGHT = 0.40
@@ -54,6 +57,33 @@ def _is_openai_model_id(value: Any) -> bool:
         and value.lower() != "unknown"
         and _OPENAI_EMBEDDING_MODEL_PATTERN.fullmatch(value) is not None
     )
+
+
+def _normalize_embeddings_url(base_url: str) -> Tuple[str, str]:
+    cleaned = (base_url or "").strip()
+    if not cleaned:
+        cleaned = DEFAULT_OPENAI_BASE_URL
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in ("http", "https"):
+        raise ProviderConfigurationError("AI_BASE_URL must start with http:// or https://.")
+    if not parsed.hostname:
+        raise ProviderConfigurationError("AI_BASE_URL must include a valid hostname.")
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ProviderConfigurationError("AI_BASE_URL contains an invalid port.") from exc
+    if parsed.fragment:
+        raise ProviderConfigurationError("AI_BASE_URL must not contain a URL fragment (#).")
+    path = parsed.path.rstrip("/")
+    if path.endswith("/embeddings"):
+        base_path = path.rsplit("/embeddings", 1)[0]
+        embeddings_path = path
+    else:
+        base_path = path
+        embeddings_path = f"{path}/embeddings"
+    normalized_base = urlunsplit((parsed.scheme, parsed.netloc, base_path, parsed.query, ""))
+    embeddings_url = urlunsplit((parsed.scheme, parsed.netloc, embeddings_path, parsed.query, ""))
+    return normalized_base, embeddings_url
 
 
 class AIProvider(abc.ABC):
@@ -334,6 +364,7 @@ class OpenAIProvider(AIProvider):
         dimension: int = DEFAULT_EMBEDDING_DIMENSION,
         timeout: float = 10.0,
         allow_fallback: bool = True,
+        base_url: str = DEFAULT_OPENAI_BASE_URL,
     ):
         self.api_key = api_key.strip() if api_key else ""
         self.model = model
@@ -342,6 +373,7 @@ class OpenAIProvider(AIProvider):
         self.dimension = dimension
         self.timeout = timeout
         self.allow_fallback = allow_fallback
+        self.base_url, self.embeddings_url = _normalize_embeddings_url(base_url)
 
     def _parse_embeddings_batch(self, result: Any, expected_count: int) -> EmbeddingsResponse:
         if not isinstance(result, dict) or not _is_openai_model_id(result.get("model")):
@@ -390,7 +422,7 @@ class OpenAIProvider(AIProvider):
 
         try:
             resp = httpx.post(
-                "https://api.openai.com/v1/embeddings",
+                self.embeddings_url,
                 json={
                     "input": texts,
                     "model": self.embedding_model,
@@ -462,6 +494,11 @@ class OpenAIProvider(AIProvider):
 def get_ai_provider() -> AIProvider:
     """Factory function returning the configured AI Provider."""
     settings = get_settings()
+    if settings.AI_EMBEDDING_DIMENSION != DEFAULT_EMBEDDING_DIMENSION:
+        raise ProviderConfigurationError(
+            f"Unsupported AI_EMBEDDING_DIMENSION={settings.AI_EMBEDDING_DIMENSION}; "
+            f"backend and pgvector schema require {DEFAULT_EMBEDDING_DIMENSION}."
+        )
     provider_name = settings.AI_PROVIDER.lower().strip()
     if provider_name == "openai":
         return OpenAIProvider(
@@ -471,6 +508,7 @@ def get_ai_provider() -> AIProvider:
             dimension=settings.AI_EMBEDDING_DIMENSION,
             timeout=settings.AI_TIMEOUT_SECONDS,
             allow_fallback=settings.AI_EMBEDDING_FALLBACK_ENABLED,
+            base_url=settings.AI_BASE_URL,
         )
     if provider_name == "deterministic":
         return DeterministicTestProvider(dimension=settings.AI_EMBEDDING_DIMENSION)

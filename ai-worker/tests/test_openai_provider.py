@@ -209,6 +209,104 @@ class TestOpenAIProvider(unittest.TestCase):
                 with self.assertRaisesRegex(ProviderConfigurationError, "Unsupported AI provider"):
                     get_ai_provider()
 
+    def test_custom_base_url_and_router_model_id(self):
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_vec = [0.03] * 1536
+        mock_response.json.return_value = {
+            "model": "openai/text-embedding-3-small",
+            "data": [{"index": 0, "embedding": mock_vec}],
+        }
+        with patch("app.services.providers.httpx.post", return_value=mock_response) as mock_post:
+            provider = OpenAIProvider(
+                api_key="sk-router-key",
+                base_url=" http://host.docker.internal:20128/v1/ ",
+                embedding_model="openai/text-embedding-3-small",
+            )
+            result = provider.generate_embeddings_with_provenance(["Backend engineer"])
+            self.assertEqual(result.embeddings, [mock_vec])
+            self.assertEqual(result.model, "openai/text-embedding-3-small")
+            self.assertEqual(result.vector_space, "openai:openai/text-embedding-3-small:1536")
+            mock_post.assert_called_once_with(
+                "http://host.docker.internal:20128/v1/embeddings",
+                json={"input": ["Backend engineer"], "model": "openai/text-embedding-3-small", "dimensions": 1536},
+                headers={"Authorization": "Bearer sk-router-key", "Content-Type": "application/json"},
+                timeout=10.0,
+            )
+
+        explicit_url = OpenAIProvider(
+            api_key="sk-router-key",
+            base_url="https://router.example.com/v1/embeddings",
+        )
+        self.assertEqual(explicit_url.embeddings_url, "https://router.example.com/v1/embeddings")
+
+        default_url = OpenAIProvider(api_key="sk-router-key", base_url="   ")
+        self.assertEqual(default_url.embeddings_url, "https://api.openai.com/v1/embeddings")
+
+        with self.assertRaisesRegex(ProviderConfigurationError, "AI_BASE_URL"):
+            OpenAIProvider(api_key="sk-router-key", base_url="ftp://invalid-host/v1")
+
+    def test_base_url_validation_handles_query_and_rejects_malformed_urls(self):
+        with_query = OpenAIProvider(
+            api_key="sk-router-key",
+            base_url="https://router.example.com/v1?api-version=2024-02-01",
+        )
+        self.assertEqual(
+            with_query.base_url,
+            "https://router.example.com/v1?api-version=2024-02-01",
+        )
+        self.assertEqual(
+            with_query.embeddings_url,
+            "https://router.example.com/v1/embeddings?api-version=2024-02-01",
+        )
+
+        explicit_with_query = OpenAIProvider(
+            api_key="sk-router-key",
+            base_url="https://router.example.com/v1/embeddings/?api-version=1",
+        )
+        self.assertEqual(
+            explicit_with_query.embeddings_url,
+            "https://router.example.com/v1/embeddings?api-version=1",
+        )
+
+        for bad_url in (
+            "http://:20128/v1",
+            "https://router.example.com:99999/v1",
+            "https://router.example.com:abc/v1",
+            "https://router.example.com/v1#fragment",
+            "router.example.com/v1",
+        ):
+            with self.subTest(bad_url=bad_url):
+                with self.assertRaisesRegex(ProviderConfigurationError, "AI_BASE_URL"):
+                    OpenAIProvider(api_key="sk-router-key", base_url=bad_url)
+
+    @patch("app.services.providers.get_settings")
+    def test_factory_rejects_incompatible_embedding_dimension(self, settings):
+        for dim in (768, 1024, 0, -1):
+            with self.subTest(dimension=dim):
+                settings.return_value = Settings(
+                    AI_PROVIDER="openai",
+                    AI_EMBEDDING_DIMENSION=dim,
+                    AI_API_KEY="sk-router",
+                )
+                with self.assertRaisesRegex(ProviderConfigurationError, "AI_EMBEDDING_DIMENSION"):
+                    get_ai_provider()
+
+    @patch("app.services.providers.get_settings")
+    def test_factory_forwards_base_url(self, settings):
+        settings.return_value = Settings(
+            AI_PROVIDER="openai",
+            AI_BASE_URL="http://9router:20128/v1",
+            AI_MODEL="openai/gpt-4o-mini",
+            AI_EMBEDDING_MODEL="openai/text-embedding-3-small",
+            AI_API_KEY="sk-router",
+        )
+        provider = get_ai_provider()
+        self.assertIsInstance(provider, OpenAIProvider)
+        self.assertEqual(provider.embeddings_url, "http://9router:20128/v1/embeddings")
+        self.assertEqual(provider.model, "openai/gpt-4o-mini")
+        self.assertEqual(provider.embedding_model, "openai/text-embedding-3-small")
+
     def test_nonpositive_dimensions_are_rejected(self):
         for dimension in (0, -1, True):
             with self.subTest(dimension=dimension):
