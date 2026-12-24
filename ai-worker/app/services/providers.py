@@ -500,6 +500,9 @@ def get_ai_provider() -> AIProvider:
             f"backend and pgvector schema require {DEFAULT_EMBEDDING_DIMENSION}."
         )
     provider_name = settings.AI_PROVIDER.lower().strip()
+    if provider_name == "ollama":
+        from app.services.ollama_provider import OllamaProvider
+        return OllamaProvider(settings)
     if provider_name == "openai":
         return OpenAIProvider(
             api_key=settings.AI_API_KEY,

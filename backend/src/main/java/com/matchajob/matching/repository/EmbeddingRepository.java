@@ -126,7 +126,7 @@ public class EmbeddingRepository {
               AND e2.embedding_dimension = vector_dims(e2.embedding)
               AND e1.embedding_source = e2.embedding_source
               AND e1.embedding_provider = e2.embedding_provider
-              AND ((e1.embedding_source = 'external_model' AND e1.embedding_provider = 'openai')
+              AND ((e1.embedding_source = 'external_model' AND e1.embedding_provider IN ('openai', 'ollama'))
                    OR (e1.embedding_source = 'deterministic_sha256' AND e1.embedding_provider = 'deterministic')
                    OR (e1.embedding_source = 'java_stub' AND e1.embedding_provider = 'java_stub'
                        AND e1.embedding_model = 'java-stub-sha256-sine-1536d-v1'
