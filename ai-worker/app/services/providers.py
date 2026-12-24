@@ -6,6 +6,7 @@ import logging
 import math
 import re
 from typing import Any, Dict, List, Optional, Tuple, cast
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -64,14 +65,30 @@ def _is_openai_model_id(value: Any) -> bool:
 
 
 def _normalize_embeddings_url(base_url: str) -> Tuple[str, str]:
-    cleaned = (base_url or "").strip().rstrip("/")
+    cleaned = (base_url or "").strip()
     if not cleaned:
         cleaned = DEFAULT_OPENAI_BASE_URL
-    if not cleaned.startswith(("http://", "https://")):
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in ("http", "https"):
         raise ProviderConfigurationError("AI_BASE_URL must start with http:// or https://.")
-    if cleaned.endswith("/embeddings"):
-        return cleaned.rsplit("/embeddings", 1)[0], cleaned
-    return cleaned, f"{cleaned}/embeddings"
+    if not parsed.hostname:
+        raise ProviderConfigurationError("AI_BASE_URL must include a valid hostname.")
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ProviderConfigurationError("AI_BASE_URL contains an invalid port.") from exc
+    if parsed.fragment:
+        raise ProviderConfigurationError("AI_BASE_URL must not contain a URL fragment (#).")
+    path = parsed.path.rstrip("/")
+    if path.endswith("/embeddings"):
+        base_path = path.rsplit("/embeddings", 1)[0]
+        embeddings_path = path
+    else:
+        base_path = path
+        embeddings_path = f"{path}/embeddings"
+    normalized_base = urlunsplit((parsed.scheme, parsed.netloc, base_path, parsed.query, ""))
+    embeddings_url = urlunsplit((parsed.scheme, parsed.netloc, embeddings_path, parsed.query, ""))
+    return normalized_base, embeddings_url
 
 
 class AIProvider(abc.ABC):
@@ -505,6 +522,11 @@ class OpenAIProvider(AIProvider):
 def get_ai_provider() -> AIProvider:
     """Factory function returning the configured AI Provider."""
     settings = get_settings()
+    if settings.AI_EMBEDDING_DIMENSION != DEFAULT_EMBEDDING_DIMENSION:
+        raise ProviderConfigurationError(
+            f"Unsupported AI_EMBEDDING_DIMENSION={settings.AI_EMBEDDING_DIMENSION}; "
+            f"backend and pgvector schema require {DEFAULT_EMBEDDING_DIMENSION}."
+        )
     provider_name = settings.AI_PROVIDER.lower().strip()
     if provider_name == "openai":
         return OpenAIProvider(
