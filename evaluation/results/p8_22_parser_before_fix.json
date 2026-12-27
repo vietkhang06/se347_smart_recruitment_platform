@@ -1,0 +1,1153 @@
+{
+  "dataset_version": "1.0.0-p8-22-locked",
+  "dataset_sha256_lf_normalized": "917d117567c72117ff3a412fcaef2ac7dd5ac7ed60793315156b0cf4eff367db",
+  "versions": {
+    "normalizer_version": "normalizer-v1.1.0",
+    "rule_algorithm_version": "baseline-rule-v1.1.0"
+  },
+  "summary": {
+    "total": 39,
+    "passed": 24,
+    "failed": 15,
+    "all_passed": false,
+    "by_category": {
+      "negated_skills": {
+        "total": 12,
+        "passed": 6,
+        "failed": 6
+      },
+      "experience_4plus": {
+        "total": 7,
+        "passed": 3,
+        "failed": 4
+      },
+      "overlapping_work_periods": {
+        "total": 5,
+        "passed": 0,
+        "failed": 5
+      },
+      "missing_vs_zero": {
+        "total": 5,
+        "passed": 5,
+        "failed": 0
+      },
+      "corrupt_cv": {
+        "total": 10,
+        "passed": 10,
+        "failed": 0
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "neg-01",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN prefix negation with contrast 'but' and 4+ years positive skill",
+      "expected": {
+        "skills": [
+          "Python"
+        ],
+        "negated_skills": [
+          "Java"
+        ],
+        "experience_years": 4
+      },
+      "actual": {
+        "skills": [
+          "Python"
+        ],
+        "negated_skills": [
+          "Java"
+        ],
+        "experience_years": 4
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "neg-02",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI prefix negation with contrast 'nhưng' and 4+ năm positive skills",
+      "expected": {
+        "skills": [
+          "Docker",
+          "Python"
+        ],
+        "negated_skills": [
+          "Kubernetes"
+        ],
+        "experience_years": 4
+      },
+      "actual": {
+        "skills": [
+          "Docker",
+          "Python"
+        ],
+        "negated_skills": [
+          "Kubernetes"
+        ],
+        "experience_years": 4
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "neg-03",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI postfix parenthetical negation '(không sử dụng)'",
+      "expected": {
+        "skills": [
+          "Java",
+          "PostgreSQL"
+        ],
+        "negated_skills": [
+          "Docker"
+        ]
+      },
+      "actual": {
+        "skills": [
+          "Docker"
+        ],
+        "negated_skills": [
+          "Java",
+          "PostgreSQL"
+        ]
+      },
+      "passed": false,
+      "mismatches": {
+        "skills": {
+          "expected": [
+            "Java",
+            "PostgreSQL"
+          ],
+          "actual": [
+            "Docker"
+          ]
+        },
+        "negated_skills": {
+          "expected": [
+            "Docker"
+          ],
+          "actual": [
+            "Java",
+            "PostgreSQL"
+          ]
+        }
+      }
+    },
+    {
+      "id": "neg-04",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI colon postfix negation and 0 năm kinh nghiệm per skill",
+      "expected": {
+        "skills": [
+          "Python"
+        ],
+        "negated_skills": [
+          "Kafka",
+          "Redis"
+        ]
+      },
+      "actual": {
+        "skills": [
+          "Kafka",
+          "Python",
+          "Redis"
+        ],
+        "negated_skills": []
+      },
+      "passed": false,
+      "mismatches": {
+        "skills": {
+          "expected": [
+            "Python"
+          ],
+          "actual": [
+            "Kafka",
+            "Python",
+            "Redis"
+          ]
+        },
+        "negated_skills": {
+          "expected": [
+            "Kafka",
+            "Redis"
+          ],
+          "actual": []
+        }
+      }
+    },
+    {
+      "id": "neg-05",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN postfix parenthetical negation '(not experienced)'",
+      "expected": {
+        "skills": [
+          "Spring Boot"
+        ],
+        "negated_skills": [
+          "AWS"
+        ]
+      },
+      "actual": {
+        "skills": [
+          "AWS"
+        ],
+        "negated_skills": [
+          "Spring Boot"
+        ]
+      },
+      "passed": false,
+      "mismatches": {
+        "skills": {
+          "expected": [
+            "Spring Boot"
+          ],
+          "actual": [
+            "AWS"
+          ]
+        },
+        "negated_skills": {
+          "expected": [
+            "AWS"
+          ],
+          "actual": [
+            "Spring Boot"
+          ]
+        }
+      }
+    },
+    {
+      "id": "neg-06",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI dash postfix negation paired with positive 4+ năm skill",
+      "expected": {
+        "skills": [
+          "Python"
+        ],
+        "negated_skills": [
+          "Java"
+        ],
+        "experience_years": 4
+      },
+      "actual": {
+        "skills": [
+          "Java"
+        ],
+        "negated_skills": [
+          "Python"
+        ],
+        "experience_years": 0
+      },
+      "passed": false,
+      "mismatches": {
+        "skills": {
+          "expected": [
+            "Python"
+          ],
+          "actual": [
+            "Java"
+          ]
+        },
+        "negated_skills": {
+          "expected": [
+            "Java"
+          ],
+          "actual": [
+            "Python"
+          ]
+        },
+        "experience_years": {
+          "expected": 4,
+          "actual": 0
+        }
+      }
+    },
+    {
+      "id": "neg-07",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN comma-contrast with positive 'strong in'",
+      "expected": {
+        "skills": [
+          "PostgreSQL",
+          "Python"
+        ],
+        "negated_skills": [
+          "Java"
+        ]
+      },
+      "actual": {
+        "skills": [],
+        "negated_skills": [
+          "Java",
+          "PostgreSQL",
+          "Python"
+        ]
+      },
+      "passed": false,
+      "mismatches": {
+        "skills": {
+          "expected": [
+            "PostgreSQL",
+            "Python"
+          ],
+          "actual": []
+        },
+        "negated_skills": {
+          "expected": [
+            "Java"
+          ],
+          "actual": [
+            "Java",
+            "PostgreSQL",
+            "Python"
+          ]
+        }
+      }
+    },
+    {
+      "id": "neg-08",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI comma-contrast with positive 'thành thạo'",
+      "expected": {
+        "skills": [
+          "AWS",
+          "Kubernetes"
+        ],
+        "negated_skills": [
+          "Docker"
+        ]
+      },
+      "actual": {
+        "skills": [
+          "AWS",
+          "Kubernetes"
+        ],
+        "negated_skills": [
+          "Docker"
+        ]
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "neg-09",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN non-negated prepositional phrase 'without downtime'",
+      "expected": {
+        "skills": [
+          "Docker",
+          "Kubernetes",
+          "REST API"
+        ],
+        "negated_skills": []
+      },
+      "actual": {
+        "skills": [
+          "Docker",
+          "Kubernetes",
+          "REST API"
+        ],
+        "negated_skills": []
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "neg-10",
+      "category": "negated_skills",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI non-negated prepositional phrase 'không gián đoạn'",
+      "expected": {
+        "skills": [
+          "Docker",
+          "Kubernetes"
+        ],
+        "negated_skills": []
+      },
+      "actual": {
+        "skills": [
+          "Docker",
+          "Kubernetes"
+        ],
+        "negated_skills": []
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "neg-11",
+      "category": "negated_skills",
+      "kind": "jd",
+      "language": "vi",
+      "description": "VI JD with prefix and postfix negated skills excluded from required_skills",
+      "expected": {
+        "required_skills": [
+          "FastAPI",
+          "Python"
+        ]
+      },
+      "actual": {
+        "required_skills": [
+          "FastAPI",
+          "Python"
+        ]
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "neg-12",
+      "category": "negated_skills",
+      "kind": "jd",
+      "language": "en",
+      "description": "JD with Preferred section appearing before Required section must not swallow mandatory skills",
+      "expected": {
+        "required_skills": [
+          "Java",
+          "Spring Boot"
+        ],
+        "preferred_skills": [
+          "Kafka"
+        ]
+      },
+      "actual": {
+        "required_skills": [],
+        "preferred_skills": [
+          "Java",
+          "Kafka",
+          "Spring Boot"
+        ]
+      },
+      "passed": false,
+      "mismatches": {
+        "required_skills": {
+          "expected": [
+            "Java",
+            "Spring Boot"
+          ],
+          "actual": []
+        },
+        "preferred_skills": {
+          "expected": [
+            "Kafka"
+          ],
+          "actual": [
+            "Java",
+            "Kafka",
+            "Spring Boot"
+          ]
+        }
+      }
+    },
+    {
+      "id": "exp-01",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI standard '4+ năm kinh nghiệm'",
+      "expected": {
+        "skills": [
+          "Java",
+          "Spring Boot"
+        ],
+        "experience_years": 4
+      },
+      "actual": {
+        "skills": [
+          "Java",
+          "Spring Boot"
+        ],
+        "experience_years": 4
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "exp-02",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI 'từ 4+ năm trở lên'",
+      "expected": {
+        "skills": [
+          "Java",
+          "PostgreSQL"
+        ],
+        "experience_years": 4
+      },
+      "actual": {
+        "skills": [
+          "Java",
+          "PostgreSQL"
+        ],
+        "experience_years": null
+      },
+      "passed": false,
+      "mismatches": {
+        "experience_years": {
+          "expected": 4,
+          "actual": null
+        }
+      }
+    },
+    {
+      "id": "exp-03",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "vi",
+      "description": "VI 'hơn 4 năm làm việc'",
+      "expected": {
+        "skills": [
+          "FastAPI",
+          "Python"
+        ],
+        "experience_years": 4
+      },
+      "actual": {
+        "skills": [
+          "FastAPI",
+          "Python"
+        ],
+        "experience_years": 4
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "exp-04",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN '4+ years of backend experience'",
+      "expected": {
+        "skills": [
+          "Docker",
+          "Java",
+          "Spring Boot"
+        ],
+        "experience_years": 4
+      },
+      "actual": {
+        "skills": [
+          "Docker",
+          "Java",
+          "Spring Boot"
+        ],
+        "experience_years": null
+      },
+      "passed": false,
+      "mismatches": {
+        "experience_years": {
+          "expected": 4,
+          "actual": null
+        }
+      }
+    },
+    {
+      "id": "exp-05",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "en",
+      "description": "EN '4+ years of production experience'",
+      "expected": {
+        "skills": [
+          "Kubernetes",
+          "Terraform"
+        ],
+        "experience_years": 4
+      },
+      "actual": {
+        "skills": [
+          "Kubernetes",
+          "Terraform"
+        ],
+        "experience_years": null
+      },
+      "passed": false,
+      "mismatches": {
+        "experience_years": {
+          "expected": 4,
+          "actual": null
+        }
+      }
+    },
+    {
+      "id": "exp-06",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "en",
+      "description": "Multiple durations must take max (4), not first (1) or sum (5)",
+      "expected": {
+        "skills": [
+          "Docker",
+          "Java",
+          "Spring Boot"
+        ],
+        "experience_years": 4
+      },
+      "actual": {
+        "skills": [
+          "Docker",
+          "Java",
+          "Spring Boot"
+        ],
+        "experience_years": 1
+      },
+      "passed": false,
+      "mismatches": {
+        "experience_years": {
+          "expected": 4,
+          "actual": 1
+        }
+      }
+    },
+    {
+      "id": "exp-07",
+      "category": "experience_4plus",
+      "kind": "cv",
+      "language": "vi",
+      "description": "Duration range '3-5 năm' uses conservative lower bound (3)",
+      "expected": {
+        "skills": [
+          "Java"
+        ],
+        "experience_years": 3
+      },
+      "actual": {
+        "skills": [
+          "Java"
+        ],
+        "experience_years": 3
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "ovl-01",
+      "category": "overlapping_work_periods",
+      "kind": "match",
+      "language": "en",
+      "description": "100% overlapping concurrent job (36m union vs 60m naive sum)",
+      "expected": {
+        "experience_years": 3,
+        "work_experience_count": 2,
+        "skills": [
+          "Docker",
+          "Java",
+          "PostgreSQL",
+          "Spring Boot"
+        ],
+        "credited_experience_years": 3,
+        "skills_score": 100,
+        "experience_score": 75,
+        "overall_score": 90
+      },
+      "actual": {
+        "experience_years": null,
+        "work_experience_count": 2,
+        "skills": [
+          "Docker",
+          "Java",
+          "PostgreSQL",
+          "Spring Boot"
+        ],
+        "credited_experience_years": null,
+        "skills_score": 100,
+        "experience_score": null,
+        "overall_score": 60
+      },
+      "passed": false,
+      "mismatches": {
+        "experience_years": {
+          "expected": 3,
+          "actual": null
+        },
+        "credited_experience_years": {
+          "expected": 3,
+          "actual": null
+        },
+        "experience_score": {
+          "expected": 75,
+          "actual": null
+        },
+        "overall_score": {
+          "expected": 90,
+          "actual": 60
+        }
+      }
+    },
+    {
+      "id": "ovl-02",
+      "category": "overlapping_work_periods",
+      "kind": "cv",
+      "language": "vi",
+      "description": "Partial overlap exact year boundary (01/2021-12/2022 + 01/2022-12/2023 -> union 36m = 3 yrs, NOT 4 yrs)",
+      "expected": {
+        "experience_years": 3,
+        "work_experience_count": 2,
+        "skills": [
+          "Java",
+          "PostgreSQL",
+          "Spring Boot"
+        ]
+      },
+      "actual": {
+        "skills": [
+          "Java",
+          "PostgreSQL",
+          "Spring Boot"
+        ],
+        "experience_years": null,
+        "work_experience_count": 2
+      },
+      "passed": false,
+      "mismatches": {
+        "experience_years": {
+          "expected": 3,
+          "actual": null
+        }
+      }
+    },
+    {
+      "id": "ovl-03",
+      "category": "overlapping_work_periods",
+      "kind": "match",
+      "language": "en",
+      "description": "Adjacent non-overlapping jobs merge cleanly to 48m = 4 years",
+      "expected": {
+        "experience_years": 4,
+        "work_experience_count": 2,
+        "skills": [
+          "Java",
+          "PostgreSQL",
+          "Spring Boot"
+        ],
+        "credited_experience_years": 4,
+        "skills_score": 100,
+        "experience_score": 100,
+        "overall_score": 100
+      },
+      "actual": {
+        "experience_years": null,
+        "work_experience_count": 2,
+        "skills": [
+          "Java",
+          "PostgreSQL",
+          "Spring Boot"
+        ],
+        "credited_experience_years": null,
+        "skills_score": 100,
+        "experience_score": null,
+        "overall_score": 60
+      },
+      "passed": false,
+      "mismatches": {
+        "experience_years": {
+          "expected": 4,
+          "actual": null
+        },
+        "credited_experience_years": {
+          "expected": 4,
+          "actual": null
+        },
+        "experience_score": {
+          "expected": 100,
+          "actual": null
+        },
+        "overall_score": {
+          "expected": 100,
+          "actual": 60
+        }
+      }
+    },
+    {
+      "id": "ovl-04",
+      "category": "overlapping_work_periods",
+      "kind": "cv",
+      "language": "en",
+      "description": "Education date range (09/2017 - 06/2021) must not be counted as work experience",
+      "expected": {
+        "experience_years": 3,
+        "work_experience_count": 1,
+        "skills": [
+          "Java",
+          "Spring Boot"
+        ]
+      },
+      "actual": {
+        "skills": [
+          "Java",
+          "Spring Boot"
+        ],
+        "experience_years": null,
+        "work_experience_count": 2
+      },
+      "passed": false,
+      "mismatches": {
+        "experience_years": {
+          "expected": 3,
+          "actual": null
+        },
+        "work_experience_count": {
+          "expected": 1,
+          "actual": 2
+        }
+      }
+    },
+    {
+      "id": "ovl-05",
+      "category": "overlapping_work_periods",
+      "kind": "match",
+      "language": "en",
+      "description": "Relevant role (2 yrs) overlapping unrelated retail role (6 yrs) credits only 2 yrs",
+      "expected": {
+        "experience_years": 6,
+        "work_experience_count": 2,
+        "skills": [
+          "Java",
+          "Spring Boot"
+        ],
+        "credited_experience_years": 2,
+        "experience_gated": true,
+        "skills_score": 100,
+        "experience_score": 50,
+        "overall_score": 80
+      },
+      "actual": {
+        "experience_years": null,
+        "work_experience_count": 2,
+        "skills": [
+          "Java",
+          "Spring Boot"
+        ],
+        "credited_experience_years": null,
+        "experience_gated": false,
+        "skills_score": 100,
+        "experience_score": null,
+        "overall_score": 60
+      },
+      "passed": false,
+      "mismatches": {
+        "experience_years": {
+          "expected": 6,
+          "actual": null
+        },
+        "credited_experience_years": {
+          "expected": 2,
+          "actual": null
+        },
+        "experience_gated": {
+          "expected": true,
+          "actual": false
+        },
+        "experience_score": {
+          "expected": 50,
+          "actual": null
+        },
+        "overall_score": {
+          "expected": 80,
+          "actual": 60
+        }
+      }
+    },
+    {
+      "id": "mvz-01",
+      "category": "missing_vs_zero",
+      "kind": "cv",
+      "language": "vi",
+      "description": "Minimal CV leaves missing fields as null/empty, never invents 0 or dummy values",
+      "expected": {
+        "skills": [],
+        "experience_years": null,
+        "education": null
+      },
+      "actual": {
+        "skills": [],
+        "experience_years": null,
+        "education": null
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "mvz-02",
+      "category": "missing_vs_zero",
+      "kind": "match",
+      "language": "en",
+      "description": "Skills present, experience duration unknown -> experience_score=null, basis=unknown",
+      "expected": {
+        "experience_years": null,
+        "skills_score": 100,
+        "experience_score": null,
+        "experience_basis": "unknown",
+        "overall_score": 60
+      },
+      "actual": {
+        "experience_years": null,
+        "experience_basis": "unknown",
+        "skills_score": 100,
+        "experience_score": null,
+        "overall_score": 60
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "mvz-03",
+      "category": "missing_vs_zero",
+      "kind": "match",
+      "language": "vi",
+      "description": "Skills present, explicit zero (VI) -> experience_score=0, basis=explicit_zero",
+      "expected": {
+        "experience_years": 0,
+        "skills_score": 100,
+        "experience_score": 0,
+        "experience_basis": "explicit_zero",
+        "overall_score": 60
+      },
+      "actual": {
+        "experience_years": 0,
+        "experience_basis": "explicit_zero",
+        "skills_score": 100,
+        "experience_score": 0,
+        "overall_score": 60
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "mvz-04",
+      "category": "missing_vs_zero",
+      "kind": "match",
+      "language": "en",
+      "description": "Skills present, explicit zero (EN) -> experience_score=0, basis=explicit_zero",
+      "expected": {
+        "experience_years": 0,
+        "skills_score": 100,
+        "experience_score": 0,
+        "experience_basis": "explicit_zero",
+        "overall_score": 60
+      },
+      "actual": {
+        "experience_years": 0,
+        "experience_basis": "explicit_zero",
+        "skills_score": 100,
+        "experience_score": 0,
+        "overall_score": 60
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "mvz-05",
+      "category": "missing_vs_zero",
+      "kind": "match",
+      "language": "en",
+      "description": "JD with no extractable skills or experience -> skills_score=null, experience_score=null, overall=0",
+      "expected": {
+        "experience_years": null,
+        "skills_score": null,
+        "experience_score": null,
+        "overall_score": 0
+      },
+      "actual": {
+        "experience_years": null,
+        "skills_score": null,
+        "experience_score": null,
+        "overall_score": 0
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-01",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Corrupt PDF fixture (invalid header)",
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      },
+      "actual": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-02",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Corrupt DOCX fixture (invalid PK header)",
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      },
+      "actual": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-03",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Truncated PDF body with valid magic header",
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      },
+      "actual": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-04",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Truncated DOCX body with valid ZIP magic header",
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      },
+      "actual": {
+        "status_code": 400,
+        "error_code": "CV_CORRUPT_FILE"
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-05",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Blank / scanned PDF with no extractable text layer",
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_NO_EXTRACTABLE_TEXT_PDF"
+      },
+      "actual": {
+        "status_code": 400,
+        "error_code": "CV_NO_EXTRACTABLE_TEXT_PDF"
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-06",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Blank DOCX with no extractable text",
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_NO_EXTRACTABLE_TEXT_DOCX"
+      },
+      "actual": {
+        "status_code": 400,
+        "error_code": "CV_NO_EXTRACTABLE_TEXT_DOCX"
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-07",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Empty 0-byte PDF file",
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_FILE_EMPTY"
+      },
+      "actual": {
+        "status_code": 400,
+        "error_code": "CV_FILE_EMPTY"
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-08",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Unsupported .txt format fixture",
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_UNSUPPORTED_FORMAT"
+      },
+      "actual": {
+        "status_code": 400,
+        "error_code": "CV_UNSUPPORTED_FORMAT"
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-09",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Double extension .exe.pdf rejected",
+      "expected": {
+        "status_code": 400,
+        "error_code": "CV_UNSUPPORTED_FORMAT"
+      },
+      "actual": {
+        "status_code": 400,
+        "error_code": "CV_UNSUPPORTED_FORMAT"
+      },
+      "passed": true,
+      "mismatches": {}
+    },
+    {
+      "id": "cor-10",
+      "category": "corrupt_cv",
+      "kind": "file",
+      "language": "n/a",
+      "description": "Oversized PDF exceeding 10MB limit",
+      "expected": {
+        "status_code": 413,
+        "error_code": "CV_FILE_TOO_LARGE"
+      },
+      "actual": {
+        "status_code": 413,
+        "error_code": "CV_FILE_TOO_LARGE"
+      },
+      "passed": true,
+      "mismatches": {}
+    }
+  ]
+}

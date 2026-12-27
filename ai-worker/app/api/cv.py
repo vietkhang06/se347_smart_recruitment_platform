@@ -94,11 +94,8 @@ async def generate_embeddings(request: EmbeddingsRequest):
             provider.generate_embeddings_with_provenance,
             request.texts,
         )
-    except EmbeddingUnavailableError as e:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(e),
-        ) from e
+    except EmbeddingUnavailableError:
+        raise
 
     return response
 

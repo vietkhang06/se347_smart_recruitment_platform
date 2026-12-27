@@ -348,6 +348,8 @@ class HybridMatchingScoreTest {
                 .containsEntry("embedding_compatible", true)
                 .containsEntry("embedding_source", "deterministic_sha256")
                 .containsEntry("embedding_fallback_used", false).containsEntry("fallback_used", false);
+        assertThat(result.getRationale()).contains("synthetic vector 80% [40% wt]")
+                .doesNotContain("semantic ");
     }
 
     @org.junit.jupiter.params.ParameterizedTest

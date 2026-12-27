@@ -343,7 +343,7 @@ def test_experience_credit_requires_relevant_evidence(
     assert (result.skills_score, result.experience_score, result.overall_score) == (skills, experience, overall)
     assert result.breakdown.get("candidate_experience_years") == years
     assert result.breakdown["credited_experience_years"] == credit
-    assert result.breakdown["algorithm_version"] == "baseline-rule-v1.1.0"
+    assert result.breakdown["algorithm_version"] == "baseline-rule-v1.2.0"
 
 
 @pytest.mark.parametrize(
@@ -381,3 +381,43 @@ def test_negation_about_downtime_does_not_drop_candidate_skills(provider):
     assert result.skills_score == 100
     assert result.overall_score == 100
     assert sorted(result.breakdown["required_skills_matched"]) == ["Docker", "Kubernetes"]
+
+
+def test_overlapping_work_history_does_not_double_count_experience(provider):
+    result = provider.calculate_match(MatchScoreRequest(
+        job_title="Senior Backend Developer",
+        job_requirements="4+ years of experience with Java, Spring Boot, PostgreSQL, Docker.",
+        cv_text=(
+            "Work Experience:\n"
+            "Senior Backend Developer - AlphaTech (01/2021 - 12/2023)\n"
+            "- Java, Spring Boot, PostgreSQL\n"
+            "Part-time Consultant - BetaLab (01/2022 - 12/2023)\n"
+            "- Java, Docker\n"
+        ),
+    ))
+    assert result.breakdown["algorithm_version"] == "baseline-rule-v1.2.0"
+    assert result.breakdown["candidate_experience_years"] == 3
+    assert result.breakdown["credited_experience_years"] == 3
+    assert result.breakdown["experience_basis"] == "work_history_skill_linked"
+    assert result.skills_score == 100
+    assert result.experience_score == 75
+    assert result.overall_score == 90
+
+
+def test_overlapping_unrelated_role_only_credits_relevant_work_period(provider):
+    result = provider.calculate_match(MatchScoreRequest(
+        job_title="Senior Backend Developer",
+        job_requirements="4+ years of experience with Java, Spring Boot.",
+        cv_text=(
+            "Work Experience:\n"
+            "Retail Store Manager - ShopMart (01/2018 - 12/2023): Customer service\n"
+            "Backend Developer - TechCorp (01/2022 - 12/2023): Java, Spring Boot\n"
+        ),
+    ))
+    assert result.breakdown["candidate_experience_years"] == 6
+    assert result.breakdown["credited_experience_years"] == 2
+    assert result.breakdown["experience_gated"] is True
+    assert result.skills_score == 100
+    assert result.experience_score == 50
+    assert result.overall_score == 80
+    assert "Credited 2 of 6 reported year(s)" in result.rationale

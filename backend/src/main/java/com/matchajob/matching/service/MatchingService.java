@@ -890,10 +890,13 @@ public class MatchingService {
         breakdown.put("semantic_similarity", Math.round(semanticScore * 10.0) / 10.0);
         breakdown.put("cosine_distance", Math.round(distance * 10000.0) / 10000.0);
 
+        boolean isRealSemantic = "external_embedding_provider".equals(breakdown.get("semantic_source"))
+                && !Boolean.TRUE.equals(embeddingFallback);
+        String vectorLabel = isRealSemantic ? "semantic" : "synthetic vector";
         String rationale = baseResponse.getRationale();
         String semanticNote = String.format(Locale.ROOT,
-                " (Hybrid: rule %d%% [%d%% wt], semantic %d%% [%d%% wt] -> overall %d%%)",
-                ruleScore, (int)(ruleWeight * 100), (int) Math.round(semanticScore), (int)(semanticWeight * 100), hybridOverallScore);
+                " (Hybrid: rule %d%% [%d%% wt], %s %d%% [%d%% wt] -> overall %d%%)",
+                ruleScore, (int)(ruleWeight * 100), vectorLabel, (int) Math.round(semanticScore), (int)(semanticWeight * 100), hybridOverallScore);
         String updatedRationale = (rationale != null && !rationale.isBlank()) ? (rationale + semanticNote) : semanticNote.trim();
 
         return MatchScoreResponse.builder()

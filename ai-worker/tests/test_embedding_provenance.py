@@ -68,6 +68,8 @@ class EmbeddingProvenanceTest(unittest.TestCase):
         get_settings.return_value = Settings(AI_PROVIDER="openai", AI_API_KEY="", AI_EMBEDDING_FALLBACK_ENABLED=False)
         denied = client.post("/api/v1/embeddings", json={"texts": ["private CV"]})
         self.assertEqual(denied.status_code, 503)
+        self.assertEqual(denied.json()["code"], "EMBEDDING_CREDENTIALS_MISSING")
+        self.assertIs(denied.json()["retryable"], False)
         self.assertNotIn("private CV", denied.text)
         self.assertNotIn("embeddings", denied.json())
 
@@ -187,5 +189,23 @@ class EmbeddingProvenanceTest(unittest.TestCase):
         with patch("app.api.cv.get_ai_provider", return_value=provider):
             response = TestClient(app).post("/api/v1/embeddings", json={"texts": ["private CV"]})
         self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["code"], "EMBEDDING_UPSTREAM_INVALID")
+        self.assertIs(response.json()["retryable"], True)
         self.assertNotIn("embeddings", response.json())
         self.assertNotIn("private CV", response.text)
+
+    @patch("app.services.providers.httpx.post", side_effect=httpx.TimeoutException("timed out"))
+    def test_timeout_and_invalid_config_return_structured_503_problem_codes(self, post):
+        timeout_provider = OpenAIProvider(api_key="test-only", allow_fallback=False)
+        with patch("app.api.cv.get_ai_provider", return_value=timeout_provider):
+            resp_timeout = TestClient(app).post("/api/v1/embeddings", json={"texts": ["Java"]})
+        self.assertEqual(resp_timeout.status_code, 503)
+        self.assertEqual(resp_timeout.json()["code"], "EMBEDDING_UNAVAILABLE")
+        self.assertIs(resp_timeout.json()["retryable"], True)
+
+        bad_model_provider = OpenAIProvider(api_key="test-only", embedding_model="bad:model", allow_fallback=False)
+        with patch("app.api.cv.get_ai_provider", return_value=bad_model_provider):
+            resp_bad = TestClient(app).post("/api/v1/embeddings", json={"texts": ["Java"]})
+        self.assertEqual(resp_bad.status_code, 503)
+        self.assertEqual(resp_bad.json()["code"], "EMBEDDING_CONFIG_INVALID")
+        self.assertIs(resp_bad.json()["retryable"], False)

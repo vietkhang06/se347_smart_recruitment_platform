@@ -16,10 +16,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 AI_WORKER_DIR = REPO_ROOT / "ai-worker"
 EVAL_DIR = REPO_ROOT / "evaluation"
 MANIFEST_PATH = EVAL_DIR / "model_freeze_manifest.json"
-EXPECTED_SNAPSHOT_PATH = EVAL_DIR / "results" / "expected_benchmark_snapshot_v1_1.json"
+EXPECTED_SNAPSHOT_PATH = EVAL_DIR / "results" / "expected_benchmark_snapshot_v1_2.json"
 CURRENT_EXTRACTOR_VERSION = "extractor-v1.1.0"
-CURRENT_NORMALIZER_VERSION = "normalizer-v1.1.0"
-CURRENT_RULE_ALGORITHM_VERSION = "baseline-rule-v1.1.0"
+CURRENT_NORMALIZER_VERSION = "normalizer-v1.2.0"
+CURRENT_RULE_ALGORITHM_VERSION = "baseline-rule-v1.2.0"
 
 for p in (str(REPO_ROOT), str(AI_WORKER_DIR)):
     if p not in sys.path:

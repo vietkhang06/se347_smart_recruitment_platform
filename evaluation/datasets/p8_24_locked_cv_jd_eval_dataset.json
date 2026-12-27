@@ -1,0 +1,269 @@
+{
+  "dataset_version": "1.0.0-p8-24-locked",
+  "lock_date": "2026-12-23",
+  "owner": "Khải Vạn (Zikenic)",
+  "label_source": "Synthetic Phase-8 locked benchmark authored for independent P8-24 regression and error analysis. Contains no real CVs, PII, or API keys. Not independently human-reviewed.",
+  "guidelines": "Relevance grades: 0=unrelated, 1=weak, 2=partial, 3=strong, 4=excellent. shortlist_eligible: true/false (zero unresolved null labels). Covers EN/VI, 4+ years, overlapping work periods, negated skills, missing vs explicit zero, tenure gating, and non-taxonomy hard cases.",
+  "jobs": [
+    {
+      "jd_id": "p8-en-backend-sr",
+      "job_title": "Senior Backend Software Engineer",
+      "job_description": "Design and scale payment microservices in a distributed cloud environment.",
+      "job_requirements": "Required: 4+ years of backend experience with Java, Spring Boot, PostgreSQL, Docker, and Kubernetes. Preferred: Kafka."
+    },
+    {
+      "jd_id": "p8-vi-fullstack-mid",
+      "job_title": "Kỹ sư Fullstack Web",
+      "job_description": "Phát triển cổng quản lý tuyển dụng và dashboard thời gian thực cho doanh nghiệp.",
+      "job_requirements": "Yêu cầu: từ 3+ năm trở lên kinh nghiệm làm việc với React, TypeScript, Node.js, PostgreSQL và Docker. Ưu tiên: GraphQL."
+    },
+    {
+      "jd_id": "p8-en-data-eng",
+      "job_title": "Data & Analytics Engineer",
+      "job_description": "Build analytical pipelines, semantic models, and executive dashboards.",
+      "job_requirements": "Required: 3+ years of experience with Python, SQL, Power BI, Tableau, and Data Warehousing."
+    },
+    {
+      "jd_id": "p8-vi-devops-sr",
+      "job_title": "Kỹ sư DevOps / Cloud Infrastructure",
+      "job_description": "Quản trị hạ tầng multi-region, tự động hóa triển khai và tăng cường độ tin cậy hệ thống.",
+      "job_requirements": "Yêu cầu: 4+ năm kinh nghiệm thực tế với AWS, Kubernetes, Terraform, Linux và CI/CD. Ưu tiên: Ansible."
+    }
+  ],
+  "pairs": [
+    {
+      "pair_id": "p8-01",
+      "jd_id": "p8-en-backend-sr",
+      "cv_id": "p8-cv-01",
+      "cv_text": "Staff Backend Engineer with 5+ years of backend experience in Java, Spring Boot, PostgreSQL, Docker, Kubernetes, and Kafka. Led payment settlement platform.",
+      "relevance_grade": 4,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Exceeds all 5 required skills and 4+ year requirement; includes preferred Kafka."
+    },
+    {
+      "pair_id": "p8-02",
+      "jd_id": "p8-en-backend-sr",
+      "cv_id": "p8-cv-02",
+      "cv_text": "Work Experience:\nBackend Developer - FinPay (01/2020 - 12/2021): Java, Spring Boot, PostgreSQL\nSenior Backend Developer - CloudPay (01/2022 - 12/2023): Java, Docker, Kubernetes",
+      "relevance_grade": 3,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Adjacent non-overlapping work history totals 4 years; covers all 5 required skills."
+    },
+    {
+      "pair_id": "p8-03",
+      "jd_id": "p8-en-backend-sr",
+      "cv_id": "p8-cv-03",
+      "cv_text": "Work Experience:\nBackend Engineer - OrionSoft (01/2021 - 12/2023): Java, Spring Boot, PostgreSQL, Docker\nPart-time Consultant - NovaLab (01/2022 - 12/2023): Java, Kubernetes",
+      "relevance_grade": 2,
+      "shortlist_eligible": false,
+      "annotation_rationale": "All skills listed, but overlapping work periods yield only 3 actual years (below 4+ years threshold)."
+    },
+    {
+      "pair_id": "p8-04",
+      "jd_id": "p8-en-backend-sr",
+      "cv_id": "p8-cv-04",
+      "cv_text": "Senior Backend Developer. Deep hands-on mastery of Java, Spring Boot, PostgreSQL, Docker, and Kubernetes across multiple high-scale banking releases. Built event-driven microservices with Kafka.",
+      "relevance_grade": 3,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Strong senior profile matching all required + preferred skills, but CV omits explicit duration (hard case: missing duration penalizes score to 60 < 70)."
+    },
+    {
+      "pair_id": "p8-05",
+      "jd_id": "p8-en-backend-sr",
+      "cv_id": "p8-cv-05",
+      "cv_text": "4+ years of backend experience with Java, Spring Boot, and PostgreSQL. Docker (not experienced), no experience with Kubernetes.",
+      "relevance_grade": 2,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Meets duration on Java/Spring/Postgres but explicitly lacks Docker and Kubernetes."
+    },
+    {
+      "pair_id": "p8-06",
+      "jd_id": "p8-en-backend-sr",
+      "cv_id": "p8-cv-06",
+      "cv_text": "Retail Store Supervisor with 9 years of experience in retail operations. Familiar with Java, Spring Boot, PostgreSQL.",
+      "relevance_grade": 1,
+      "shortlist_eligible": false,
+      "annotation_rationale": "9 years tenure is in retail, not software engineering; must be tenure-gated."
+    },
+    {
+      "pair_id": "p8-07",
+      "jd_id": "p8-en-backend-sr",
+      "cv_id": "p8-cv-07",
+      "cv_text": "Wedding Photographer specializing in lighting composition and album retouching for 6 years.",
+      "relevance_grade": 0,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Completely unrelated profession."
+    },
+    {
+      "pair_id": "p8-08",
+      "jd_id": "p8-vi-fullstack-mid",
+      "cv_id": "p8-cv-08",
+      "cv_text": "Kỹ sư Fullstack có 4+ năm kinh nghiệm thực chiến với React, TypeScript, Node.js, PostgreSQL, Docker và GraphQL. Đã xây dựng hệ thống thương mại điện tử đa tenant.",
+      "relevance_grade": 4,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Meets all required skills + preferred GraphQL and exceeds 3+ years."
+    },
+    {
+      "pair_id": "p8-09",
+      "jd_id": "p8-vi-fullstack-mid",
+      "cv_id": "p8-cv-09",
+      "cv_text": "Kinh nghiệm làm việc:\nFrontend Engineer - AlphaWeb (01/2020 - 12/2021): React, TypeScript\nFullstack Developer - BetaCloud (01/2022 - 12/2022): Node.js, PostgreSQL, Docker",
+      "relevance_grade": 3,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Non-overlapping 3 years total covering full required stack across two roles."
+    },
+    {
+      "pair_id": "p8-10",
+      "jd_id": "p8-vi-fullstack-mid",
+      "cv_id": "p8-cv-10",
+      "cv_text": "Kỹ sư phần mềm có 4 năm kinh nghiệm React, TypeScript và Node.js. PostgreSQL (không sử dụng), Docker - chưa có kinh nghiệm.",
+      "relevance_grade": 2,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Matches frontend + Node but explicitly negated PostgreSQL and Docker."
+    },
+    {
+      "pair_id": "p8-11",
+      "jd_id": "p8-vi-fullstack-mid",
+      "cv_id": "p8-cv-11",
+      "cv_text": "Lập trình viên Fullstack mới ra trường. Biết React, TypeScript, Node.js, PostgreSQL, Docker. Chưa có kinh nghiệm làm việc.",
+      "relevance_grade": 1,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Lists all required skills but explicitly states 0 years work experience."
+    },
+    {
+      "pair_id": "p8-12",
+      "jd_id": "p8-vi-fullstack-mid",
+      "cv_id": "p8-cv-12",
+      "cv_text": "Kỹ sư Backend có 5 năm kinh nghiệm với Java, Spring Boot, PostgreSQL và Docker. Chưa dùng React, TypeScript hoặc Node.js.",
+      "relevance_grade": 1,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Strong backend overlap on DB/container only; lacks all core JS/TS/React stack."
+    },
+    {
+      "pair_id": "p8-13",
+      "jd_id": "p8-vi-fullstack-mid",
+      "cv_id": "p8-cv-13",
+      "cv_text": "Nhân viên kế toán tổng hợp có 5 năm lập báo cáo tài chính và đối soát thuế.",
+      "relevance_grade": 0,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Completely unrelated discipline."
+    },
+    {
+      "pair_id": "p8-14",
+      "jd_id": "p8-en-data-eng",
+      "cv_id": "p8-cv-14",
+      "cv_text": "Lead Data Engineer with 4+ years of production experience in Python, SQL, Power BI, Tableau, and Data Warehousing. Built automated ETL pipelines.",
+      "relevance_grade": 4,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Exceeds duration and matches all 5 required BI/data skills."
+    },
+    {
+      "pair_id": "p8-15",
+      "jd_id": "p8-en-data-eng",
+      "cv_id": "p8-cv-15",
+      "cv_text": "Analytics Engineer with 3+ years of experience with SQL, Python, PowerBI, and Tableau. Data warehousing.",
+      "relevance_grade": 3,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Alias PowerBI matches Power BI; meets all 5 required skills and 3+ years."
+    },
+    {
+      "pair_id": "p8-16",
+      "jd_id": "p8-en-data-eng",
+      "cv_id": "p8-cv-16",
+      "cv_text": "Modern Data Engineer with 4+ years of experience in Python, SQL, dbt, Airflow, BigQuery, Snowflake, and Looker Studio.",
+      "relevance_grade": 3,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Strong real-world analytics engineer, but dbt/Airflow/BigQuery/Looker are outside canonical taxonomy (hard case: FN expected due to vocabulary gap!)."
+    },
+    {
+      "pair_id": "p8-17",
+      "jd_id": "p8-en-data-eng",
+      "cv_id": "p8-cv-17",
+      "cv_text": "Work Experience:\nJunior BI Analyst - RetailCo (01/2021 - 12/2022): SQL, Power BI\nData Reporting Intern - MediaCo (01/2022 - 12/2022): SQL, Tableau",
+      "relevance_grade": 2,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Overlapping 2 years total (not 3), missing Python and Data Warehousing."
+    },
+    {
+      "pair_id": "p8-18",
+      "jd_id": "p8-en-data-eng",
+      "cv_id": "p8-cv-18",
+      "cv_text": "Frontend engineer with 4 years of experience with React and Python scripting. No experience with SQL, Power BI, Tableau, or Data Warehousing.",
+      "relevance_grade": 1,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Matches only Python; explicitly negates SQL, BI tools, and Data Warehousing."
+    },
+    {
+      "pair_id": "p8-19",
+      "jd_id": "p8-en-data-eng",
+      "cv_id": "p8-cv-19",
+      "cv_text": "Interior Architect with 7 years of CAD drafting and residential renovation experience.",
+      "relevance_grade": 0,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Unrelated domain."
+    },
+    {
+      "pair_id": "p8-20",
+      "jd_id": "p8-vi-devops-sr",
+      "cv_id": "p8-cv-20",
+      "cv_text": "Kỹ sư DevOps Senior với 5+ năm kinh nghiệm thực chiến về AWS, Kubernetes, Terraform, Linux, CI/CD và Ansible. Thiết kế hệ thống multi-region.",
+      "relevance_grade": 4,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Exceeds 4+ years and matches all required + preferred skills."
+    },
+    {
+      "pair_id": "p8-21",
+      "jd_id": "p8-vi-devops-sr",
+      "cv_id": "p8-cv-21",
+      "cv_text": "Kinh nghiệm làm việc:\nSysAdmin - FPT Cloud (01/2019 - 12/2020): Linux, AWS, CI/CD\nDevOps Engineer - VietCloud (01/2021 - 12/2023): Kubernetes, Terraform, AWS",
+      "relevance_grade": 3,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Adjacent non-overlapping 5 years total across Linux/AWS/CI/CD/K8s/Terraform."
+    },
+    {
+      "pair_id": "p8-22",
+      "jd_id": "p8-vi-devops-sr",
+      "cv_id": "p8-cv-22",
+      "cv_text": "Kỹ sư Cloud có 4+ năm kinh nghiệm AWS, Linux và CI/CD. Chưa dùng Kubernetes, Terraform: chưa có kinh nghiệm.",
+      "relevance_grade": 2,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Good Linux/AWS/CI/CD tenure but explicitly lacks Kubernetes and Terraform."
+    },
+    {
+      "pair_id": "p8-23",
+      "jd_id": "p8-vi-devops-sr",
+      "cv_id": "p8-cv-23",
+      "cv_text": "Cloud Infrastructure Specialist with 4+ years of production experience on Amazon Web Services, k8s, Terraform, Linux, and CICD.",
+      "relevance_grade": 4,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Tests alias canonicalization (Amazon Web Services -> AWS, k8s -> Kubernetes, CICD -> CI/CD) and 4+ years production experience."
+    },
+    {
+      "pair_id": "p8-24",
+      "jd_id": "p8-vi-devops-sr",
+      "cv_id": "p8-cv-24",
+      "cv_text": "Site Reliability Engineer with 4+ years of experience with Linux, AWS, Kubernetes, Terraform, and CI/CD. Also mentored junior engineers and owned incident response.",
+      "relevance_grade": 4,
+      "shortlist_eligible": true,
+      "annotation_rationale": "Matches all required skills and 4+ year threshold."
+    },
+    {
+      "pair_id": "p8-25",
+      "jd_id": "p8-vi-devops-sr",
+      "cv_id": "p8-cv-25",
+      "cv_text": "Chuyên viên hỗ trợ kỹ thuật (IT Helpdesk) có 6 năm kinh nghiệm cài đặt Windows, sửa máy in và hỗ trợ người dùng văn phòng.",
+      "relevance_grade": 0,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Helpdesk experience unrelated to cloud DevOps."
+    },
+    {
+      "pair_id": "p8-26",
+      "jd_id": "p8-vi-devops-sr",
+      "cv_id": "p8-cv-26",
+      "cv_text": "Lê Thị Hoa\nEmail: hoa.lt@example.test\nMong muốn tìm việc IT.",
+      "relevance_grade": 0,
+      "shortlist_eligible": false,
+      "annotation_rationale": "Minimal CV with zero skill/experience evidence."
+    }
+  ]
+}

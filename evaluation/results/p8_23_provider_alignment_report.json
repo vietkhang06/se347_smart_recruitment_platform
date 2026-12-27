@@ -1,0 +1,327 @@
+{
+  "scope": "P8-23 provider resilience, fallback policy, and Worker/BE/FE alignment verification. Live credential-backed OpenAI calls were not executed (no API key committed).",
+  "live_openai_executed": false,
+  "summary": {
+    "provider_cases_total": 10,
+    "provider_cases_passed": 10,
+    "ranking_consistent_across_modes": true,
+    "no_fake_vector_labeled_as_real_semantic": true,
+    "all_passed": true
+  },
+  "provider_cases": [
+    {
+      "scenario": "openai_working_simulated_http_200_reordered_indices",
+      "fallback_enabled": false,
+      "simulated_upstream": true,
+      "expected": {
+        "http_status": 200,
+        "source": "external_model",
+        "provider": "openai",
+        "fallback_used": false,
+        "vector_space": "openai:text-embedding-3-small:1536",
+        "reordered_correctly": true
+      },
+      "actual": {
+        "http_status": 200,
+        "source": "external_model",
+        "provider": "openai",
+        "fallback_used": false,
+        "vector_space": "openai:text-embedding-3-small:1536",
+        "reordered_correctly": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "openai_timeout_fallback_enabled",
+      "fallback_enabled": true,
+      "simulated_upstream": true,
+      "expected": {
+        "http_status": 200,
+        "source": "deterministic_sha256",
+        "model": "deterministic-sha256-1536d-v1-fallback",
+        "fallback_used": true
+      },
+      "actual": {
+        "http_status": 200,
+        "source": "deterministic_sha256",
+        "model": "deterministic-sha256-1536d-v1-fallback",
+        "fallback_used": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "openai_timeout_fallback_disabled",
+      "fallback_enabled": false,
+      "simulated_upstream": true,
+      "expected": {
+        "http_status": 503,
+        "code": "EMBEDDING_UNAVAILABLE",
+        "retryable": true
+      },
+      "actual": {
+        "http_status": 503,
+        "code": "EMBEDDING_UNAVAILABLE",
+        "retryable": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "openai_missing_key_fallback_enabled",
+      "fallback_enabled": true,
+      "simulated_upstream": false,
+      "expected": {
+        "http_status": 200,
+        "source": "deterministic_sha256",
+        "model": "deterministic-sha256-1536d-v1",
+        "fallback_used": true,
+        "network_calls": 0
+      },
+      "actual": {
+        "http_status": 200,
+        "source": "deterministic_sha256",
+        "model": "deterministic-sha256-1536d-v1",
+        "fallback_used": true,
+        "network_calls": 0
+      },
+      "passed": true
+    },
+    {
+      "scenario": "openai_missing_key_fallback_disabled",
+      "fallback_enabled": false,
+      "simulated_upstream": false,
+      "expected": {
+        "http_status": 503,
+        "code": "EMBEDDING_CREDENTIALS_MISSING",
+        "retryable": false,
+        "network_calls": 0
+      },
+      "actual": {
+        "http_status": 503,
+        "code": "EMBEDDING_CREDENTIALS_MISSING",
+        "retryable": false,
+        "network_calls": 0
+      },
+      "passed": true
+    },
+    {
+      "scenario": "openai_wrong_dimension_fallback_enabled",
+      "fallback_enabled": true,
+      "simulated_upstream": true,
+      "expected": {
+        "http_status": 200,
+        "source": "deterministic_sha256",
+        "dimension": 1536,
+        "model": "deterministic-sha256-1536d-v1-fallback",
+        "fallback_used": true
+      },
+      "actual": {
+        "http_status": 200,
+        "source": "deterministic_sha256",
+        "dimension": 1536,
+        "model": "deterministic-sha256-1536d-v1-fallback",
+        "fallback_used": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "openai_wrong_dimension_fallback_disabled",
+      "fallback_enabled": false,
+      "simulated_upstream": true,
+      "expected": {
+        "http_status": 503,
+        "code": "EMBEDDING_UPSTREAM_INVALID",
+        "retryable": true
+      },
+      "actual": {
+        "http_status": 503,
+        "code": "EMBEDDING_UPSTREAM_INVALID",
+        "retryable": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "invalid_configured_dimension_rejected",
+      "fallback_enabled": false,
+      "simulated_upstream": false,
+      "expected": {
+        "rejected_dimensions": [
+          0,
+          -1
+        ],
+        "all_rejected": true
+      },
+      "actual": {
+        "rejected_dimensions": [
+          0,
+          -1
+        ],
+        "all_rejected": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "invalid_configured_embedding_model",
+      "fallback_enabled": false,
+      "simulated_upstream": false,
+      "expected": {
+        "http_status": 503,
+        "code": "EMBEDDING_CONFIG_INVALID",
+        "retryable": false
+      },
+      "actual": {
+        "http_status": 503,
+        "code": "EMBEDDING_CONFIG_INVALID",
+        "retryable": false
+      },
+      "passed": true
+    },
+    {
+      "scenario": "unknown_provider_configuration",
+      "fallback_enabled": false,
+      "simulated_upstream": false,
+      "expected": {
+        "http_status": 503,
+        "code": "PROVIDER_CONFIGURATION_ERROR",
+        "retryable": false
+      },
+      "actual": {
+        "http_status": 503,
+        "code": "PROVIDER_CONFIGURATION_ERROR",
+        "retryable": false
+      },
+      "passed": true
+    }
+  ],
+  "alignment_and_ranking": {
+    "ranking_order_deterministic": [
+      [
+        "cand-full",
+        100
+      ],
+      [
+        "cand-overlap",
+        90
+      ],
+      [
+        "cand-negated",
+        70
+      ],
+      [
+        "cand-unrelated",
+        0
+      ]
+    ],
+    "ranking_order_openai_no_key": [
+      [
+        "cand-full",
+        100
+      ],
+      [
+        "cand-overlap",
+        90
+      ],
+      [
+        "cand-negated",
+        70
+      ],
+      [
+        "cand-unrelated",
+        0
+      ]
+    ],
+    "ranking_order_openai_with_key_rule_fallback": [
+      [
+        "cand-full",
+        100
+      ],
+      [
+        "cand-overlap",
+        90
+      ],
+      [
+        "cand-negated",
+        70
+      ],
+      [
+        "cand-unrelated",
+        0
+      ]
+    ],
+    "ranking_consistent_across_modes": true,
+    "provenance_by_mode": {
+      "deterministic": {
+        "provider": "deterministic",
+        "scoring_source": "deterministic_rule_engine",
+        "fallback_used": false
+      },
+      "openai_no_key": {
+        "provider": "openai",
+        "scoring_source": "deterministic_rule_fallback",
+        "fallback_used": true
+      },
+      "openai_with_key": {
+        "provider": "openai",
+        "scoring_source": "deterministic_rule_fallback",
+        "fallback_used": true
+      }
+    },
+    "alignment_matrix": [
+      {
+        "mode": "external_openai_hybrid",
+        "worker_embedding_source": "external_model",
+        "be_semantic_source": "external_embedding_provider",
+        "be_rationale_vector_label": "semantic",
+        "be_ranking_tier": "REAL_HYBRID",
+        "be_ranking_score_basis": "real_hybrid",
+        "fe_badge_label": "Nguồn: Hybrid (Rule + Semantic)",
+        "fe_metric_label": "Độ tương đồng ngữ nghĩa",
+        "labeled_as_real_semantic": true
+      },
+      {
+        "mode": "deterministic_sha256_hybrid",
+        "worker_embedding_source": "deterministic_sha256",
+        "be_semantic_source": "deterministic_sha256_synthetic",
+        "be_rationale_vector_label": "synthetic vector",
+        "be_ranking_tier": "CURRENT_SYNTHETIC_OR_RULE",
+        "be_ranking_score_basis": "rule_score_synthetic_adjusted",
+        "fe_badge_label": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)",
+        "fe_metric_label": "Độ tương đồng vector giả lập",
+        "labeled_as_real_semantic": false
+      },
+      {
+        "mode": "openai_fallback_to_sha256_hybrid",
+        "worker_embedding_source": "deterministic_sha256",
+        "be_semantic_source": "deterministic_sha256_synthetic",
+        "be_rationale_vector_label": "synthetic vector",
+        "be_ranking_tier": "CURRENT_SYNTHETIC_OR_RULE",
+        "be_ranking_score_basis": "rule_score_synthetic_adjusted",
+        "fe_badge_label": "Dự phòng: Hybrid (Rule + Vector SHA-256 giả lập)",
+        "fe_metric_label": "Độ tương đồng vector giả lập",
+        "labeled_as_real_semantic": false
+      },
+      {
+        "mode": "java_stub_hybrid",
+        "worker_embedding_source": "java_stub",
+        "be_semantic_source": "java_stub_synthetic",
+        "be_rationale_vector_label": "synthetic vector",
+        "be_ranking_tier": "CURRENT_SYNTHETIC_OR_RULE",
+        "be_ranking_score_basis": "rule_score_synthetic_adjusted",
+        "fe_badge_label": "Nguồn embedding: Vector Java stub giả lập",
+        "fe_metric_label": "Độ tương đồng vector giả lập",
+        "labeled_as_real_semantic": false
+      },
+      {
+        "mode": "rule_only_fallback_no_embedding",
+        "worker_embedding_source": null,
+        "be_semantic_source": "unknown",
+        "be_rationale_vector_label": null,
+        "be_ranking_tier": "CURRENT_SYNTHETIC_OR_RULE",
+        "be_ranking_score_basis": "rule_score_fallback",
+        "fe_badge_label": "Nguồn embedding: Không xác định",
+        "fe_metric_label": null,
+        "labeled_as_real_semantic": false
+      }
+    ],
+    "no_fake_vector_labeled_as_real_semantic": true
+  }
+}
