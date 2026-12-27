@@ -516,6 +516,30 @@ def test_pr86_followup_rank_endpoint_regressions():
                     "Python Student Assistant 01/2018 - 01/2022"
                 ),
             },
+            {
+                "candidate_id": "rc02-education-emdash-after-work",
+                "cv_text": (
+                    "Work Experience\n"
+                    "Java Developer 01/2013 - 01/2017\n"
+                    "Education — Example University, BSc Computer Science 01/2018 - 01/2022, coursework in Python."
+                ),
+            },
+            {
+                "candidate_id": "rc02-education-pipe-after-work",
+                "cv_text": (
+                    "Work Experience\n"
+                    "Java Developer 01/2013 - 01/2017\n"
+                    "Education | Example University, BSc Computer Science 01/2018 - 01/2022, coursework in Python."
+                ),
+            },
+            {
+                "candidate_id": "rc02-education-hyphen-after-work",
+                "cv_text": (
+                    "Work Experience\n"
+                    "Java Developer 01/2013 - 01/2017\n"
+                    "Học vấn - Đại học CNTT, Khoa học máy tính 01/2018 - 01/2022, dự án môn học Python."
+                ),
+            },
         ],
     }
     resp = client.post("/api/v1/match/rank", json=payload)
@@ -532,13 +556,19 @@ def test_pr86_followup_rank_endpoint_regressions():
         assert c["breakdown"]["experience_basis"] == "unverified_scope", (cid, c)
         assert c["breakdown"]["experience_gated"] is True, (cid, c)
 
-    # RC02: Date ranges inside Certifications (section="other") must not become work experience.
-    cert = by_id["rc02-certifications-dates"]
-    assert cert["overall_score"] == 60, cert
-    assert cert["experience_score"] == 0, cert
-    assert cert["breakdown"]["credited_experience_years"] == 0, cert
-    assert cert["breakdown"]["experience_basis"] == "unverified_scope", cert
-    assert cert["breakdown"]["experience_gated"] is True, cert
+    # RC02: Date ranges inside Certifications or inline Education (em-dash / pipe / hyphen) must not count as work.
+    for cid in (
+        "rc02-certifications-dates",
+        "rc02-education-emdash-after-work",
+        "rc02-education-pipe-after-work",
+        "rc02-education-hyphen-after-work",
+    ):
+        c = by_id[cid]
+        assert c["overall_score"] == 60, (cid, c)
+        assert c["experience_score"] == 0, (cid, c)
+        assert c["breakdown"]["credited_experience_years"] == 0, (cid, c)
+        assert c["breakdown"]["experience_basis"] == "unverified_scope", (cid, c)
+        assert c["breakdown"]["experience_gated"] is True, (cid, c)
 
     # RC02: Valid student job inside Work Experience must still be credited.
     student = by_id["rc02-student-assistant-work"]

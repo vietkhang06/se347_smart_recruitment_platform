@@ -636,41 +636,52 @@ _WORK_DATE_RANGE_PAT = re.compile(
     re.IGNORECASE,
 )
 
+_INLINE_HEADER_SEP = r"(?:\s*[:|–—]\s*|\s+-\s+)"
+
 _EDUCATION_SECTION_HEADER = re.compile(
-    r"^(?:education|academic|học vấn|hoc van|trình độ học vấn|trinh do hoc van)\b[:\s]*$",
+    r"^(?:education|academic|học vấn|hoc van|trình độ học vấn|trinh do hoc van)\b[:\s|–—-]*$",
     re.IGNORECASE,
 )
 _INLINE_EDUCATION_HEADER = re.compile(
-    r"^(?:education|academic|học vấn|hoc van|trình độ học vấn|trinh do hoc van)\s*:\s*\S",
+    rf"^(?:education|academic|học vấn|hoc van|trình độ học vấn|trinh do hoc van){_INLINE_HEADER_SEP}\S",
     re.IGNORECASE,
 )
 _WORK_SECTION_HEADER = re.compile(
     r"^(?:work\s+experience|experience|employment(?:\s+history)?|professional\s+experience|"
-    r"kinh nghiệm(?:\s+làm việc)?|kinh nghiem(?:\s+lam viec)?|quá trình làm việc|qua trinh lam viec)\b[:\s]*$",
+    r"kinh nghiệm(?:\s+làm việc)?|kinh nghiem(?:\s+lam viec)?|quá trình làm việc|qua trinh lam viec)\b[:\s|–—-]*$",
     re.IGNORECASE,
 )
 _INLINE_WORK_HEADER = re.compile(
-    r"^(?:work\s+experience|experience|employment(?:\s+history)?|professional\s+experience|"
-    r"kinh nghiệm(?:\s+làm việc)?|kinh nghiem(?:\s+lam viec)?|quá trình làm việc|qua trinh lam viec)\s*:\s*(?P<rest>\S.*)$",
+    rf"^(?:work\s+experience|experience|employment(?:\s+history)?|professional\s+experience|"
+    rf"kinh nghiệm(?:\s+làm việc)?|kinh nghiem(?:\s+lam viec)?|quá trình làm việc|qua trinh lam viec){_INLINE_HEADER_SEP}(?P<rest>\S.*)$",
     re.IGNORECASE,
 )
 _OTHER_SECTION_HEADER = re.compile(
     r"^(?:skills?|technical\s+skills?|kỹ năng|ky nang|languages?|ngoại ngữ|ngoai ngu|"
     r"summary|tóm tắt|tom tat|projects?|dự án|du an|certifications?|chứng chỉ|chung chi|"
-    r"awards?|giải thưởng|giai thuong|references?)\b[:\s]*$",
+    r"awards?|giải thưởng|giai thuong|references?)\b[:\s|–—-]*$",
     re.IGNORECASE,
 )
 _INLINE_OTHER_HEADER = re.compile(
-    r"^(?:skills?|technical\s+skills?|kỹ năng|ky nang|languages?|ngoại ngữ|ngoai ngu|"
-    r"summary|tóm tắt|tom tat|projects?|dự án|du an|certifications?|chứng chỉ|chung chi|"
-    r"awards?|giải thưởng|giai thuong|references?)\s*:\s*\S",
+    rf"^(?:skills?|technical\s+skills?|kỹ năng|ky nang|languages?|ngoại ngữ|ngoai ngu|"
+    rf"summary|tóm tắt|tom tat|projects?|dự án|du an|certifications?|chứng chỉ|chung chi|"
+    rf"awards?|giải thưởng|giai thuong|references?){_INLINE_HEADER_SEP}\S",
     re.IGNORECASE,
 )
-_EDUCATION_LINE_HINT = re.compile(
-    r"\b(?:university|đại học|dai hoc|college|học viện|hoc vien|bachelor|master|"
-    r"cử nhân|cu nhan|kỹ sư công nghệ|tốt nghiệp|tot nghiep|graduated|gpa|"
+_STRONG_EDUCATION_LINE_HINT = re.compile(
+    r"\b(?:university|đại học|dai hoc|college|học viện|hoc vien|bachelor|b\.?sc|master|m\.?sc|ph\.?d|"
+    r"cử nhân|cu nhan|kỹ sư công nghệ|tốt nghiệp|tot nghiep|graduated|gpa|coursework|"
     r"computer science|khoa học máy tính|khoa hoc may tinh|chuyên ngành|chuyen nganh|"
-    r"degree|major|diploma|student|sinh viên|sinh vien)\b",
+    r"degree|major|diploma)\b",
+    re.IGNORECASE,
+)
+_WEAK_EDUCATION_LINE_HINT = re.compile(
+    r"\b(?:student|sinh viên|sinh vien)\b",
+    re.IGNORECASE,
+)
+_WORK_ROLE_LINE_HINT = re.compile(
+    r"\b(?:developer|engineer|assistant|intern|consultant|analyst|architect|lead|manager|"
+    r"specialist|researcher|lecturer|instructor|tutor|kỹ sư phần mềm|lập trình viên|thực tập sinh|trợ giảng)\b",
     re.IGNORECASE,
 )
 _PRESENT_TOKEN = re.compile(r"^(?:present|current|now|hiện tại|hien tai|nay)$", re.IGNORECASE)
@@ -862,7 +873,11 @@ def extract_work_history(
             # Always close any prior work entry before handling a new date-ranged entry,
             # even if the new entry is excluded or has an invalid/future date interval.
             _finalize_current()
-            if section != "work" and _EDUCATION_LINE_HINT.search(line):
+            if _STRONG_EDUCATION_LINE_HINT.search(line) and not (
+                section == "work" and _WORK_ROLE_LINE_HINT.search(line)
+            ):
+                continue
+            if section != "work" and _WEAK_EDUCATION_LINE_HINT.search(line):
                 continue
             start_date = match.group("start").strip()
             end_date = match.group("end").strip()
